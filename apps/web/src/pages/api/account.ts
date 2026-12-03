@@ -27,6 +27,44 @@ export const prerender = false;
  * Every write goes through the visitor's own session, so RLS decides who may
  * do what. Nothing here re-implements that check.
  */
+/*
+ * Adds one query parameter to the page we are sending somebody back to.
+ *
+ * Every `back` from the account page already carries ?show=<section>, and
+ * this used to append a second "?" — /account?show=settings?done=… — which
+ * made the section name "settings?done=…", matched nothing, and returned
+ * people to an empty page instead of to the confirmation. Every button on the
+ * page did it, and nobody noticed because the write itself had worked.
+ */
+const withParam = (back: string, key: string, value: string) =>
+  `${back}${back.includes('?') ? '&' : '?'}${key}=${encodeURIComponent(value)}`;
+
+/*
+ * Why a sign-in change failed, as a short code the page turns into a sentence
+ * in the reader's language. Keyed on auth-js's stable `code`, like the app's
+ * auth-errors.ts, never on the message text.
+ */
+const authFailure = (code: string | undefined) => {
+  switch (code) {
+    case 'email_exists':
+    case 'user_already_exists':
+    case 'identity_already_exists':
+      return 'taken';
+    case 'email_address_invalid':
+    case 'validation_failed':
+      return 'invalid';
+    case 'weak_password':
+      return 'weak';
+    case 'same_password':
+      return 'same';
+    case 'over_email_send_rate_limit':
+    case 'over_request_rate_limit':
+      return 'rate';
+    default:
+      return 'generic';
+  }
+};
+
 export const POST: APIRoute = async ({ request, cookies, redirect }) => {
   const { user, supabase } = await currentUser(cookies, request.headers);
 
@@ -97,9 +135,63 @@ export const POST: APIRoute = async ({ request, cookies, redirect }) => {
          * send, so a hand-edited form cannot store a locale nothing speaks.
          */
         const locale = String(form.get('locale') ?? '');
-        if (locale !== 'en' && locale !== 'sv') return redirect(`${back}?settingsError=1`);
+        if (locale !== 'en' && locale !== 'sv') return redirect(withParam(back, 'accountError', '1'));
         await updateProfile(supabase, user.id, { locale });
         break;
+      }
+
+      /* ---------------------------------------------------- sign-in details -- */
+      /*
+       * Both need the current password, for the same reason as in the app: a
+       * session left signed in on a shared or borrowed computer must not be
+       * enough to take the account over. The check is a password grant for
+       * the address the verified session belongs to — never one from the
+       * form — so it can only ever confirm this person's own password, and it
+       * refreshes this same session rather than starting another.
+       */
+      case 'settings-email':
+      case 'settings-password': {
+        const current = String(form.get('currentPassword') ?? '');
+        const fail = (reason: string) => redirect(withParam(back, 'authError', reason) + '#signin');
+        if (!current || !user.email) return fail('wrong');
+
+        const { error: checkError } = await supabase.auth.signInWithPassword({
+          email: user.email,
+          password: current,
+        });
+        if (checkError) return fail(checkError.code === 'invalid_credentials' ? 'wrong' : authFailure(checkError.code));
+
+        if (action === 'settings-email') {
+          const email = String(form.get('email') ?? '').trim();
+          if (!email || email.toLowerCase() === user.email.toLowerCase()) return fail('unchanged');
+          /*
+           * Confirmed from both inboxes (double_confirm_changes), and the
+           * links land on /auth/confirmed — the same page and the same rule
+           * as a change made in the app.
+           */
+          const { error } = await supabase.auth.updateUser(
+            { email },
+            { emailRedirectTo: new URL('/auth/confirmed', request.url).href }
+          );
+          if (error) return fail(authFailure(error.code));
+          return redirect(withParam(back, 'done', 'settings-email') + '#signin');
+        }
+
+        const password = String(form.get('password') ?? '');
+        /*
+         * The rule from passwordProblem() in the app and the project's auth
+         * settings. The form checks it too; this is what makes it true for a
+         * request that skipped the form.
+         */
+        if (password.length < 8 || !/[a-zA-Z]/.test(password) || !/[0-9]/.test(password)) return fail('weak');
+        if (password !== String(form.get('confirm') ?? '')) return fail('mismatch');
+        /*
+         * current_password is not a repeat of the check above: the project
+         * requires it on every password update and rejects one without it.
+         */
+        const { error } = await supabase.auth.updateUser({ password, current_password: current });
+        if (error) return fail(authFailure(error.code));
+        return redirect(withParam(back, 'done', 'settings-password') + '#signin');
       }
 
       default:
@@ -107,8 +199,8 @@ export const POST: APIRoute = async ({ request, cookies, redirect }) => {
     }
   } catch (error) {
     console.error('Account action failed', action, error);
-    return redirect(`${back}?accountError=1`);
+    return redirect(withParam(back, 'accountError', '1'));
   }
 
-  return redirect(`${back}?done=${action}`);
+  return redirect(withParam(back, 'done', action));
 };

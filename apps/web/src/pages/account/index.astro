@@ -50,6 +50,17 @@ const avatarRemoved = Astro.url.searchParams.get('avatar') === 'removed';
 const avatarError = Astro.url.searchParams.get('avatarError');
 const done = Astro.url.searchParams.get('done');
 const accountError = Astro.url.searchParams.get('accountError') === '1';
+/*
+ * Email and password changes answer inside their own section rather than in
+ * the line at the top: "Saved." would be wrong for an email change, which is
+ * not done until both inboxes confirm it.
+ */
+const AUTH_ERRORS = ['wrong', 'taken', 'invalid', 'unchanged', 'weak', 'same', 'mismatch', 'rate', 'generic'] as const;
+const authErrorParam = Astro.url.searchParams.get('authError');
+const authError = AUTH_ERRORS.find((code) => code === authErrorParam) ?? (authErrorParam ? 'generic' : null);
+const signInDone = done === 'settings-email' || done === 'settings-password' ? done : null;
+/* Set by Supabase while a change waits for both confirmations. */
+const pendingEmail = (user as { new_email?: string | null }).new_email ?? null;
 
 /*
  * The add form lands here, instead of on the new place's page, for a private
@@ -348,7 +359,7 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
 
     <section class="body">
       {accountError && <p class="err-line">{t('acct.actionFailed')}</p>}
-      {done && !accountError && <p class="ok-line">{t('acct.actionDone')}</p>}
+      {done && !accountError && !signInDone && <p class="ok-line">{t('acct.actionDone')}</p>}
       {addedNotes.map((line) => <p class="ok-line">{line}</p>)}
       {
         section === 'saved' && (
@@ -980,6 +991,72 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
                 </div>
                 <button class="save" type="submit" name="action" value="settings-locale">
                   {t('acct.save')}
+                </button>
+              </form>
+            </section>
+
+            {/*
+              The app has had these from the start; the website only had
+              "forgot password", so somebody who uses LocaStar in a browser had
+              to find a phone to change either. Plain forms, like the rest of
+              this page, and the same rules as the app — see api/account.ts.
+            */}
+            <section class="group" id="signin">
+              <div class="group-head">
+                <h2>{t('acct.signInDetails')}</h2>
+              </div>
+              {authError && <p class="err-line">{t(`acct.authErr.${authError}`)}</p>}
+              {signInDone === 'settings-email' && <p class="ok-line">{t('acct.emailSent')}</p>}
+              {signInDone === 'settings-password' && <p class="ok-line">{t('acct.passwordUpdated')}</p>}
+
+              <form method="post" action="/api/account" class="settings-form">
+                <input type="hidden" name="back" value={p('/account?show=settings')} />
+                <h3 class="form-title">{t('acct.changeEmail')}</h3>
+                <p class="fine">{t('acct.currentEmail', { email: user.email ?? '—' })}</p>
+                {pendingEmail && <p class="fine">{t('acct.emailWaiting', { email: pendingEmail })}</p>}
+                <label class="field">
+                  <span class="mono field-label">{t('acct.newEmail')}</span>
+                  <input name="email" type="email" required autocomplete="email" maxlength="254" />
+                </label>
+                <label class="field">
+                  <span class="mono field-label">{t('acct.currentPassword')}</span>
+                  <input name="currentPassword" type="password" required autocomplete="current-password" />
+                </label>
+                <p class="fine">{t('acct.emailHint')}</p>
+                <button class="save" type="submit" name="action" value="settings-email">
+                  {t('acct.changeEmail')}
+                </button>
+              </form>
+
+              <form method="post" action="/api/account" class="settings-form pw-form">
+                <input type="hidden" name="back" value={p('/account?show=settings')} />
+                <h3 class="form-title">{t('acct.changePassword')}</h3>
+                {/* A hidden username field, so a password manager files the new
+                    password under the right account. */}
+                <input type="email" name="username" value={user.email ?? ''} autocomplete="username" hidden />
+                <label class="field">
+                  <span class="mono field-label">{t('acct.currentPassword')}</span>
+                  <input name="currentPassword" type="password" required autocomplete="current-password" />
+                </label>
+                <label class="field">
+                  <span class="mono field-label">{t('acct.newPassword')}</span>
+                  <input
+                    name="password"
+                    type="password"
+                    required
+                    minlength="8"
+                    pattern="(?=.*[A-Za-z])(?=.*[0-9]).{8,}"
+                    title={t('acct.passwordHint')}
+                    autocomplete="new-password"
+                  />
+                </label>
+                <label class="field">
+                  <span class="mono field-label">{t('acct.confirmPassword')}</span>
+                  <input name="confirm" type="password" required minlength="8" autocomplete="new-password" />
+                </label>
+                <p class="fine">{t('acct.passwordHint')}</p>
+                <button class="save" type="submit" name="action" value="settings-password">
+                  {t('acct.changePassword')}
                 </button>
               </form>
             </section>
@@ -2063,6 +2140,8 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
   .field { display: flex; flex-direction: column; gap: 6px; width: 100%; }
   .field-label { font-size: 10px; letter-spacing: 0.14em; color: var(--text-42); }
   .settings-form input[type='text'],
+  .settings-form input[type='email'],
+  .settings-form input[type='password'],
   .settings-form input:not([type]),
   .settings-form textarea {
     width: 100%;
@@ -2076,6 +2155,11 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
     resize: vertical;
   }
   .check { display: flex; align-items: center; gap: 10px; font-size: 15px; cursor: pointer; }
+  .form-title { margin: 0; font-size: 16px; font-weight: 600; }
+  /* Clear of the sticky header, so the message under the heading is what
+     the redirect actually shows, not what it hides. */
+  #signin { scroll-margin-top: 120px; }
+  .pw-form { margin-top: 28px; padding-top: 24px; border-top: 1px solid var(--hairline); }
   .locale-row { display: flex; gap: 22px; flex-wrap: wrap; }
   .save {
     font-family: var(--font-display);
