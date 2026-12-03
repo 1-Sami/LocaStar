@@ -61,10 +61,15 @@ export function FieldHelp({
         {label}
         {/* A no-break space, so the icon never wraps onto a line alone. */}
         {' '}
+        {/*
+         * An outline in the label's own colour, not a filled teal disc: the
+         * owner wanted it clear but not shouting (2026-12-03), and the text
+         * colour follows light and dark mode by itself.
+         */}
         <Ionicons
-          name={open ? 'close-circle' : 'help-circle'}
+          name={open ? 'close-circle-outline' : 'help-circle-outline'}
           size={20}
-          color={theme.primary}
+          color={theme.text}
         />
       </ThemedText>
 
