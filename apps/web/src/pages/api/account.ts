@@ -1,6 +1,7 @@
 import {
   acceptFriendRequest,
   deleteNotification,
+  isValidUsername,
   markAllNotificationsRead,
   removeFriendship,
   updateProfile,
@@ -101,21 +102,26 @@ export const POST: APIRoute = async ({ request, cookies, redirect }) => {
         break;
 
       /* ----------------------------------------------------------- settings -- */
-      case 'settings-profile': {
-        /*
-         * Empty is null, not "". A blank display name should mean "not set",
-         * and the app reads these as nullable — an empty string would show as
-         * a name made of nothing on every review the account has written.
-         */
-        const text = (key: string) => {
-          const value = String(form.get(key) ?? '').trim();
-          return value === '' ? null : value;
-        };
-        await updateProfile(supabase, user.id, {
-          display_name: text('displayName'),
-          bio: text('bio'),
-        });
-        break;
+      /*
+       * Replaces the old display-name-and-bio form, which edited two fields
+       * nothing ever shows. Same rule as sign-up, the app and the database's
+       * check constraint; the unique constraint is what says "taken", so the
+       * answer cannot go stale between checking and saving. A restricted
+       * account is refused by the restrict_banned_profile_edit trigger and
+       * lands on "generic".
+       */
+      case 'settings-username': {
+        const username = String(form.get('username') ?? '').trim();
+        const fail = (reason: string) => redirect(withParam(back, 'usernameError', reason) + '#username');
+        if (!isValidUsername(username)) return fail('invalid');
+        try {
+          await updateProfile(supabase, user.id, { username });
+        } catch (error) {
+          if ((error as { code?: string } | null)?.code === '23505') return fail('taken');
+          console.error('Username change failed', error);
+          return fail('generic');
+        }
+        return redirect(withParam(back, 'done', 'settings-username') + '#username');
       }
       case 'settings-notifications': {
         const preferences: NotificationPreferences = {

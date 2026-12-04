@@ -61,6 +61,20 @@ const authError = AUTH_ERRORS.find((code) => code === authErrorParam) ?? (authEr
 const signInDone = done === 'settings-email' || done === 'settings-password' ? done : null;
 /* Set by Supabase while a change waits for both confirmations. */
 const pendingEmail = (user as { new_email?: string | null }).new_email ?? null;
+/* The username answers in its own section too, so "taken" sits by the box. */
+const usernameErrorParam = Astro.url.searchParams.get('usernameError');
+const usernameError = usernameErrorParam === 'taken' || usernameErrorParam === 'invalid' ? usernameErrorParam : usernameErrorParam ? 'generic' : null;
+const usernameDone = done === 'settings-username';
+const answeredInSection = signInDone !== null || usernameDone;
+
+/*
+ * The eye on every password box, as markup rather than a component: Astro
+ * scopes styles per component, and the boxes have to keep this page's input
+ * styling. Same drawing as the sign-in page.
+ */
+const EYE_ICONS =
+  '<svg class="icon-eye" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"></path><circle cx="12" cy="12" r="3"></circle></svg>' +
+  '<svg class="icon-eye-off" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display:none"><path d="M3 3l18 18"></path><path d="M10.6 10.6a3 3 0 0 0 4.24 4.24"></path><path d="M9.4 5.3A10.9 10.9 0 0 1 12 5c6.5 0 10 7 10 7a13.7 13.7 0 0 1-3.1 3.9M6.2 6.2A13.7 13.7 0 0 0 2 12s3.5 7 10 7c1.1 0 2.1-.15 3-.4"></path></svg>';
 
 /*
  * The add form lands here, instead of on the new place's page, for a private
@@ -359,7 +373,7 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
 
     <section class="body">
       {accountError && <p class="err-line">{t('acct.actionFailed')}</p>}
-      {done && !accountError && !signInDone && <p class="ok-line">{t('acct.actionDone')}</p>}
+      {done && !accountError && !answeredInSection &&<p class="ok-line">{t('acct.actionDone')}</p>}
       {addedNotes.map((line) => <p class="ok-line">{line}</p>)}
       {
         section === 'saved' && (
@@ -916,29 +930,41 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
           <>
             <h1>{t('acct.settings')}</h1>
 
-            <section class="group">
+            {/*
+              This used to be "About you": a display name and a bio. Neither
+              is shown anywhere — every name on the site and in the app is the
+              username, and the display name only stands in for an account
+              without one, which no account is — and the app never offered
+              them. The username is what people actually see, so that is what
+              this edits. The database's unique constraint is the real check;
+              "taken" comes back from it.
+            */}
+            <section class="group" id="username">
               <div class="group-head">
-                <h2>{t('acct.aboutYou')}</h2>
+                <h2>{t('acct.usernameTitle')}</h2>
               </div>
+              {usernameError && <p class="err-line">{t(`acct.usernameErr.${usernameError}`)}</p>}
+              {usernameDone && <p class="ok-line">{t('acct.usernameSaved')}</p>}
               <form method="post" action="/api/account" class="settings-form">
                 <input type="hidden" name="back" value={p('/account?show=settings')} />
                 <label class="field">
-                  <span class="mono field-label">{t('acct.displayName')}</span>
-                  <input name="displayName" value={profile?.display_name ?? ''} maxlength="60" />
+                  <span class="mono field-label">{t('acct.usernameLabel')}</span>
+                  <input
+                    name="username"
+                    type="text"
+                    value={profile?.username ?? ''}
+                    required
+                    minlength="3"
+                    maxlength="20"
+                    pattern="[A-Za-z0-9][A-Za-z0-9._\-]{2,19}"
+                    title={t('acct.usernameHint')}
+                    autocomplete="off"
+                    autocapitalize="off"
+                    spellcheck="false"
+                  />
                 </label>
-                <label class="field">
-                  <span class="mono field-label">{t('acct.bio')}</span>
-                  <textarea name="bio" rows="3" maxlength="300">{profile?.bio ?? ''}</textarea>
-                </label>
-                {/*
-                  Username is shown but not editable here. It is stamped on
-                  every review and location the account has ever posted, and
-                  changing it is the app's flow with its own uniqueness check —
-                  offering a box that could fail on save would be worse than
-                  sending people to the place that does it properly.
-                */}
-                <p class="fine">{t('acct.usernameFine', { name: profile?.username ?? '—' })}</p>
-                <button class="save" type="submit" name="action" value="settings-profile">
+                <p class="fine">{t('acct.usernameHint')}</p>
+                <button class="save" type="submit" name="action" value="settings-username">
                   {t('acct.save')}
                 </button>
               </form>
@@ -1016,11 +1042,14 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
                 {pendingEmail && <p class="fine">{t('acct.emailWaiting', { email: pendingEmail })}</p>}
                 <label class="field">
                   <span class="mono field-label">{t('acct.newEmail')}</span>
-                  <input name="email" type="email" required autocomplete="email" maxlength="254" />
+                  <input name="email" type="email" required autocomplete="off" maxlength="254" />
                 </label>
                 <label class="field">
                   <span class="mono field-label">{t('acct.currentPassword')}</span>
-                  <input name="currentPassword" type="password" required autocomplete="current-password" />
+                  <span class="password-wrap">
+                    <input name="currentPassword" type="password" required autocomplete="current-password" readonly data-no-autofill />
+                    <button type="button" class="password-toggle" aria-label={t('auth.showPassword')} aria-pressed="false" data-hide-label={t('auth.hidePassword')} set:html={EYE_ICONS}></button>
+                  </span>
                 </label>
                 <p class="fine">{t('acct.emailHint')}</p>
                 <button class="save" type="submit" name="action" value="settings-email">
@@ -1036,23 +1065,24 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
                 <input type="email" name="username" value={user.email ?? ''} autocomplete="username" hidden />
                 <label class="field">
                   <span class="mono field-label">{t('acct.currentPassword')}</span>
-                  <input name="currentPassword" type="password" required autocomplete="current-password" />
+                  <span class="password-wrap">
+                    <input name="currentPassword" type="password" required autocomplete="current-password" readonly data-no-autofill />
+                    <button type="button" class="password-toggle" aria-label={t('auth.showPassword')} aria-pressed="false" data-hide-label={t('auth.hidePassword')} set:html={EYE_ICONS}></button>
+                  </span>
                 </label>
                 <label class="field">
                   <span class="mono field-label">{t('acct.newPassword')}</span>
-                  <input
-                    name="password"
-                    type="password"
-                    required
-                    minlength="8"
-                    pattern="(?=.*[A-Za-z])(?=.*[0-9]).{8,}"
-                    title={t('acct.passwordHint')}
-                    autocomplete="new-password"
-                  />
+                  <span class="password-wrap">
+                    <input name="password" type="password" required minlength="8" pattern="(?=.*[A-Za-z])(?=.*[0-9]).{8,}" title={t('acct.passwordHint')} autocomplete="new-password" />
+                    <button type="button" class="password-toggle" aria-label={t('auth.showPassword')} aria-pressed="false" data-hide-label={t('auth.hidePassword')} set:html={EYE_ICONS}></button>
+                  </span>
                 </label>
                 <label class="field">
                   <span class="mono field-label">{t('acct.confirmPassword')}</span>
-                  <input name="confirm" type="password" required minlength="8" autocomplete="new-password" />
+                  <span class="password-wrap">
+                    <input name="confirm" type="password" required minlength="8" autocomplete="new-password" />
+                    <button type="button" class="password-toggle" aria-label={t('auth.showPassword')} aria-pressed="false" data-hide-label={t('auth.hidePassword')} set:html={EYE_ICONS}></button>
+                  </span>
                 </label>
                 <p class="fine">{t('acct.passwordHint')}</p>
                 <button class="save" type="submit" name="action" value="settings-password">
@@ -1082,6 +1112,48 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
 
   <SiteFooter />
 <script>
+  /* Show/hide on every password box — the same behaviour as the sign-in page. */
+  document.querySelectorAll<HTMLButtonElement>('.password-toggle').forEach((button) => {
+    const input = button.parentElement?.querySelector<HTMLInputElement>('input');
+    const eye = button.querySelector<SVGElement>('.icon-eye');
+    const eyeOff = button.querySelector<SVGElement>('.icon-eye-off');
+    if (!input || !eye || !eyeOff) return;
+    const showLabel = button.getAttribute('aria-label')!;
+    const hideLabel = button.dataset.hideLabel ?? showLabel;
+    button.addEventListener('click', () => {
+      const revealing = input.type === 'password';
+      input.type = revealing ? 'text' : 'password';
+      eye.style.display = revealing ? 'none' : '';
+      eyeOff.style.display = revealing ? '' : 'none';
+      button.setAttribute('aria-pressed', String(revealing));
+      button.setAttribute('aria-label', revealing ? hideLabel : showLabel);
+    });
+  });
+
+  /*
+   * The "current password" boxes arrive read-only so the browser cannot fill
+   * them in on load. It did — saved password and all — because to Chrome an
+   * email box followed by a password box is a sign-in form, and the owner
+   * found the page sitting there pre-filled (2026-12-04). autocomplete="off"
+   * is ignored for passwords, but browsers never autofill a read-only field.
+   * Typing, or picking from the password manager after a click, still works.
+   *
+   * Read-only fields also skip `required`, so the check is made writable
+   * again before submitting rather than letting an empty box through.
+   */
+  document.querySelectorAll<HTMLInputElement>('input[data-no-autofill]').forEach((input) => {
+    const unlock = () => input.removeAttribute('readonly');
+    input.addEventListener('focus', unlock, { once: true });
+    input.addEventListener('pointerdown', unlock, { once: true });
+    input.form?.addEventListener('submit', (event) => {
+      unlock();
+      if (!input.form!.checkValidity()) {
+        event.preventDefault();
+        input.form!.reportValidity();
+      }
+    });
+  });
+
   /*
    * Downscaled in the browser before it ever leaves it, rather than rejected
    * with "too big, try again" — a phone photo straight off the camera routinely
@@ -2158,7 +2230,27 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
   .form-title { margin: 0; font-size: 16px; font-weight: 600; }
   /* Clear of the sticky header, so the message under the heading is what
      the redirect actually shows, not what it hides. */
-  #signin { scroll-margin-top: 120px; }
+  #signin, #username { scroll-margin-top: 120px; }
+  .password-wrap { position: relative; display: block; width: 100%; }
+  .settings-form .password-wrap input { padding-right: 44px; }
+  .password-toggle {
+    position: absolute;
+    right: 4px;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 34px;
+    height: 34px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: none;
+    border: 0;
+    border-radius: 6px;
+    padding: 0;
+    color: var(--text-55);
+    cursor: pointer;
+  }
+  .password-toggle:hover { color: var(--text); background: rgba(var(--ink-rgb), 0.08); }
   .pw-form { margin-top: 28px; padding-top: 24px; border-top: 1px solid var(--hairline); }
   .locale-row { display: flex; gap: 22px; flex-wrap: wrap; }
   .save {
