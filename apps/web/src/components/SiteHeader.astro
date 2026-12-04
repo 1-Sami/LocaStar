@@ -276,12 +276,22 @@ const initial = signedInName ? signedInName.trim().charAt(0).toUpperCase() : '';
     color: var(--text-42);
   }
 
-  .lang a.on {
-    color: var(--text);
+  /*
+   * The chosen language in the accent colour, the other one grey — in the row
+   * and in the menu alike (owner, 2026-12-04). It used to be white for the
+   * chosen one, and the menu copy had no rule for the other, so it fell back
+   * to the site link colour and looked like the selected one. Hover goes to
+   * full text colour rather than the accent, so pointing at the other
+   * language never makes it look chosen.
+   */
+  .lang a.on,
+  .menu-lang a.on {
+    color: var(--accent);
   }
 
-  .lang a:hover {
-    color: var(--accent);
+  .lang a:not(.on):hover,
+  .menu-lang a:not(.on):hover {
+    color: var(--text);
   }
 
   .signin {
@@ -436,8 +446,8 @@ const initial = signedInName ? signedInName.trim().charAt(0).toUpperCase() : '';
     color: var(--text-55);
   }
 
-  .menu-lang .on {
-    color: var(--text);
+  .menu-lang a {
+    color: var(--text-42);
   }
 
   @media (max-width: 1100px) {
