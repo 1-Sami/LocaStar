@@ -85,12 +85,18 @@ Three version strings, deliberately separate:
   CFBundleShortVersionString). Set it to the current `APP_RELEASE` before a store
   build so Play and the App Store show the same number users see. It only
   takes effect in the next binary, so it lags between builds; that is fine.
-- `runtimeVersion` is **pinned to the literal `"1.0.51"`** in `app.json`. It
-  used to be `policy: appVersion`, which tied it to `version`: bumping the store
-  name would have stranded every install. Pinned on 2026-11-24 to the value
-  every live build already had, so nothing moved. **Only change it when a
-  build adds or changes native code**, and accept that installs on the old
-  runtime stop receiving updates until they get the new binary.
+- `runtimeVersion` is **pinned to a literal** in `app.json`. It used to be
+  `policy: appVersion`, which tied it to `version`: bumping the store name
+  would have stranded every install. Pinned on 2026-11-24 to `"1.0.51"`, the
+  value every live build already had. **Only change it when a build adds or
+  changes native code**, and accept that installs on the old runtime stop
+  receiving updates until they get the new binary.
+- **It is `"1.0.52"` since 2026-12-05** (Android versionCode 11, store 1.3.27),
+  for `expo-image-manipulator`, which shrinks photos before upload. Every
+  install from before that — all iPhones until an iOS 1.0.52 build is approved,
+  and Android builds up to versionCode 10 — is on 1.0.51 and **gets no
+  over-the-air update published from here on.** That is intended: this JS
+  imports a module those binaries lack and would crash them on launch.
 
 **`APP_RELEASE` counts, it does not judge.** The last number runs all the way
 to 99 before the middle one moves: 1.3.98, 1.3.99, **1.4.0**. There is no

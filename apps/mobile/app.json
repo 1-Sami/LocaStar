@@ -6,7 +6,7 @@
       "en": "./locales/en.json",
       "sv": "./locales/sv.json"
     },
-    "version": "1.3.26",
+    "version": "1.3.27",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
     "scheme": "locastar",
@@ -125,7 +125,7 @@
       }
     },
     "owner": "1-sami",
-    "runtimeVersion": "1.0.51",
+    "runtimeVersion": "1.0.52",
     "updates": {
       "url": "https://u.expo.dev/ac35b462-da44-4e1d-8dec-e7771210cb07"
     }

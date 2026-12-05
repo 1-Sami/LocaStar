@@ -1,4 +1,5 @@
 import { File } from 'expo-file-system';
+import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { Platform } from 'react-native';
 
@@ -121,8 +122,56 @@ async function readLocalImageBytes(uri: string): Promise<Uint8Array> {
 // that the user picked a very small image.
 const MIN_PLAUSIBLE_IMAGE_BYTES = 256;
 
+/*
+ * Photos are made smaller on the phone before they leave it.
+ *
+ * The picker's `quality` only re-encodes; it never resizes, so a photo arrived
+ * at full camera resolution, 3000–4600 px and 1–3 MB, and every visitor then
+ * downloaded all of it, even as a thumbnail. On 2026-12-05 those were nearly
+ * all of the project's Supabase egress, and the 47 already stored were shrunk
+ * by hand (originals in the owner's LocaStar-backups). 1600 px is still sharper
+ * than any phone screen; the website's own uploads use the same size.
+ *
+ * Avatars are only ever shown small, so they get far less.
+ *
+ * Native code: expo-image-manipulator arrived with runtimeVersion 1.0.52, so
+ * this file must never be published over the air to a 1.0.51 binary.
+ */
+const MAX_PHOTO_EDGE = 1600;
+const MAX_AVATAR_EDGE = 512;
+const SHRUNK_JPEG_QUALITY = 0.8;
+
+/**
+ * A smaller copy of the image, or the original if it is already small enough.
+ *
+ * Never throws: a photo that could not be shrunk is still uploaded as it is,
+ * because losing someone's photo is worse than storing a large one.
+ */
+async function shrinkForUpload(uri: string, maxEdge: number): Promise<string> {
+  if (Platform.OS === 'web') return uri;
+  try {
+    const original = await ImageManipulator.manipulate(uri).renderAsync();
+    const { width, height } = original;
+    if (Math.max(width, height) <= maxEdge) {
+      original.release();
+      return uri;
+    }
+    const resized = await ImageManipulator.manipulate(original)
+      .resize(width >= height ? { width: maxEdge } : { height: maxEdge })
+      .renderAsync();
+    const saved = await resized.saveAsync({ compress: SHRUNK_JPEG_QUALITY, format: SaveFormat.JPEG });
+    original.release();
+    resized.release();
+    return saved.uri;
+  } catch (err) {
+    console.error('Could not shrink the photo; uploading it as it is', err);
+    return uri;
+  }
+}
+
 export async function uploadImageToMedia(path: string, uri: string): Promise<string> {
-  const bytes = await readLocalImageBytes(uri);
+  const upload = await shrinkForUpload(uri, path.startsWith('avatars/') ? MAX_AVATAR_EDGE : MAX_PHOTO_EDGE);
+  const bytes = await readLocalImageBytes(upload);
   // Guard so a failed read can never silently become a corrupt upload again.
   if (bytes.byteLength < MIN_PLAUSIBLE_IMAGE_BYTES) {
     throw new Error(`The selected image could not be read (got ${bytes.byteLength} bytes).`);
