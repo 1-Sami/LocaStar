@@ -1,7 +1,5 @@
 ---
 import {
-  fetchCategoryCounts,
-  fetchLocationTotal,
   fetchMostLikedPlaces,
   fetchPublicLists,
   fetchUpcomingEvents,
@@ -14,6 +12,7 @@ import { useTranslations, localePath } from '../i18n/ui';
 import { byCategoryName, categoryColor, coverStyle, dateRange, ratingLabel, roundedCount } from '../lib/format';
 import { appStoreReady, googlePlayReady, STORE_LINKS } from '../lib/site';
 import { anonClient } from '../lib/supabase';
+import { sharedCategoryCounts, sharedLocationTotal } from '../lib/sharedData';
 import { categoryName } from '@locastar/shared';
 
 export const prerender = false;
@@ -36,7 +35,7 @@ const p = (href: string) => localePath(href, lang);
 let categoryCounts;
 let totalPlaces;
 try {
-  [categoryCounts, totalPlaces] = await Promise.all([fetchCategoryCounts(supabase), fetchLocationTotal(supabase)]);
+  [categoryCounts, totalPlaces] = await Promise.all([sharedCategoryCounts(supabase), sharedLocationTotal(supabase)]);
 } catch (error) {
   console.error('Failed to load the home page counts', error);
   return new Response('Temporarily unavailable', {

@@ -4,11 +4,8 @@ import {
   CITY_PAGE_MIN_PLACES,
   categoryName,
   citySlug,
-  fetchAllCategories,
   fetchCategoryBySlug,
-  fetchCategoryCityCounts,
   fetchCategoryPlaces,
-  fetchCategoryCounts,
 } from '@locastar/shared';
 import SiteFooter from '../../components/SiteFooter.astro';
 import SiteHeader from '../../components/SiteHeader.astro';
@@ -16,6 +13,7 @@ import Base from '../../layouts/Base.astro';
 import { useTranslations, localePath } from '../../i18n/ui';
 import { categoryColor, coverStyle, ratingLabel } from '../../lib/format';
 import { anonClient } from '../../lib/supabase';
+import { sharedAllCategories, sharedCategoryCityCounts, sharedCategoryCounts } from '../../lib/sharedData';
 
 export const prerender = false;
 
@@ -93,10 +91,10 @@ if (!Number.isInteger(page) || page < 1) return new Response(null, { status: 404
  * page fetches it alongside the rest, as before.
  */
 let town: { city: string; count: number } | undefined;
-let prefetchedTowns: Awaited<ReturnType<typeof fetchCategoryCityCounts>> | undefined;
+let prefetchedTowns: Awaited<ReturnType<typeof sharedCategoryCityCounts>> | undefined;
 if (townSegment) {
   try {
-    prefetchedTowns = await fetchCategoryCityCounts(supabase, slug);
+    prefetchedTowns = await sharedCategoryCityCounts(supabase, slug);
   } catch (error) {
     // Not a 404: a blip must not tell Google the page is gone.
     console.error('Failed to load towns', slug, error);
@@ -123,7 +121,7 @@ if (townSegment) {
 const city = town?.city ?? cityParam;
 
 const [cityCounts, listing, allCategories, counts] = await Promise.all([
-  prefetchedTowns ?? fetchCategoryCityCounts(supabase, slug).catch(() => []),
+  prefetchedTowns ?? sharedCategoryCityCounts(supabase, slug).catch(() => []),
   fetchCategoryPlaces(supabase, category.id, {
     city,
     limit: PAGE_SIZE,
@@ -132,8 +130,8 @@ const [cityCounts, listing, allCategories, counts] = await Promise.all([
     places: [],
     total: 0,
   })),
-  fetchAllCategories(supabase).catch(() => []),
-  fetchCategoryCounts(supabase).catch(() => []),
+  sharedAllCategories(supabase).catch(() => []),
+  sharedCategoryCounts(supabase).catch(() => []),
 ]);
 
 // The old filter URL, for a town that now has a page of its own.

@@ -1,0 +1,68 @@
+import {
+  fetchAllCategories,
+  fetchCategoryCityCounts,
+  fetchCategoryCounts,
+  fetchLocationTotal,
+} from '@locastar/shared';
+import type { SupabaseClient } from '@supabase/supabase-js';
+
+/*
+ * Figures that are the same for every visitor, kept in the Worker's cache.
+ *
+ * Every place page asked the database how many places its category has in each
+ * town, only to decide whether to link the town page; the home, browse, search
+ * and category pages each re-counted every category. Crawlers fetch a few
+ * thousand pages a day, so these identical questions were a large share of all
+ * database requests — and every request is a line in Supabase's logs, whose
+ * free quota is what this exists to protect (2026-12-05).
+ *
+ * An hour, matching the sitemap: nothing here needs to be fresher, and the
+ * sitemap already lets a new town page appear up to an hour late.
+ *
+ * Only for the anonymous client. A signed-in reader can see places a stranger
+ * cannot, so their counts are theirs and must not be stored as everyone's —
+ * which is why the list page, which reads as the visitor, does not use this.
+ *
+ * A failure is thrown, not cached: storing an empty answer would hide every
+ * town link for an hour because of one blip.
+ */
+const SHARED_DATA_SECONDS = 3600;
+
+async function cached<T>(name: string, build: () => Promise<T>): Promise<T> {
+  // Absent under `astro dev`, which runs on Node: there it simply asks every time.
+  const cache = (globalThis as { caches?: { default?: Cache } }).caches?.default;
+  // Never served to anyone: a Worker-built response does not pass through the
+  // CDN cache, so only cache.match below can ever read these entries.
+  const key = new Request(`https://locastar.se/__shared/${name}`);
+
+  if (cache) {
+    const hit = await cache.match(key).catch(() => undefined);
+    if (hit) return (await hit.json()) as T;
+  }
+
+  const value = await build();
+
+  if (cache) {
+    await cache
+      .put(
+        key,
+        new Response(JSON.stringify(value), {
+          headers: { 'Content-Type': 'application/json', 'Cache-Control': `public, max-age=${SHARED_DATA_SECONDS}` },
+        })
+      )
+      .catch(() => {});
+  }
+  return value;
+}
+
+export const sharedCategoryCounts = (anon: SupabaseClient) =>
+  cached('category-counts', () => fetchCategoryCounts(anon));
+
+export const sharedLocationTotal = (anon: SupabaseClient) =>
+  cached('location-total', () => fetchLocationTotal(anon));
+
+export const sharedAllCategories = (anon: SupabaseClient) =>
+  cached('all-categories', () => fetchAllCategories(anon));
+
+export const sharedCategoryCityCounts = (anon: SupabaseClient, slug: string) =>
+  cached(`category-city-counts/${encodeURIComponent(slug)}`, () => fetchCategoryCityCounts(anon, slug));

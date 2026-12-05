@@ -42,6 +42,17 @@ export const onRequest = defineMiddleware(async (context, next) => {
   const gone = retiredRoute(pathname);
   if (gone) return context.redirect(gone, 301);
 
+  const pageCache = sharedPageCache(context.request, context.url);
+  if (pageCache) {
+    const hit = await pageCache.cache.match(pageCache.key).catch(() => undefined);
+    if (hit) {
+      const served = new Response(hit.body, hit);
+      served.headers.set('Cache-Control', PUBLIC_CACHE_CONTROL);
+      served.headers.append('Vary', 'Cookie');
+      return served;
+    }
+  }
+
   let response: Response;
 
   if (pathname === '/sv' || pathname.startsWith('/sv/')) {
@@ -60,8 +71,67 @@ export const onRequest = defineMiddleware(async (context, next) => {
   }
 
   applyHeaders(context.url, context.request, response);
+
+  if (
+    pageCache &&
+    response.status === 200 &&
+    response.headers.get('content-type')?.includes('text/html') &&
+    // A page that sets a cookie was made for one visitor, whoever they are.
+    !response.headers.has('set-cookie')
+  ) {
+    const stored = new Response(response.clone().body, response);
+    stored.headers.set('Cache-Control', `public, max-age=${PAGE_CACHE_SECONDS}`);
+    stored.headers.delete('Vary');
+    const put = pageCache.cache.put(pageCache.key, stored).catch((error) => {
+      console.error('Could not cache the page', error);
+    });
+    // Stored after the page is on its way; see cachedXml in lib/sitemap.ts.
+    const ctx = (context.locals as { cfContext?: { waitUntil?: (p: Promise<unknown>) => void } }).cfContext;
+    if (ctx?.waitUntil) ctx.waitUntil(put);
+    else await put;
+  }
+
   return response;
 });
+
+/*
+ * Pages kept for five minutes, for strangers only.
+ *
+ * The Cache-Control header below has always said s-maxage=300, but a Worker
+ * builds its own responses and nothing sits in front of it to honour that, so
+ * every visit rendered the page afresh and asked the database again. Each of
+ * those questions is also a line in Supabase's logs, and the free log quota was
+ * nearly used up (2026-12-05) — so the five minutes the header promised are now
+ * kept here, with the Cache API, the same way the sitemap already does.
+ *
+ * Crawlers mostly fetch a page once a day, so this helps least where traffic is
+ * largest; it is the home page and shared lists, fetched again and again, that
+ * it collapses.
+ *
+ * The same two tests as the header itself: no Supabase session cookie, nothing
+ * under a private path. A signed-in visitor never reads from or writes to this,
+ * so nobody's name or saved places can reach a stranger, and anyone who has
+ * just posted a review or edited a place sees it at once. A stranger may see a
+ * change — a removed photo included — up to five minutes late.
+ *
+ * Keyed by the address alone, cookies and headers dropped, so /sv/ and English
+ * are separate entries and every visitor without a session shares one copy.
+ */
+const PAGE_CACHE_SECONDS = 300;
+const PUBLIC_CACHE_CONTROL = `public, max-age=0, s-maxage=${PAGE_CACHE_SECONDS}, stale-while-revalidate=86400`;
+
+function sharedPageCache(request: Request, url: URL): { cache: Cache; key: Request } | null {
+  // Absent under `astro dev`, which runs on Node.
+  const cache = (globalThis as { caches?: { default?: Cache } }).caches?.default;
+  if (!cache || request.method !== 'GET') return null;
+  if (isPrivate(url, request)) return null;
+  return { cache, key: new Request(url.href) };
+}
+
+const isSignedIn = (request: Request) => (request.headers.get('cookie') ?? '').includes('sb-');
+
+const isPrivate = (url: URL, request: Request) =>
+  isSignedIn(request) || PRIVATE_PATHS.some((prefix) => stripLocale(url.pathname).startsWith(prefix));
 
 /*
  * Routes the old site had and this one does not.
@@ -167,14 +237,8 @@ function applyHeaders(url: URL, request: Request, response: Response) {
    * visitor. The cookie is the tell, and it also has to go in Vary so a cached
    * anonymous copy is never served to a request that has one.
    */
-  const signedIn = (request.headers.get('cookie') ?? '').includes('sb-');
-  const private_ = signedIn || PRIVATE_PATHS.some((prefix) => stripLocale(url.pathname).startsWith(prefix));
-
-  if (private_) {
-    headers.set('Cache-Control', 'private, no-store');
-  } else {
-    headers.set('Cache-Control', 'public, max-age=0, s-maxage=300, stale-while-revalidate=86400');
-  }
+  // The same test decides what sharedPageCache() may keep.
+  headers.set('Cache-Control', isPrivate(url, request) ? 'private, no-store' : PUBLIC_CACHE_CONTROL);
   headers.append('Vary', 'Cookie');
 }
 

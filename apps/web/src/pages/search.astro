@@ -1,7 +1,6 @@
 ---
 import {
   categoryName,
-  fetchCategoryCounts,
   fetchNearbyLocations,
   fetchSearchResults,
   fetchTownCentre,
@@ -13,6 +12,7 @@ import Base from '../layouts/Base.astro';
 import { useTranslations, localePath } from '../i18n/ui';
 import { byCategoryName, categoryColor, coverStyle, ratingLabel } from '../lib/format';
 import { anonClient } from '../lib/supabase';
+import { sharedCategoryCounts } from '../lib/sharedData';
 
 export const prerender = false;
 
@@ -113,7 +113,7 @@ let centre: { lat: number; lng: number } | null = null;
 let centreLabel: string | null = null;
 
 try {
-  categoryCounts = await fetchCategoryCounts(supabase);
+  categoryCounts = await sharedCategoryCounts(supabase);
 
   if (hasOwnPoint) {
     centre = { lat: latParam, lng: lngParam };

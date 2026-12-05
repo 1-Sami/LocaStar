@@ -1,11 +1,12 @@
 ---
-import { categoryName, fetchCategoryCounts, fetchLocationTotal } from '@locastar/shared';
+import { categoryName } from '@locastar/shared';
 import SiteFooter from '../components/SiteFooter.astro';
 import SiteHeader from '../components/SiteHeader.astro';
 import Base from '../layouts/Base.astro';
 import { categoryColor } from '../lib/format';
 import { useTranslations, localePath } from '../i18n/ui';
 import { anonClient } from '../lib/supabase';
+import { sharedCategoryCounts, sharedLocationTotal } from '../lib/sharedData';
 
 export const prerender = false;
 
@@ -17,7 +18,7 @@ const p = (href: string) => localePath(href, lang);
 let counts;
 let total;
 try {
-  [counts, total] = await Promise.all([fetchCategoryCounts(supabase), fetchLocationTotal(supabase)]);
+  [counts, total] = await Promise.all([sharedCategoryCounts(supabase), sharedLocationTotal(supabase)]);
 } catch (error) {
   console.error('Failed to load categories', error);
   return new Response('Temporarily unavailable', { status: 503, headers: { 'Retry-After': '60' } });

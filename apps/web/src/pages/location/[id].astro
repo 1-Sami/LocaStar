@@ -4,7 +4,6 @@ import {
   achievementCopy,
   categoryName,
   citySlug,
-  fetchCategoryCityCounts,
   fetchLevelsFor,
   isIndexablePlace,
   fetchLocationById,
@@ -39,6 +38,7 @@ import { categoryColor, coverStyle, longDate, longDateRange, metaDescription, ra
 import { isUuid } from '../../lib/ids';
 import { currentUser } from '../../lib/auth';
 import { anonClient } from '../../lib/supabase';
+import { sharedCategoryCityCounts } from '../../lib/sharedData';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 export const prerender = false;
@@ -178,7 +178,7 @@ const [nearbyRaw, townCounts] = await Promise.all([
    * parallel with the places above, so it costs no extra round trip.
    */
   location.category_slug && location.city
-    ? fetchCategoryCityCounts(supabase, location.category_slug).catch(() => [])
+    ? sharedCategoryCityCounts(supabase, location.category_slug).catch(() => [])
     : Promise.resolve([]),
 ]);
 
