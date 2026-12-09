@@ -22,6 +22,18 @@ export const prerender = false;
 const CLOSED = [...PRIVATE_PATHS, '/search?'];
 
 /*
+ * Not everything honours the rule above, so filtered search is also enforced
+ * outside this repo: a Cloudflare WAF custom rule on the locastar.se zone,
+ * "Meta crawler on filtered search", blocks Meta's network (ASN 32934) on
+ * /search and /sv/search with a query string. Added 2026-12-09, when Meta's
+ * page-preview fetcher was walking every combination of the category filters
+ * around the clock: 34k of the site's 45k daily Supabase requests, none of
+ * them cacheable because each combination is a new URL. Real people who click
+ * a Facebook post arrive from their own ISP and are never matched, and Meta
+ * still reaches every other page, so link previews keep working.
+ */
+
+/*
  * The city filter on a category page.
  *
  * Every city chip is a real link a crawler follows, and each one is a Worker
