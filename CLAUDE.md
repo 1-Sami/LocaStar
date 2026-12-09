@@ -91,12 +91,13 @@ Three version strings, deliberately separate:
   value every live build already had. **Only change it when a build adds or
   changes native code**, and accept that installs on the old runtime stop
   receiving updates until they get the new binary.
-- **It is `"1.0.52"` since 2026-12-05** (Android versionCode 11, store 1.3.27),
-  for `expo-image-manipulator`, which shrinks photos before upload. Every
-  install from before that — all iPhones until an iOS 1.0.52 build is approved,
-  and Android builds up to versionCode 10 — is on 1.0.51 and **gets no
-  over-the-air update published from here on.** That is intended: this JS
-  imports a module those binaries lack and would crash them on launch.
+- **It is `"1.0.52"` since 2026-12-05** (Android versionCode 11, store 1.3.27;
+  iOS 1.3.27 build 4, live 2026-12-07), for `expo-image-manipulator`, which
+  shrinks photos before upload. Every install that has not updated from the
+  store since — Android up to versionCode 10, iOS up to build 3 — is on 1.0.51
+  and **gets no over-the-air update published from here on.** That is
+  intended: this JS imports a module those binaries lack and would crash them
+  on launch.
 
 **`APP_RELEASE` counts, it does not judge.** The last number runs all the way
 to 99 before the middle one moves: 1.3.98, 1.3.99, **1.4.0**. There is no
