@@ -33,7 +33,7 @@ export type LegalDocument = {
 export const PRIVACY_POLICY: LegalDocument = {
   slug: "privacy",
   title: "Privacy Policy",
-  lastUpdated: "4 December 2026",
+  lastUpdated: "16 December 2026",
   sections: [
     {
       title: "Who we are",
@@ -86,7 +86,7 @@ export const PRIVACY_POLICY: LegalDocument = {
       blocks: [
         {
           kind: "text",
-          text: "Locations and activities you add, your reviews, your username and profile picture, and any list you mark as public are visible to other people using LocaStar. Private activities and private lists are visible only to you and to anyone you share them with. Your email address, saved places and favourites are never shown to other users.",
+          text: "Locations and activities you add, your reviews, your username and profile picture, and any list you mark as public are visible to other people using LocaStar. Private activities and private lists are visible only to you and to anyone you share them with. If someone reports a private activity, or a photo or review on it, our moderators can see that activity, its photos and its reviews so they can handle the report. Your email address, saved places and favourites are never shown to other users.",
         },
       ],
     },
