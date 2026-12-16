@@ -18,13 +18,19 @@ export type EventGuest = {
   shareId?: string;
   /** Host only: still waiting for the publish date, nothing sent yet. */
   held?: boolean;
+  /** Host only: who invited them, when it was a guest rather than the host (0173). */
+  invitedBy?: string | null;
 };
 
 export type EventGuests = {
   isHost: boolean;
   guestsSeeList: boolean;
+  /** The host's second switch (0173): guests may invite more people. */
+  guestsCanInvite: boolean;
   publishAt: string | null;
   host: { username: string | null } | null;
+  /** Guest only: who invited the caller — the host, or a guest who was allowed to. */
+  invitedBy: string | null;
   count: number;
   /** Everyone for the host; for a guest only when the host allows it, else null. */
   guests: EventGuest[] | null;
@@ -44,6 +50,19 @@ export async function setGuestListVisible(
   visible: boolean
 ): Promise<void> {
   const { error } = await client.rpc("set_guest_list_visible", { event: locationId, visible });
+  if (error) throw error;
+}
+
+/**
+ * Host only: whether guests may invite more people (0173). Inviting is then
+ * the same shareLocation a host uses; the database decides who may.
+ */
+export async function setGuestsCanInvite(
+  client: SupabaseClient,
+  locationId: string,
+  allowed: boolean
+): Promise<void> {
+  const { error } = await client.rpc("set_guests_can_invite", { event: locationId, allowed });
   if (error) throw error;
 }
 

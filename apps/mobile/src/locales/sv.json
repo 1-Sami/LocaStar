@@ -929,7 +929,7 @@
     "removeBody": "{{name}} kan inte längre se evenemanget, och inbjudan försvinner.",
     "showListLabel": "Gästerna kan se vilka fler som är inbjudna",
     "showListOn": "Alla inbjudna kan se varandras användarnamn.",
-    "showListOff": "Gästerna ser bara att de är inbjudna, och av dig.",
+    "showListOff": "Gästerna ser bara att de är inbjudna, och av vem.",
     "invitedBy": "Inbjuden av {{name}}",
     "hostSharesList": "Värden delar gästlistan med alla inbjudna.",
     "you": "Du",
@@ -938,7 +938,12 @@
     "youAndOthers_other": "Du och {{count}} till är inbjudna.",
     "leave": "Lämna evenemanget",
     "leaveTitle": "Lämna evenemanget?",
-    "leaveBody": "Det försvinner från din app. Värden kan bjuda in dig igen.",
-    "someone": "Någon"
+    "leaveBody": "Det försvinner från din app. Du kan bli inbjuden igen.",
+    "someone": "Någon",
+    "canInviteLabel": "Gäster kan bjuda in andra",
+    "canInviteOn": "Alla inbjudna kan bjuda in fler. Du kan fortfarande ta bort vem som helst.",
+    "canInviteOff": "Bara du kan bjuda in.",
+    "youCanInvite": "Värden låter gästerna bjuda in fler.",
+    "inviteError": "Det gick inte att bjuda in den personen. Be värden bjuda in hen."
   }
 }

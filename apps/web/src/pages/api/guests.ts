@@ -3,6 +3,7 @@ import {
   leavePrivateEvent,
   searchShareCandidates,
   setGuestListVisible,
+  setGuestsCanInvite,
   shareLocation,
 } from '@locastar/shared';
 import type { APIRoute } from 'astro';
@@ -22,8 +23,9 @@ export const prerender = false;
  * private party in a stranger's notifications.
  *
  * Every write is the visitor's own, so the database decides who may do what:
- * only the creator can invite to a private event or flip the switch, only the
- * host or that guest can delete an invitation. Nothing here is the guard.
+ * the creator invites, and so may a guest when the host allows it (0173);
+ * only the creator flips the switches; the host, the sender or that guest can
+ * delete an invitation. Nothing here is the guard.
  */
 const withParam = (path: string, key: string, value: string) =>
   `${path}${path.includes('?') ? '&' : '?'}${key}=${encodeURIComponent(value)}`;
@@ -59,6 +61,9 @@ export const POST: APIRoute = async ({ request, cookies, redirect }) => {
       case 'remove':
         await deleteShare(supabase, String(form.get('shareId') ?? ''));
         return redirect(withParam(back, 'guestDone', 'removed') + '#guests');
+      case 'can-invite':
+        await setGuestsCanInvite(supabase, locationId, String(form.get('allowed') ?? '') === '1');
+        return redirect(withParam(back, 'guestDone', 'saved') + '#guests');
       case 'list-visible':
         await setGuestListVisible(supabase, locationId, String(form.get('visible') ?? '') === '1');
         return redirect(withParam(back, 'guestDone', 'saved') + '#guests');
@@ -71,6 +76,9 @@ export const POST: APIRoute = async ({ request, cookies, redirect }) => {
     }
   } catch (error) {
     console.error('Guest list action failed', action, error);
-    return redirect(withParam(back, 'guestError', 'failed') + '#guests');
+    // 42501 is RLS saying no: a guest inviting the host, or someone blocked by
+    // or blocking the host. "Try again" would be the wrong advice for that.
+    const refused = action === 'invite' && (error as { code?: string } | null)?.code === '42501';
+    return redirect(withParam(back, 'guestError', refused ? 'refused' : 'failed') + '#guests');
   }
 };

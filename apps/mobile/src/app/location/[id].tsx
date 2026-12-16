@@ -1627,6 +1627,10 @@ export default function LocationDetailScreen() {
         onClose={() => setShareVisible(false)}
         title={isPrivateEvent ? t('guests.inviteTitle') : undefined}
         successMessage={isPrivateEvent ? (name) => t('guests.inviteSuccess', { name }) : undefined}
+        // A guest's invitation can be refused for reasons they cannot see (the
+        // person is the host, or blocked by or blocking the host — 0173), so
+        // "try again" would be the wrong advice.
+        errorMessage={isPrivateEvent ? t('guests.inviteError') : undefined}
         onShare={async (recipientId, note) => {
           if (!session) return;
           await shareLocation(supabase, {

@@ -76,6 +76,7 @@ export {
   fetchEventGuests,
   leavePrivateEvent,
   setGuestListVisible,
+  setGuestsCanInvite,
   type EventGuest,
   type EventGuests,
 } from "./api/privateEvents";

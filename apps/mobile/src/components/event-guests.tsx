@@ -3,6 +3,7 @@ import {
   fetchEventGuests,
   leavePrivateEvent,
   setGuestListVisible,
+  setGuestsCanInvite,
   type EventGuests as EventGuestsData,
 } from '@locastar/shared';
 import { Ionicons } from '@expo/vector-icons';
@@ -89,18 +90,30 @@ export function EventGuests({
   const dateText = (iso: string | null) =>
     iso ? new Date(iso).toLocaleDateString(i18n.language === 'sv' ? 'sv-SE' : 'en-GB', { day: 'numeric', month: 'long' }) : '';
 
-  const handleToggle = async (visible: boolean) => {
+  // The host's two switches. Optimistic, and reloaded on failure so the
+  // switch never shows a setting the database refused.
+  const handleToggle = async (setting: 'guestsSeeList' | 'guestsCanInvite', value: boolean) => {
     setBusy(true);
-    setData({ ...data, guestsSeeList: visible });
+    setData({ ...data, [setting]: value });
     try {
-      await setGuestListVisible(supabase, locationId, visible);
+      if (setting === 'guestsSeeList') await setGuestListVisible(supabase, locationId, value);
+      else await setGuestsCanInvite(supabase, locationId, value);
     } catch (err) {
-      console.error('Failed to change guest list visibility', err);
+      console.error('Failed to change a guest setting', err);
       load();
     } finally {
       setBusy(false);
     }
   };
+
+  const inviteButton = (
+    <Pressable style={styles.inviteButton} onPress={onInvite} disabled={busy}>
+      <Ionicons name="person-add-outline" size={16} color="#FFFFFF" />
+      <ThemedText type="smallBold" style={styles.inviteButtonText}>
+        {t('guests.invite')}
+      </ThemedText>
+    </Pressable>
+  );
 
   const handleRemove = async (shareId: string, username: string | null) => {
     const confirmed = await confirmAsync(
@@ -143,12 +156,7 @@ export function EventGuests({
           <ThemedText type="subtitle" style={styles.title}>
             {t('guests.invitedCount', { count: guests.length })}
           </ThemedText>
-          <Pressable style={styles.inviteButton} onPress={onInvite} disabled={busy}>
-            <Ionicons name="person-add-outline" size={16} color="#FFFFFF" />
-            <ThemedText type="smallBold" style={styles.inviteButtonText}>
-              {t('guests.invite')}
-            </ThemedText>
-          </Pressable>
+          {inviteButton}
         </View>
 
         {/* Said once for the whole list rather than on every row. */}
@@ -168,6 +176,11 @@ export function EventGuests({
               <View key={guest.userId} style={[styles.row, { borderColor: theme.fieldBorder }]}>
                 <View style={styles.rowText}>
                   <ThemedText type="default">{guest.username ?? t('guests.someone')}</ThemedText>
+                  {guest.invitedBy && (
+                    <ThemedText type="small" themeColor="textSecondary">
+                      {t('guests.invitedBy', { name: guest.invitedBy })}
+                    </ThemedText>
+                  )}
                   {guest.held && (
                     <ThemedText type="small" themeColor="textSecondary">
                       {t('guests.goesOut', { date: dateText(data.publishAt) })}
@@ -195,7 +208,21 @@ export function EventGuests({
           </View>
           <Switch
             value={data.guestsSeeList}
-            onValueChange={handleToggle}
+            onValueChange={(value) => handleToggle('guestsSeeList', value)}
+            disabled={busy}
+            trackColor={{ true: Colors.light.primary }}
+          />
+        </View>
+        <View style={styles.switchRowPlain}>
+          <View style={styles.rowText}>
+            <ThemedText type="default">{t('guests.canInviteLabel')}</ThemedText>
+            <ThemedText type="small" themeColor="textSecondary">
+              {data.guestsCanInvite ? t('guests.canInviteOn') : t('guests.canInviteOff')}
+            </ThemedText>
+          </View>
+          <Switch
+            value={data.guestsCanInvite}
+            onValueChange={(value) => handleToggle('guestsCanInvite', value)}
             disabled={busy}
             trackColor={{ true: Colors.light.primary }}
           />
@@ -208,12 +235,21 @@ export function EventGuests({
   const others = Math.max(0, data.count - 1);
   return (
     <View style={styles.section}>
-      <ThemedText type="subtitle" style={styles.title}>
-        {t('guests.title')}
-      </ThemedText>
+      <View style={styles.headerRow}>
+        <ThemedText type="subtitle" style={styles.title}>
+          {t('guests.title')}
+        </ThemedText>
+        {/* Only offered when the host allows it; the database refuses otherwise anyway. */}
+        {data.guestsCanInvite && inviteButton}
+      </View>
       <ThemedText type="default">
-        {t('guests.invitedBy', { name: data.host?.username ?? t('guests.someone') })}
+        {t('guests.invitedBy', { name: data.invitedBy ?? data.host?.username ?? t('guests.someone') })}
       </ThemedText>
+      {data.guestsCanInvite && (
+        <ThemedText type="small" themeColor="textSecondary">
+          {t('guests.youCanInvite')}
+        </ThemedText>
+      )}
 
       {data.guests ? (
         <>
@@ -298,6 +334,11 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     paddingTop: Spacing.three,
     marginTop: Spacing.two,
+  },
+  switchRowPlain: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
   },
   leaveButton: {
     alignSelf: 'flex-start',

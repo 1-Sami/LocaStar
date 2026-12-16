@@ -888,7 +888,7 @@ const seasonLabel =
         <section class="guests" id="guests">
           {guestError && (
             <p class="g-note bad" role="alert">
-              {guestError === 'notfound' ? t('gst.notFound') : t('gst.failed')}
+              {guestError === 'notfound' ? t('gst.notFound') : guestError === 'refused' ? t('gst.refused') : t('gst.failed')}
             </p>
           )}
           {guestDone && !guestError && (
@@ -922,6 +922,7 @@ const seasonLabel =
                     <li>
                       <span class="g-name">
                         {g.username ?? t('gst.someone')}
+                        {g.invitedBy && <span class="soft g-held">{t('gst.invitedBy', { name: g.invitedBy })}</span>}
                         {g.held && <span class="soft g-held">{t('gst.goesOut', { date: guestDate(guests.publishAt) })}</span>}
                       </span>
                       {g.shareId && (
@@ -950,13 +951,38 @@ const seasonLabel =
                 </span>
                 <button class="ghost" type="submit">{guests.guestsSeeList ? t('gst.turnOff') : t('gst.turnOn')}</button>
               </form>
+              <form class="g-switch g-switch-plain" method="post" action="/api/guests">
+                <input type="hidden" name="action" value="can-invite" />
+                <input type="hidden" name="locationId" value={location.id} />
+                <input type="hidden" name="back" value={backHere} />
+                <input type="hidden" name="allowed" value={guests.guestsCanInvite ? '0' : '1'} />
+                <span>
+                  <strong>{t('gst.canInviteLabel')}</strong>
+                  <span class="soft">{guests.guestsCanInvite ? t('gst.canInviteOn') : t('gst.canInviteOff')}</span>
+                </span>
+                <button class="ghost" type="submit">{guests.guestsCanInvite ? t('gst.turnOff') : t('gst.turnOn')}</button>
+              </form>
             </>
           ) : (
             <>
               <div class="reviews-head">
                 <h2>{t('gst.title')}</h2>
               </div>
-              <p>{t('gst.invitedBy', { name: guests.host?.username ?? t('gst.someone') })}</p>
+              <p>{t('gst.invitedBy', { name: guests.invitedBy ?? guests.host?.username ?? t('gst.someone') })}</p>
+              {/* Only offered when the host allows it (0173); the database refuses otherwise anyway. */}
+              {guests.guestsCanInvite && (
+                <>
+                  <p class="soft">{t('gst.youCanInvite')}</p>
+              <form class="invite-form" method="post" action="/api/guests">
+                <input type="hidden" name="action" value="invite" />
+                <input type="hidden" name="locationId" value={location.id} />
+                <input type="hidden" name="back" value={backHere} />
+                <label class="visually-hidden" for="invite-username-guest">{t('gst.inviteLabel')}</label>
+                <input id="invite-username-guest" name="username" required minlength="2" autocomplete="off" placeholder={t('gst.invitePlaceholder')} />
+                <button class="primary" type="submit">{t('gst.invite')}</button>
+              </form>
+                </>
+              )}
               {guests.guests ? (
                 <>
                   <p class="soft">{t('gst.hostSharesList')}</p>
@@ -2330,6 +2356,12 @@ const seasonLabel =
     gap: 14px;
     padding-top: 14px;
     border-top: 1px solid var(--hairline);
+  }
+
+  /* The second switch sits directly under the first, one rule above both. */
+  .g-switch-plain {
+    padding-top: 0;
+    border-top: 0;
   }
 
   .g-switch > span {

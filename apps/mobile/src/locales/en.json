@@ -929,7 +929,7 @@
     "removeBody": "{{name}} will no longer be able to see this event, and their invitation disappears.",
     "showListLabel": "Guests can see who else is invited",
     "showListOn": "Everyone invited can see each other's usernames.",
-    "showListOff": "Guests only see that they are invited, and by you.",
+    "showListOff": "Guests only see that they are invited, and by whom.",
     "invitedBy": "Invited by {{name}}",
     "hostSharesList": "The host shares the guest list with everyone invited.",
     "you": "You",
@@ -938,7 +938,12 @@
     "youAndOthers_other": "You and {{count}} others are invited.",
     "leave": "Leave event",
     "leaveTitle": "Leave this event?",
-    "leaveBody": "It disappears from your app. The host can invite you again.",
-    "someone": "Someone"
+    "leaveBody": "It disappears from your app. You can be invited again.",
+    "someone": "Someone",
+    "canInviteLabel": "Guests can invite others",
+    "canInviteOn": "Anyone invited can invite more people. You can still remove anyone.",
+    "canInviteOff": "Only you can invite people.",
+    "youCanInvite": "The host lets guests invite more people.",
+    "inviteError": "Couldn't invite this person to the event. Ask the host to invite them."
   }
 }
