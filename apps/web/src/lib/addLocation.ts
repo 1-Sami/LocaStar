@@ -90,8 +90,10 @@ export async function addFromForm(args: {
 
   // ---- what the database would refuse, said first ----------------------
   if (!values.name) return fail(copy.errName);
-  if (!category) return fail(copy.errCategory);
-  if (category.slug === 'other' && !values.otherDetail) return fail(copy.errOtherDetail);
+  // A private event has no category (owner, 2026-12-17): it is never listed
+  // or searched, so a type would answer nothing. Ignored if one is sent.
+  if (!isPrivate && !category) return fail(copy.errCategory);
+  if (!isPrivate && category?.slug === 'other' && !values.otherDetail) return fail(copy.errOtherDetail);
   if (mode === 'address' ? !values.street || !values.area : !values.coords) return fail(copy.errLocation);
   if (!isPrivate && (!['yes', 'no'].includes(values.showCreator) || !['yes', 'no'].includes(values.isOwner))) {
     return fail(copy.errChoose);
@@ -146,7 +148,7 @@ export async function addFromForm(args: {
       country: pin.country,
       lat: pin.lat,
       lng: pin.lng,
-      categoryIds: [category.id],
+      categoryIds: !isPrivate && category ? [category.id] : [],
       userId,
       phone: isEvent ? null : values.phone || null,
       website: values.website || null,
@@ -160,7 +162,7 @@ export async function addFromForm(args: {
       startsAt,
       publishAt,
       expiresAt,
-      otherCategoryDetail: category.slug === 'other' ? values.otherDetail : null,
+      otherCategoryDetail: !isPrivate && category?.slug === 'other' ? values.otherDetail : null,
       availableSummer: !isPrivate && values.summer === '1',
       availableWinter: !isPrivate && values.winter === '1',
       isFree: isPrivate ? null : values.price === 'free' ? true : values.price === 'paid' ? false : null,

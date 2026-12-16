@@ -393,11 +393,11 @@ export default function AddLocationScreen() {
       name.trim() &&
         addressLine1.trim() &&
         addressLine2.trim() &&
-        categoryIds.length > 0 &&
+        (isPrivate || categoryIds.length > 0) &&
         (hasPhoto || photoOptional) &&
         pinCoords &&
         emailValid &&
-        otherCategoryValid &&
+        (isPrivate || otherCategoryValid) &&
         (isPrivate || (visibleAsCreator !== null && isOwner !== null)) &&
         (!isActivity || (startDate && endDate && !dateError))
     ) && !submitting;
@@ -419,7 +419,7 @@ export default function AddLocationScreen() {
         country: geocodedCountry,
         lat: pinCoords.latitude,
         lng: pinCoords.longitude,
-        categoryIds,
+        categoryIds: isPrivate ? [] : categoryIds,
         userId: session.user.id,
         phone: isActivity ? null : phone.trim() || null,
         website: website.trim() || null,
@@ -431,7 +431,7 @@ export default function AddLocationScreen() {
         startsAt: isActivity ? startsAtIso : null,
         publishAt: isActivity ? publishAtIso : null,
         expiresAt: isActivity ? expiresAtIso : null,
-        otherCategoryDetail: hasOtherCategory ? otherCategoryDetail.trim() : null,
+        otherCategoryDetail: !isPrivate && hasOtherCategory ? otherCategoryDetail.trim() : null,
         availableSummer: !isPrivate && availableSummer,
         availableWinter: !isPrivate && availableWinter,
         isFree: isPrivate ? null : isFree,
@@ -581,14 +581,18 @@ export default function AddLocationScreen() {
             style={[styles.input, styles.lightInput]}
           />
 
+          {/* No category for a private event (owner, 2026-12-17): it is never
+              listed or searched, so its type answers nothing. */}
+          {!isPrivate && (
           <Pressable style={[styles.input, styles.lightInput, styles.categoryInput]} onPress={() => setPickerVisible(true)}>
             <ThemedText type="default" style={[styles.categoryInputText, !selectedCategoryLabel && styles.lightPlaceholderText]} numberOfLines={1}>
               {selectedCategoryLabel || t('form.categoryPlaceholder')}
             </ThemedText>
             <Ionicons name="chevron-down" size={16} color="#000000" />
           </Pressable>
+          )}
 
-          {hasOtherCategory && (
+          {!isPrivate && hasOtherCategory && (
             <TextInput
               value={otherCategoryDetail}
               onChangeText={setOtherCategoryDetail}

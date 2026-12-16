@@ -419,7 +419,8 @@ export default function EditLocationScreen() {
         expiresAt: isActivity ? expiresAtIso : undefined,
         publishAt: isActivity ? publishAtIso : undefined,
       });
-      await setLocationCategories(supabase, id, categoryIds);
+      // Left alone on a private event, which no longer shows the picker.
+      if (!isPrivate) await setLocationCategories(supabase, id, categoryIds);
 
       if (photoUris.length > 0) {
         // location_photos.user_id has to be the caller's own id — the insert
@@ -519,6 +520,8 @@ export default function EditLocationScreen() {
             )}
           </View>
 
+          {/* No category for a private event (owner, 2026-12-17); see the add screen. */}
+          {!isPrivate && (
           <View style={styles.field}>
             <FieldLabel>{t('form.activity')}</FieldLabel>
             <Pressable
@@ -534,6 +537,7 @@ export default function EditLocationScreen() {
               <Ionicons name="chevron-down" size={18} color={theme.textSecondary} />
             </Pressable>
           </View>
+          )}
 
           <View style={styles.field}>
             <FieldLabel required>{t('form.street')}</FieldLabel>

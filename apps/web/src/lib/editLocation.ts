@@ -76,8 +76,10 @@ export async function editFromForm(args: {
   const category = categories.find((c) => c.id === values.category);
 
   if (!values.name) return fail(copy.errName);
-  if (!category) return fail(copy.errCategory);
-  if (category.slug === 'other' && !values.otherDetail) return fail(copy.errOtherDetail);
+  // A private event has no category to edit (owner, 2026-12-17); whatever an
+  // older one was created with is left alone.
+  if (!isPrivate && !category) return fail(copy.errCategory);
+  if (!isPrivate && category?.slug === 'other' && !values.otherDetail) return fail(copy.errOtherDetail);
   if (isEvent && values.email && !EMAIL.test(values.email)) return fail(copy.errEmail);
 
   const photoProblem = checkPhotos(photos, copy);
@@ -141,7 +143,7 @@ export async function editFromForm(args: {
       availableWinter: !isPrivate && values.winter === '1',
       isFree: isPrivate ? null : values.price === 'free' ? true : values.price === 'paid' ? false : null,
       ...(isEvent ? { startsAt, expiresAt, ...(publishAt ? { publishAt } : {}) } : {}),
-      otherCategoryDetail: category.slug === 'other' ? values.otherDetail : null,
+      ...(!isPrivate && category ? { otherCategoryDetail: category.slug === 'other' ? values.otherDetail : null } : {}),
       temporarilyClosed: values.closed === '1',
       // A date only means anything while it is shut, so reopening clears it.
       closedUntil: values.closed === '1' ? (values.closedUntil || null) : null,
@@ -161,7 +163,7 @@ export async function editFromForm(args: {
 
   // The category is a row in another table, and only worth touching when it
   // changed: setLocationCategories deletes and re-inserts.
-  if (category.slug !== location.category_slug) {
+  if (!isPrivate && category && category.slug !== location.category_slug) {
     try {
       await setLocationCategories(supabase, location.id, [category.id]);
     } catch (error) {

@@ -156,6 +156,9 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
                 <input name="name" value={v('name', location.name)} maxlength="120" required autocomplete="off" />
               </label>
 
+              {/* No category for a private event (owner, 2026-12-17). */}
+              {!isPrivate && (
+              <>
               <label class="field">
                 <span class="label">{isEvent ? copy.kindEvent : copy.kindPlace} *</span>
                 <select id="category" name="category" required>
@@ -172,6 +175,8 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
                 <span class="label">{copy.otherDetail} *</span>
                 <input name="otherDetail" value={v('otherDetail', location.other_category_detail)} maxlength="80" />
               </label>
+              </>
+              )}
             </fieldset>
 
             <fieldset class="block">

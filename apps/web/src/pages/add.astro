@@ -205,10 +205,14 @@ const isCoords = v('locmode') === 'coords';
               <input id="name" name="name" value={v('name')} maxlength="120" required autocomplete="off" />
             </label>
 
-            <label class="field">
+            {/* No category for a private event (owner, 2026-12-17): it is never
+                listed or searched, so its type answers nothing. Not `required`
+                for that reason — hidden fields cannot be — so the server checks
+                it for places and public events. */}
+            <label class="field not-private">
               <span class="label place-only">{copy.kindPlace} *</span>
               <span class="label event-only">{copy.kindEvent} *</span>
-              <select id="category" name="category" required>
+              <select id="category" name="category">
                 <option value="">{copy.chooseOne}</option>
                 {categoryOptions.map((c) => (
                   <option value={c.id} data-slug={c.slug} selected={v('category') === c.id}>
@@ -218,7 +222,7 @@ const isCoords = v('locmode') === 'coords';
               </select>
             </label>
 
-            <label class="field other-only">
+            <label class="field other-only not-private">
               <span class="label">{copy.otherDetail} *</span>
               <input id="otherDetail" name="otherDetail" value={v('otherDetail')} maxlength="80" />
             </label>
