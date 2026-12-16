@@ -111,7 +111,9 @@
     "locationSharedFallback": "a location",
     "sharedBy": "Shared by {{name}}",
     "lastDayTitle": "Last day for {{name}}",
-    "lastDayBody": "You saved this. Tap to see the details."
+    "lastDayBody": "You saved this. Tap to see the details.",
+    "cohostInviteTitle": "{{name}} asked you to co-host",
+    "cohostInviteBody": "{{event}} — open it to accept or decline."
   },
   "safety": {
     "blockUser": "Block",
@@ -944,6 +946,20 @@
     "canInviteOn": "Anyone invited can invite more people. You can still remove anyone.",
     "canInviteOff": "Only you can invite people.",
     "youCanInvite": "The host lets guests invite more people.",
-    "inviteError": "Couldn't invite this person to the event. Ask the host to invite them."
+    "inviteError": "Couldn't invite this person to the event. Ask the host to invite them.",
+    "cohost": "Co-host",
+    "cohostAsked": "Asked to co-host",
+    "makeCohost": "Make co-host",
+    "removeCohost": "Remove co-host",
+    "ask": "Ask",
+    "makeCohostTitle": "Ask {{name}} to co-host?",
+    "makeCohostBody": "Co-hosts can invite and remove guests and edit the event's details and photos. They can't delete the event or choose co-hosts. {{name}} gets a notification and can accept or decline.",
+    "removeCohostTitle": "Remove {{name}} as co-host?",
+    "removeCohostBody": "{{name}} stays invited as an ordinary guest.",
+    "cohostingNote": "You are co-hosting. {{host}} is the host.",
+    "cohostAskTitle": "{{name}} asked you to co-host",
+    "cohostAskBody": "Co-hosts can invite and remove guests and edit the event's details and photos.",
+    "accept": "Accept",
+    "decline": "Decline"
   }
 }

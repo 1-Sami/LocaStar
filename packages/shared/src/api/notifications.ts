@@ -28,6 +28,16 @@ export type RoleInviteNotificationPayload = {
   sender_name: string;
 };
 
+/**
+ * The host of a private event asking a guest to co-host (0176). Answered on
+ * the event's own page, so it carries what is needed to open it.
+ */
+export type CohostInviteNotificationPayload = {
+  location_id: string;
+  location_name: string | null;
+  sender_name: string;
+};
+
 export type FriendNotificationPayload = {
   friendship_id: string;
   /** The other person: who sent the request, or who accepted it. */
@@ -78,6 +88,13 @@ export type Notification =
       id: string;
       type: "role_invite";
       payload: RoleInviteNotificationPayload;
+      readAt: string | null;
+      createdAt: string;
+    }
+  | {
+      id: string;
+      type: "cohost_invite";
+      payload: CohostInviteNotificationPayload;
       readAt: string | null;
       createdAt: string;
     }

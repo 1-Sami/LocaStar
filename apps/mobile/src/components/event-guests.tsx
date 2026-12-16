@@ -1,9 +1,13 @@
 import {
   deleteShare,
   fetchEventGuests,
+  inviteCohost,
   leavePrivateEvent,
+  removeCohost,
+  respondToCohostInvite,
   setGuestListVisible,
   setGuestsCanInvite,
+  type EventGuest,
   type EventGuests as EventGuestsData,
 } from '@locastar/shared';
 import { Ionicons } from '@expo/vector-icons';
@@ -17,19 +21,29 @@ import { useTheme } from '@/hooks/use-theme';
 import { confirmAsync } from '@/lib/confirm';
 import { supabase } from '@/lib/supabase';
 
+export type EventRole = 'host' | 'cohost' | 'guest';
+
 /**
  * Where a private event's reviews would be: who is invited, and the means to
  * change it (owner's design, 2026-12-16).
  *
- * Everything shown comes from event_guests() (0171), which already decides
- * what this viewer may see — the host gets everyone, a guest gets the names
- * only when the host has allowed it, never anyone either of them has
- * blocked. So this component draws what it is given and makes no privacy
- * decision of its own.
+ * Everything shown comes from event_guests() (0171, 0173, 0176), which
+ * already decides what this viewer may see — the host and co-hosts get
+ * everyone, a guest gets the names only when the host has allowed it, never
+ * anyone either of them has blocked. So this component draws what it is given
+ * and makes no privacy decision of its own; a button it shows that the
+ * database would refuse is a bug here, not a hole.
+ *
+ * Three views:
+ *   host    — everyone, Remove, Make co-host, and both switches;
+ *   co-host — everyone, Remove on ordinary guests, Leave;
+ *   guest   — who invited them, the list or a count, Leave, and the co-host
+ *             question if the host has asked it.
  *
  * Inviting itself is the existing share sheet, opened by the parent through
  * onInvite: an invitation to a private event *is* a share. refreshKey is bumped
- * by the parent after one is sent, so the new guest appears.
+ * by the parent after one is sent, so the new guest appears. onRole tells the
+ * parent who this viewer is, so it can offer Edit to a co-host.
  */
 export function EventGuests({
   locationId,
@@ -37,12 +51,14 @@ export function EventGuests({
   refreshKey,
   onInvite,
   onLeft,
+  onRole,
 }: {
   locationId: string;
   userId: string;
   refreshKey: number;
   onInvite: () => void;
   onLeft: () => void;
+  onRole?: (role: EventRole | null) => void;
 }) {
   const { t, i18n } = useTranslation();
   const theme = useTheme();
@@ -52,6 +68,7 @@ export function EventGuests({
   const [loadedAt, setLoadedAt] = useState(0);
   const [loadFailed, setLoadFailed] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [actionFailed, setActionFailed] = useState(false);
 
   const load = useCallback(() => {
     fetchEventGuests(supabase, locationId)
@@ -59,13 +76,14 @@ export function EventGuests({
         setData(result);
         setLoadedAt(Date.now());
         setLoadFailed(false);
+        onRole?.(result ? (result.isHost ? 'host' : result.isCohost ? 'cohost' : 'guest') : null);
       })
       .catch((err) => {
         // Not an empty list: "nobody is invited" is a claim the host would act on.
         console.error('Failed to load the guest list', err);
         setLoadFailed(true);
       });
-  }, [locationId]);
+  }, [locationId, onRole]);
 
   useEffect(() => {
     load();
@@ -89,19 +107,74 @@ export function EventGuests({
 
   const dateText = (iso: string | null) =>
     iso ? new Date(iso).toLocaleDateString(i18n.language === 'sv' ? 'sv-SE' : 'en-GB', { day: 'numeric', month: 'long' }) : '';
+  const nameOf = (guest: EventGuest) => guest.username ?? t('guests.someone');
+  const hostName = data.host?.username ?? t('guests.someone');
 
-  // The host's two switches. Optimistic, and reloaded on failure so the
-  // switch never shows a setting the database refused.
-  const handleToggle = async (setting: 'guestsSeeList' | 'guestsCanInvite', value: boolean) => {
+  /** Runs one write, then reloads, so the screen shows what the database now holds. */
+  const run = async (action: () => Promise<void>) => {
     setBusy(true);
-    setData({ ...data, [setting]: value });
+    setActionFailed(false);
     try {
-      if (setting === 'guestsSeeList') await setGuestListVisible(supabase, locationId, value);
-      else await setGuestsCanInvite(supabase, locationId, value);
+      await action();
     } catch (err) {
-      console.error('Failed to change a guest setting', err);
-      load();
+      console.error('Guest list action failed', err);
+      setActionFailed(true);
     } finally {
+      setBusy(false);
+      load();
+    }
+  };
+
+  // The host's two switches. Optimistic, and reloaded either way so the
+  // switch never shows a setting the database refused.
+  const handleToggle = (setting: 'guestsSeeList' | 'guestsCanInvite', value: boolean) => {
+    setData({ ...data, [setting]: value });
+    return run(() =>
+      setting === 'guestsSeeList'
+        ? setGuestListVisible(supabase, locationId, value)
+        : setGuestsCanInvite(supabase, locationId, value)
+    );
+  };
+
+  const handleRemove = async (guest: EventGuest) => {
+    const confirmed = await confirmAsync(
+      t('guests.removeTitle'),
+      t('guests.removeBody', { name: nameOf(guest) }),
+      t('common.remove')
+    );
+    if (confirmed) await run(() => deleteShare(supabase, guest.shareId!));
+  };
+
+  const handleMakeCohost = async (guest: EventGuest) => {
+    const confirmed = await confirmAsync(
+      t('guests.makeCohostTitle', { name: nameOf(guest) }),
+      t('guests.makeCohostBody', { name: nameOf(guest) }),
+      t('guests.ask')
+    );
+    if (confirmed) await run(() => inviteCohost(supabase, guest.cohostShareId!));
+  };
+
+  const handleRemoveCohost = async (guest: EventGuest) => {
+    const confirmed = await confirmAsync(
+      t('guests.removeCohostTitle', { name: nameOf(guest) }),
+      t('guests.removeCohostBody', { name: nameOf(guest) }),
+      t('guests.removeCohost')
+    );
+    if (confirmed) await run(() => removeCohost(supabase, guest.cohostShareId!));
+  };
+
+  const handleAnswer = (accept: boolean) => run(() => respondToCohostInvite(supabase, locationId, accept));
+
+  const handleLeave = async () => {
+    const confirmed = await confirmAsync(t('guests.leaveTitle'), t('guests.leaveBody'), t('guests.leave'));
+    if (!confirmed) return;
+    setBusy(true);
+    try {
+      await leavePrivateEvent(supabase, locationId, userId);
+      onLeft();
+    } catch (err) {
+      console.error('Failed to leave the event', err);
+      setActionFailed(true);
       setBusy(false);
     }
   };
@@ -115,39 +188,33 @@ export function EventGuests({
     </Pressable>
   );
 
-  const handleRemove = async (shareId: string, username: string | null) => {
-    const confirmed = await confirmAsync(
-      t('guests.removeTitle'),
-      t('guests.removeBody', { name: username ?? t('guests.someone') }),
-      t('common.remove')
-    );
-    if (!confirmed) return;
-    setBusy(true);
-    try {
-      await deleteShare(supabase, shareId);
-    } catch (err) {
-      console.error('Failed to remove a guest', err);
-    } finally {
-      setBusy(false);
-      load();
-    }
-  };
+  const failedNote = actionFailed && (
+    <ThemedText type="small" style={styles.danger}>
+      {t('common.somethingWentWrong')}
+    </ThemedText>
+  );
 
-  const handleLeave = async () => {
-    const confirmed = await confirmAsync(t('guests.leaveTitle'), t('guests.leaveBody'), t('guests.leave'));
-    if (!confirmed) return;
-    setBusy(true);
-    try {
-      await leavePrivateEvent(supabase, locationId, userId);
-      onLeft();
-    } catch (err) {
-      console.error('Failed to leave the event', err);
-      setBusy(false);
-    }
-  };
+  const leaveButton = (
+    <Pressable style={styles.leaveButton} onPress={handleLeave} disabled={busy}>
+      <ThemedText type="smallBold" style={styles.danger}>
+        {t('guests.leave')}
+      </ThemedText>
+    </Pressable>
+  );
 
-  /* ----------------------------------------------------------------- host -- */
-  if (data.isHost) {
+  const cohostLabel = (guest: EventGuest) =>
+    guest.cohost === 'accepted' ? (
+      <ThemedText type="smallBold" style={styles.accent}>
+        {t('guests.cohost')}
+      </ThemedText>
+    ) : guest.cohost === 'invited' ? (
+      <ThemedText type="small" themeColor="textSecondary">
+        {t('guests.cohostAsked')}
+      </ThemedText>
+    ) : null;
+
+  /* ------------------------------------------------------ host and co-host -- */
+  if (data.isHost || data.isCohost) {
     const guests = data.guests ?? [];
     const waiting = data.publishAt && new Date(data.publishAt).getTime() > loadedAt;
     return (
@@ -159,12 +226,19 @@ export function EventGuests({
           {inviteButton}
         </View>
 
+        {data.isCohost && (
+          <ThemedText type="small" themeColor="textSecondary">
+            {t('guests.cohostingNote', { host: hostName })}
+          </ThemedText>
+        )}
+
         {/* Said once for the whole list rather than on every row. */}
         {waiting && (
           <ThemedText type="small" themeColor="textSecondary">
             {t('guests.heldNote', { date: dateText(data.publishAt) })}
           </ThemedText>
         )}
+        {failedNote}
 
         {guests.length === 0 ? (
           <ThemedText type="small" themeColor="textSecondary">
@@ -175,7 +249,10 @@ export function EventGuests({
             {guests.map((guest) => (
               <View key={guest.userId} style={[styles.row, { borderColor: theme.fieldBorder }]}>
                 <View style={styles.rowText}>
-                  <ThemedText type="default">{guest.username ?? t('guests.someone')}</ThemedText>
+                  <ThemedText type="default">
+                    {guest.userId === userId ? t('guests.you') : nameOf(guest)}
+                  </ThemedText>
+                  {cohostLabel(guest)}
                   {guest.invitedBy && (
                     <ThemedText type="small" themeColor="textSecondary">
                       {t('guests.invitedBy', { name: guest.invitedBy })}
@@ -187,46 +264,69 @@ export function EventGuests({
                     </ThemedText>
                   )}
                 </View>
-                {guest.shareId && (
-                  <Pressable onPress={() => handleRemove(guest.shareId!, guest.username)} hitSlop={8} disabled={busy}>
-                    <ThemedText type="smallBold" style={styles.danger}>
-                      {t('common.remove')}
-                    </ThemedText>
-                  </Pressable>
-                )}
+                <View style={styles.rowActions}>
+                  {/* cohostShareId only comes to the host: choosing co-hosts is theirs alone. */}
+                  {guest.cohostShareId &&
+                    (guest.cohost ? (
+                      <Pressable onPress={() => handleRemoveCohost(guest)} hitSlop={8} disabled={busy}>
+                        <ThemedText type="smallBold" themeColor="textSecondary">
+                          {t('guests.removeCohost')}
+                        </ThemedText>
+                      </Pressable>
+                    ) : (
+                      <Pressable onPress={() => handleMakeCohost(guest)} hitSlop={8} disabled={busy}>
+                        <ThemedText type="smallBold" style={styles.accent}>
+                          {t('guests.makeCohost')}
+                        </ThemedText>
+                      </Pressable>
+                    ))}
+                  {guest.shareId && (
+                    <Pressable onPress={() => handleRemove(guest)} hitSlop={8} disabled={busy}>
+                      <ThemedText type="smallBold" style={styles.danger}>
+                        {t('common.remove')}
+                      </ThemedText>
+                    </Pressable>
+                  )}
+                </View>
               </View>
             ))}
           </View>
         )}
 
-        <View style={[styles.switchRow, { borderColor: theme.fieldBorder }]}>
-          <View style={styles.rowText}>
-            <ThemedText type="default">{t('guests.showListLabel')}</ThemedText>
-            <ThemedText type="small" themeColor="textSecondary">
-              {data.guestsSeeList ? t('guests.showListOn') : t('guests.showListOff')}
-            </ThemedText>
-          </View>
-          <Switch
-            value={data.guestsSeeList}
-            onValueChange={(value) => handleToggle('guestsSeeList', value)}
-            disabled={busy}
-            trackColor={{ true: Colors.light.primary }}
-          />
-        </View>
-        <View style={styles.switchRowPlain}>
-          <View style={styles.rowText}>
-            <ThemedText type="default">{t('guests.canInviteLabel')}</ThemedText>
-            <ThemedText type="small" themeColor="textSecondary">
-              {data.guestsCanInvite ? t('guests.canInviteOn') : t('guests.canInviteOff')}
-            </ThemedText>
-          </View>
-          <Switch
-            value={data.guestsCanInvite}
-            onValueChange={(value) => handleToggle('guestsCanInvite', value)}
-            disabled={busy}
-            trackColor={{ true: Colors.light.primary }}
-          />
-        </View>
+        {data.isHost ? (
+          <>
+            <View style={[styles.switchRow, { borderColor: theme.fieldBorder }]}>
+              <View style={styles.rowText}>
+                <ThemedText type="default">{t('guests.showListLabel')}</ThemedText>
+                <ThemedText type="small" themeColor="textSecondary">
+                  {data.guestsSeeList ? t('guests.showListOn') : t('guests.showListOff')}
+                </ThemedText>
+              </View>
+              <Switch
+                value={data.guestsSeeList}
+                onValueChange={(value) => handleToggle('guestsSeeList', value)}
+                disabled={busy}
+                trackColor={{ true: Colors.light.primary }}
+              />
+            </View>
+            <View style={styles.switchRowPlain}>
+              <View style={styles.rowText}>
+                <ThemedText type="default">{t('guests.canInviteLabel')}</ThemedText>
+                <ThemedText type="small" themeColor="textSecondary">
+                  {data.guestsCanInvite ? t('guests.canInviteOn') : t('guests.canInviteOff')}
+                </ThemedText>
+              </View>
+              <Switch
+                value={data.guestsCanInvite}
+                onValueChange={(value) => handleToggle('guestsCanInvite', value)}
+                disabled={busy}
+                trackColor={{ true: Colors.light.primary }}
+              />
+            </View>
+          </>
+        ) : (
+          leaveButton
+        )}
       </View>
     );
   }
@@ -242,8 +342,35 @@ export function EventGuests({
         {/* Only offered when the host allows it; the database refuses otherwise anyway. */}
         {data.guestsCanInvite && inviteButton}
       </View>
+
+      {data.myCohost === 'invited' && (
+        <View style={[styles.askCard, { borderColor: theme.fieldBorder }]}>
+          <ThemedText type="default" style={styles.askTitle}>
+            {t('guests.cohostAskTitle', { name: hostName })}
+          </ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">
+            {t('guests.cohostAskBody')}
+          </ThemedText>
+          <View style={styles.askActions}>
+            <Pressable style={styles.acceptButton} onPress={() => handleAnswer(true)} disabled={busy}>
+              <ThemedText type="smallBold" style={styles.inviteButtonText}>
+                {t('guests.accept')}
+              </ThemedText>
+            </Pressable>
+            <Pressable
+              style={[styles.declineButton, { borderColor: theme.fieldBorder }]}
+              onPress={() => handleAnswer(false)}
+              disabled={busy}>
+              <ThemedText type="smallBold">{t('guests.decline')}</ThemedText>
+            </Pressable>
+            {busy && <ActivityIndicator />}
+          </View>
+        </View>
+      )}
+      {failedNote}
+
       <ThemedText type="default">
-        {t('guests.invitedBy', { name: data.invitedBy ?? data.host?.username ?? t('guests.someone') })}
+        {t('guests.invitedBy', { name: data.invitedBy ?? hostName })}
       </ThemedText>
       {data.guestsCanInvite && (
         <ThemedText type="small" themeColor="textSecondary">
@@ -259,9 +386,12 @@ export function EventGuests({
           <View style={styles.list}>
             {data.guests.map((guest) => (
               <View key={guest.userId} style={[styles.row, { borderColor: theme.fieldBorder }]}>
-                <ThemedText type="default">
-                  {guest.userId === userId ? t('guests.you') : (guest.username ?? t('guests.someone'))}
-                </ThemedText>
+                <View style={styles.rowText}>
+                  <ThemedText type="default">
+                    {guest.userId === userId ? t('guests.you') : nameOf(guest)}
+                  </ThemedText>
+                  {cohostLabel(guest)}
+                </View>
               </View>
             ))}
           </View>
@@ -272,11 +402,7 @@ export function EventGuests({
         </ThemedText>
       )}
 
-      <Pressable style={styles.leaveButton} onPress={handleLeave} disabled={busy}>
-        <ThemedText type="smallBold" style={styles.danger}>
-          {t('guests.leave')}
-        </ThemedText>
-      </Pressable>
+      {leaveButton}
     </View>
   );
 }
@@ -327,6 +453,13 @@ const styles = StyleSheet.create({
     flex: 1,
     gap: 2,
   },
+  rowActions: {
+    alignItems: 'flex-end',
+    gap: Spacing.two,
+  },
+  accent: {
+    color: '#14747A',
+  },
   switchRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -339,6 +472,33 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.two,
+  },
+  askCard: {
+    gap: Spacing.one,
+    borderWidth: 1,
+    borderRadius: Spacing.two,
+    padding: Spacing.three,
+  },
+  askTitle: {
+    fontWeight: '600',
+  },
+  askActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+    marginTop: Spacing.two,
+  },
+  acceptButton: {
+    backgroundColor: '#14747A',
+    borderRadius: Spacing.five,
+    paddingVertical: Spacing.two,
+    paddingHorizontal: Spacing.three,
+  },
+  declineButton: {
+    borderWidth: 1,
+    borderRadius: Spacing.five,
+    paddingVertical: Spacing.two,
+    paddingHorizontal: Spacing.three,
   },
   leaveButton: {
     alignSelf: 'flex-start',

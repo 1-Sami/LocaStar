@@ -43,7 +43,7 @@ import { useBlockAndReport } from '@/lib/block-and-report';
 import { useBlockedUsers } from '@/lib/blocked-users-context';
 import { AddToListModal } from '@/components/add-to-list-modal';
 import { ClaimBusinessModal } from '@/components/claim-business-modal';
-import { EventGuests } from '@/components/event-guests';
+import { EventGuests, type EventRole } from '@/components/event-guests';
 import { LevelBadge } from '@/components/level-badge';
 import { LocationPhoto } from '@/components/location-photo';
 import { ReportModal } from '@/components/report-modal';
@@ -237,6 +237,9 @@ export default function LocationDetailScreen() {
   const [viewerZoomed, setViewerZoomed] = useState(false);
   // Bumped after an invitation is sent, so the Guests section reloads.
   const [guestsKey, setGuestsKey] = useState(0);
+  // Who the viewer is to a private event, as the Guests section learns it.
+  // Only used to offer a co-host Edit and Invite; the database decides.
+  const [eventRole, setEventRole] = useState<EventRole | null>(null);
   // Up here with the rest of the state on purpose: this screen returns early
   // while loading and when the place is missing, so a hook declared beside the
   // logic that uses it further down would be called conditionally.
@@ -437,7 +440,9 @@ export default function LocationDetailScreen() {
   const canEditLocation =
     canEditAnyPlace ||
     Boolean(session && location.is_verified && location.claimed_by === session.user.id) ||
-    isCreator;
+    isCreator ||
+    // A co-host edits details and photos, never deletes (0176).
+    (location.visibility === 'private' && eventRole === 'cohost');
 
   // A private activity is the creator's own event, not part of the public map,
   // so they can remove it (0081). Public content stays admin-only: it carries
@@ -601,7 +606,8 @@ export default function LocationDetailScreen() {
    * and "last day" reminders.
    */
   const isPrivateEvent = location.visibility === 'private';
-  const canShare = location.visibility !== 'private' || session?.user.id === location.created_by;
+  const canShare =
+    location.visibility !== 'private' || session?.user.id === location.created_by || eventRole === 'cohost';
   const canCopyLink = location.visibility !== 'private';
   const hasHours = !location.hours_not_applicable && location.hours && Object.keys(location.hours).length > 0;
   const hoursStatus = hasHours ? computeHoursStatus(location.hours!, t) : null;
@@ -1262,6 +1268,7 @@ export default function LocationDetailScreen() {
                 refreshKey={guestsKey}
                 onInvite={() => setShareVisible(true)}
                 onLeft={() => router.back()}
+                onRole={setEventRole}
               />
             ) : (
             <>

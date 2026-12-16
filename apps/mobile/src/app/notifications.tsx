@@ -226,6 +226,18 @@ export default function NotificationsScreen() {
                           </ThemedText>
                         )}
                       </>
+                    ) : notification.type === 'cohost_invite' ? (
+                      // Answered on the event's page, which a tap opens (0176).
+                      <>
+                        <ThemedText type="default" style={styles.noteText}>
+                          {t('notifications.cohostInviteTitle', { name: notification.payload.sender_name })}
+                        </ThemedText>
+                        <ThemedText type="small" themeColor="textSecondary">
+                          {t('notifications.cohostInviteBody', {
+                            event: notification.payload.location_name ?? t('notifications.reminderFallbackName'),
+                          })}
+                        </ThemedText>
+                      </>
                     ) : notification.type === 'friend_request' ? (
                       <>
                         <ThemedText type="default" style={styles.noteText}>

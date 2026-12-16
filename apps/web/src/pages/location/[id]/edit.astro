@@ -1,6 +1,7 @@
 ---
 import {
   canEditAnyLocation,
+  isEventCohost,
   categoryName,
   DAY_KEYS,
   fetchCategories,
@@ -54,7 +55,9 @@ const role = profile?.role ?? 'user';
 const canEdit =
   canEditAnyLocation(role) ||
   location.created_by === user.id ||
-  (location.is_verified && location.claimed_by === user.id);
+  (location.is_verified && location.claimed_by === user.id) ||
+  // A co-host of a private event edits it like its host (0176).
+  (location.visibility === 'private' && (await isEventCohost(supabase, location.id).catch(() => false)));
 
 const categories: Category[] = canEdit ? await fetchCategories(supabase).catch(() => [] as Category[]) : [];
 const isEvent = location.kind === 'activity';

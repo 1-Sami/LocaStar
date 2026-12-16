@@ -17,7 +17,7 @@ const BATCH_SIZE = 100;
 type Claim = {
   push_token: string;
   platform: string;
-  type: 'friend_request' | 'friend_accepted' | 'share' | 'list_share' | 'role_granted' | 'role_invite';
+  type: 'friend_request' | 'friend_accepted' | 'share' | 'list_share' | 'role_granted' | 'role_invite' | 'cohost_invite';
   payload: Record<string, unknown>;
   locale: string;
 };
@@ -53,6 +53,16 @@ function textFor(claim: Claim): { title: string; body: string } {
       return {
         title: sv ? `Delade listan "${listName}" med dig` : `Shared the list "${listName}" with you`,
         body: sv ? `Delad av ${name}` : `Shared by ${name}`,
+      };
+    }
+    // Answered on the event's page (0176), so a tap opens the event.
+    case 'cohost_invite': {
+      const eventName = (claim.payload.location_name as string | undefined) ?? (sv ? 'ett evenemang' : 'an event');
+      return {
+        title: sv ? `${name} vill att du blir medvärd` : `${name} asked you to co-host`,
+        body: sv
+          ? `${eventName}. Öppna evenemanget för att svara.`
+          : `${eventName}. Open the event to accept or decline.`,
       };
     }
     // An invitation, not a grant (0169): the role is theirs to accept.

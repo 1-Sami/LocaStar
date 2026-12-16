@@ -1,6 +1,7 @@
 import {
   ALWAYS_OPEN,
   addLocationPhoto,
+  isEventCohost,
   canEditAnyLocation,
   fetchCategories,
   fetchLocationById,
@@ -103,6 +104,8 @@ export default function EditLocationScreen() {
     createdAt: string;
     claimedBy: string | null;
     isVerified: boolean;
+    /** Co-hosts a private event (0176): may edit it, like the host. */
+    isCohost: boolean;
   } | null>(null);
   const [hours, setHours] = useState<OpeningHours>({});
   const [availableSummer, setAvailableSummer] = useState(false);
@@ -151,7 +154,12 @@ export default function EditLocationScreen() {
       setLoading(true);
       setLoadFailed(false);
       Promise.all([fetchLocationById(supabase, id), fetchLocationCategoryIds(supabase, id), fetchCategories(supabase)])
-        .then(([location, existingCategoryIds, categoriesResult]) => {
+        .then(async ([location, existingCategoryIds, categoriesResult]) => {
+          // Asked before anything is shown, so a co-host never sees the
+          // "you can't edit this" banner flash up first. False on failure:
+          // the save would be refused anyway, and the banner says why.
+          const cohost =
+            location?.visibility === 'private' ? await isEventCohost(supabase, id).catch(() => false) : false;
           if (cancelled) return;
           setCategories(categoriesResult);
           if (location) {
@@ -174,6 +182,7 @@ export default function EditLocationScreen() {
               createdAt: location.created_at,
               claimedBy: location.claimed_by,
               isVerified: location.is_verified,
+              isCohost: cohost,
             });
             // "This place has no set opening hours" is gone — Open 24/7 says the
             // same thing and says it better. Rows that still carry the old flag
@@ -314,8 +323,18 @@ export default function EditLocationScreen() {
     permissions &&
       !canEditAnyPlace &&
       !(session && permissions.isVerified && permissions.claimedBy === session.user.id) &&
-      !(session && permissions.createdBy === session.user.id)
+      !(session && permissions.createdBy === session.user.id) &&
+      !permissions.isCohost
   );
+
+  /*
+   * The host and co-hosts of a private event add photos here too (0176). A
+   * private event has no reviews, which is how everyone else adds photos
+   * after the fact, so without this its pictures were fixed at creation.
+   */
+  const canAddPhotos =
+    canEditAnyPlace ||
+    Boolean(isPrivate && permissions && (permissions.isCohost || (session && permissions.createdBy === session.user.id)));
 
   // A name and an address are what make a place findable, so editing must not
   // be a way to empty either. Both address halves are required, matching the
@@ -760,9 +779,10 @@ export default function EditLocationScreen() {
             Moderators only. Everyone else adds photos when they create a place
             or when they review one — this exists for the thousand imported
             locations that arrived with no picture and no creator left inside
-            the edit window to give them one.
+            the edit window to give them one. Also the host and co-hosts of a
+            private event, which has no reviews to add photos through.
           */}
-          {canEditAnyPlace && (
+          {canAddPhotos && (
             <View style={styles.section}>
               <ThemedText type="smallBold" style={styles.photoLabel}>
                 {t('form.addPhotos')}

@@ -4,6 +4,9 @@ import {
   searchShareCandidates,
   setGuestListVisible,
   setGuestsCanInvite,
+  inviteCohost,
+  removeCohost,
+  respondToCohostInvite,
   shareLocation,
 } from '@locastar/shared';
 import type { APIRoute } from 'astro';
@@ -61,6 +64,17 @@ export const POST: APIRoute = async ({ request, cookies, redirect }) => {
       case 'remove':
         await deleteShare(supabase, String(form.get('shareId') ?? ''));
         return redirect(withParam(back, 'guestDone', 'removed') + '#guests');
+      // Co-hosts (0176): the host asks and ends it; the person asked answers.
+      case 'make-cohost':
+        await inviteCohost(supabase, String(form.get('shareId') ?? ''));
+        return redirect(withParam(back, 'guestDone', 'asked') + '#guests');
+      case 'remove-cohost':
+        await removeCohost(supabase, String(form.get('shareId') ?? ''));
+        return redirect(withParam(back, 'guestDone', 'saved') + '#guests');
+      case 'cohost-accept':
+      case 'cohost-decline':
+        await respondToCohostInvite(supabase, locationId, action === 'cohost-accept');
+        return redirect(withParam(back, 'guestDone', 'saved') + '#guests');
       case 'can-invite':
         await setGuestsCanInvite(supabase, locationId, String(form.get('allowed') ?? '') === '1');
         return redirect(withParam(back, 'guestDone', 'saved') + '#guests');

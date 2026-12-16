@@ -111,7 +111,9 @@
     "locationSharedFallback": "en plats",
     "sharedBy": "Delad av {{name}}",
     "lastDayTitle": "Sista dagen för {{name}}",
-    "lastDayBody": "Du har sparat den här. Tryck för att se detaljerna."
+    "lastDayBody": "Du har sparat den här. Tryck för att se detaljerna.",
+    "cohostInviteTitle": "{{name}} vill att du blir medvärd",
+    "cohostInviteBody": "{{event}} – öppna det för att svara."
   },
   "safety": {
     "blockUser": "Blockera",
@@ -944,6 +946,20 @@
     "canInviteOn": "Alla inbjudna kan bjuda in fler. Du kan fortfarande ta bort vem som helst.",
     "canInviteOff": "Bara du kan bjuda in.",
     "youCanInvite": "Värden låter gästerna bjuda in fler.",
-    "inviteError": "Det gick inte att bjuda in den personen. Be värden bjuda in hen."
+    "inviteError": "Det gick inte att bjuda in den personen. Be värden bjuda in hen.",
+    "cohost": "Medvärd",
+    "cohostAsked": "Tillfrågad som medvärd",
+    "makeCohost": "Gör till medvärd",
+    "removeCohost": "Ta bort som medvärd",
+    "ask": "Fråga",
+    "makeCohostTitle": "Fråga {{name}} om att bli medvärd?",
+    "makeCohostBody": "Medvärdar kan bjuda in och ta bort gäster och ändra evenemangets uppgifter och bilder. De kan inte radera evenemanget eller välja medvärdar. {{name}} får en notis och kan tacka ja eller nej.",
+    "removeCohostTitle": "Ta bort {{name}} som medvärd?",
+    "removeCohostBody": "{{name}} är fortfarande inbjuden som vanlig gäst.",
+    "cohostingNote": "Du är medvärd. {{host}} är värd.",
+    "cohostAskTitle": "{{name}} vill att du blir medvärd",
+    "cohostAskBody": "Medvärdar kan bjuda in och ta bort gäster och ändra evenemangets uppgifter och bilder.",
+    "accept": "Tacka ja",
+    "decline": "Tacka nej"
   }
 }

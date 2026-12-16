@@ -77,6 +77,10 @@ export {
   leavePrivateEvent,
   setGuestListVisible,
   setGuestsCanInvite,
+  inviteCohost,
+  respondToCohostInvite,
+  removeCohost,
+  isEventCohost,
   type EventGuest,
   type EventGuests,
 } from "./api/privateEvents";
@@ -262,6 +266,7 @@ export type {
   ShareNotificationPayload,
   RoleGrantedNotificationPayload,
   RoleInviteNotificationPayload,
+  CohostInviteNotificationPayload,
   ActivityReminderNotificationPayload,
 } from "./api/notifications";
 

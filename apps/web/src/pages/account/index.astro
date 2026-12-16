@@ -197,6 +197,11 @@ const notificationLine = (n: (typeof notifications)[number]) => {
       return t('acct.noteRole', { role: n.payload.role });
     case 'role_invite':
       return t('acct.noteRoleInvite', { who: n.payload.sender_name });
+    case 'cohost_invite':
+      return t('acct.noteCohostInvite', {
+        who: n.payload.sender_name,
+        event: n.payload.location_name ?? t('acct.aPlace'),
+      });
     case 'friend_request':
       return t('acct.noteFriendRequest', { who: n.payload.sender_name });
     case 'friend_accepted':

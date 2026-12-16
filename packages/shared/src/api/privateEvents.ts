@@ -20,10 +20,18 @@ export type EventGuest = {
   held?: boolean;
   /** Host only: who invited them, when it was a guest rather than the host (0173). */
   invitedBy?: string | null;
+  /** 'invited' = asked to co-host, not yet answered (0176). Guests only ever see 'accepted'. */
+  cohost?: "invited" | "accepted" | null;
+  /** Host only: the invitation to pass to inviteCohost / removeCohost. */
+  cohostShareId?: string | null;
 };
 
 export type EventGuests = {
   isHost: boolean;
+  /** An accepted co-host: sees and manages the list like the host, minus the switches and co-hosts (0176). */
+  isCohost: boolean;
+  /** The caller's own co-host state; 'invited' means they have an answer to give. */
+  myCohost: "invited" | "accepted" | null;
   guestsSeeList: boolean;
   /** The host's second switch (0173): guests may invite more people. */
   guestsCanInvite: boolean;
@@ -64,6 +72,41 @@ export async function setGuestsCanInvite(
 ): Promise<void> {
   const { error } = await client.rpc("set_guests_can_invite", { event: locationId, allowed });
   if (error) throw error;
+}
+
+/*
+ * Co-hosts (0176). The host asks someone already invited; they answer on the
+ * event's page. Every rule — host only, private only, never another co-host's
+ * row — is in the database; these are thin calls.
+ */
+
+/** Host only: ask a guest to co-host. */
+export async function inviteCohost(client: SupabaseClient, shareId: string): Promise<void> {
+  const { error } = await client.rpc("invite_cohost", { share: shareId });
+  if (error) throw error;
+}
+
+/** The person asked: accept, or decline and stay an ordinary guest. */
+export async function respondToCohostInvite(
+  client: SupabaseClient,
+  locationId: string,
+  accept: boolean
+): Promise<void> {
+  const { error } = await client.rpc("respond_to_cohost_invite", { event: locationId, accept });
+  if (error) throw error;
+}
+
+/** Host only: a co-host, or an unanswered ask, goes back to being a guest. */
+export async function removeCohost(client: SupabaseClient, shareId: string): Promise<void> {
+  const { error } = await client.rpc("remove_cohost", { share: shareId });
+  if (error) throw error;
+}
+
+/** Whether the signed-in user co-hosts this event — for screens that gate editing on it. */
+export async function isEventCohost(client: SupabaseClient, locationId: string): Promise<boolean> {
+  const { data, error } = await client.rpc("is_event_cohost", { loc: locationId });
+  if (error) throw error;
+  return data === true;
 }
 
 /**

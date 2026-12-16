@@ -548,6 +548,9 @@ const saved = Astro.url.searchParams.get('saved');
 const isPrivateEvent = location.visibility === 'private';
 const guests: EventGuests | null =
   isPrivateEvent && readerId ? await fetchEventGuests(readClient, location.id).catch(() => null) : null;
+// A co-host edits the event like its host (0176); the guest list is where
+// the page learns who the viewer is to it.
+if (guests?.isCohost) canEditThis = true;
 const guestDone = Astro.url.searchParams.get('guestDone');
 const guestError = Astro.url.searchParams.get('guestError');
 const guestDate = (iso: string | null) =>
@@ -893,16 +896,17 @@ const seasonLabel =
           )}
           {guestDone && !guestError && (
             <p class="g-note ok" role="status">
-              {guestDone === 'invited' ? t('gst.doneInvited') : guestDone === 'removed' ? t('gst.doneRemoved') : t('gst.doneSaved')}
+              {guestDone === 'invited' ? t('gst.doneInvited') : guestDone === 'removed' ? t('gst.doneRemoved') : guestDone === 'asked' ? t('gst.doneAsked') : t('gst.doneSaved')}
             </p>
           )}
           {!guests ? (
             <p class="soft">{t('gst.notYours')}</p>
-          ) : guests.isHost ? (
+          ) : guests.isHost || guests.isCohost ? (
             <>
               <div class="reviews-head">
                 <h2>{t('gst.invitedCount', { count: String((guests.guests ?? []).length) })}</h2>
               </div>
+              {guests.isCohost && <p class="soft">{t('gst.cohostingNote', { host: guests.host?.username ?? t('gst.someone') })}</p>}
               {guests.publishAt && new Date(guests.publishAt) > new Date() && (
                 <p class="soft">{t('gst.heldNote', { date: guestDate(guests.publishAt) })}</p>
               )}
@@ -921,10 +925,34 @@ const seasonLabel =
                   {(guests.guests ?? []).map((g) => (
                     <li>
                       <span class="g-name">
-                        {g.username ?? t('gst.someone')}
+                        {g.userId === readerId ? t('gst.you') : (g.username ?? t('gst.someone'))}
+                        {g.cohost === 'accepted' ? (
+                          <span class="g-cohost">{t('gst.cohost')}</span>
+                        ) : g.cohost === 'invited' ? (
+                          <span class="soft g-held">{t('gst.cohostAsked')}</span>
+                        ) : null}
                         {g.invitedBy && <span class="soft g-held">{t('gst.invitedBy', { name: g.invitedBy })}</span>}
                         {g.held && <span class="soft g-held">{t('gst.goesOut', { date: guestDate(guests.publishAt) })}</span>}
                       </span>
+                      <span class="g-actions">
+                      {/* cohostShareId only comes to the host: choosing co-hosts is theirs alone. */}
+                      {g.cohostShareId && (
+                        <form method="post" action="/api/guests">
+                          <input type="hidden" name="action" value={g.cohost ? 'remove-cohost' : 'make-cohost'} />
+                          <input type="hidden" name="locationId" value={location.id} />
+                          <input type="hidden" name="back" value={backHere} />
+                          <input type="hidden" name="shareId" value={g.cohostShareId} />
+                          {g.cohost ? (
+                            <button class="g-make soft-btn" type="submit" data-confirm={t('gst.removeCohostConfirm', { name: g.username ?? t('gst.someone') })}>
+                              {t('gst.removeCohost')}
+                            </button>
+                          ) : (
+                            <button class="g-make" type="submit" data-confirm={t('gst.makeCohostConfirm', { name: g.username ?? t('gst.someone') })}>
+                              {t('gst.makeCohost')}
+                            </button>
+                          )}
+                        </form>
+                      )}
                       {g.shareId && (
                         <form method="post" action="/api/guests">
                           <input type="hidden" name="action" value="remove" />
@@ -936,10 +964,13 @@ const seasonLabel =
                           </button>
                         </form>
                       )}
+                      </span>
                     </li>
                   ))}
                 </ul>
               )}
+              {guests.isHost ? (
+              <>
               <form class="g-switch" method="post" action="/api/guests">
                 <input type="hidden" name="action" value="list-visible" />
                 <input type="hidden" name="locationId" value={location.id} />
@@ -962,12 +993,41 @@ const seasonLabel =
                 </span>
                 <button class="ghost" type="submit">{guests.guestsCanInvite ? t('gst.turnOff') : t('gst.turnOn')}</button>
               </form>
+              </>
+              ) : (
+              <form method="post" action="/api/guests">
+                <input type="hidden" name="action" value="leave" />
+                <input type="hidden" name="locationId" value={location.id} />
+                <input type="hidden" name="back" value={backHere} />
+                <button class="g-remove" type="submit" data-confirm={t('gst.leaveConfirm')}>{t('gst.leave')}</button>
+              </form>
+              )}
             </>
           ) : (
             <>
               <div class="reviews-head">
                 <h2>{t('gst.title')}</h2>
               </div>
+              {guests.myCohost === 'invited' && (
+                <div class="g-ask">
+                  <strong>{t('gst.cohostAskTitle', { name: guests.host?.username ?? t('gst.someone') })}</strong>
+                  <span class="soft">{t('gst.cohostAskBody')}</span>
+                  <div class="g-ask-actions">
+                    <form method="post" action="/api/guests">
+                      <input type="hidden" name="action" value="cohost-accept" />
+                      <input type="hidden" name="locationId" value={location.id} />
+                      <input type="hidden" name="back" value={backHere} />
+                      <button class="primary" type="submit">{t('gst.accept')}</button>
+                    </form>
+                    <form method="post" action="/api/guests">
+                      <input type="hidden" name="action" value="cohost-decline" />
+                      <input type="hidden" name="locationId" value={location.id} />
+                      <input type="hidden" name="back" value={backHere} />
+                      <button class="ghost" type="submit">{t('gst.decline')}</button>
+                    </form>
+                  </div>
+                </div>
+              )}
               <p>{t('gst.invitedBy', { name: guests.invitedBy ?? guests.host?.username ?? t('gst.someone') })}</p>
               {/* Only offered when the host allows it (0173); the database refuses otherwise anyway. */}
               {guests.guestsCanInvite && (
@@ -989,7 +1049,10 @@ const seasonLabel =
                   <ul class="guest-list">
                     {guests.guests.map((g) => (
                       <li>
-                        <span class="g-name">{g.userId === readerId ? t('gst.you') : (g.username ?? t('gst.someone'))}</span>
+                        <span class="g-name">
+                          {g.userId === readerId ? t('gst.you') : (g.username ?? t('gst.someone'))}
+                          {g.cohost === 'accepted' && <span class="g-cohost">{t('gst.cohost')}</span>}
+                        </span>
                       </li>
                     ))}
                   </ul>
@@ -2338,6 +2401,48 @@ const seasonLabel =
 
   .g-held {
     font-size: 12.5px;
+  }
+
+  .g-actions {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+
+  .g-cohost {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--accent);
+  }
+
+  .g-make {
+    background: none;
+    border: 0;
+    padding: 0;
+    color: var(--accent);
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .g-make.soft-btn {
+    color: var(--text-55);
+  }
+
+  .g-ask {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 14px;
+    border: 1px solid var(--hairline);
+    border-radius: 10px;
+  }
+
+  .g-ask-actions {
+    display: flex;
+    gap: 10px;
+    margin-top: 6px;
   }
 
   .g-remove {
