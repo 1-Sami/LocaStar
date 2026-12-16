@@ -100,6 +100,9 @@ export default function AddLocationScreen() {
   const [email, setEmail] = useState('');
   const [photoUris, setPhotoUris] = useState<string[]>([]);
   const [pinCoords, setPinCoords] = useState<MapCoords | null>(null);
+  // Off while a finger is on the map, so dragging the pin pans the map rather
+  // than scrolling the form. See MapPinPicker.onTouchingChange.
+  const [mapTouched, setMapTouched] = useState(false);
   const [geocoding, setGeocoding] = useState(false);
   const [addressPinFailed, setAddressPinFailed] = useState(false);
   const [nearbyExisting, setNearbyExisting] = useState<NearbyLocation[]>([]);
@@ -519,7 +522,7 @@ export default function AddLocationScreen() {
         }}
       />
       <SafeAreaView style={styles.safeArea} edges={['bottom']}>
-        <ScrollView contentContainerStyle={styles.content}>
+        <ScrollView contentContainerStyle={styles.content} scrollEnabled={!mapTouched}>
           {/* The photo rules sit on the label above the picker, not below it:
               after the photo is chosen is too late to be told what may not be
               chosen. Folded since 2026-11-27, like the form's other help. */}
@@ -565,6 +568,7 @@ export default function AddLocationScreen() {
               latitude={pinCoords.latitude}
               longitude={pinCoords.longitude}
               onChange={handlePinChange}
+              onTouchingChange={setMapTouched}
             />
           ) : (
             <View style={[styles.mapLoading, { backgroundColor: theme.backgroundElement }]}>

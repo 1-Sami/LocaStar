@@ -70,6 +70,9 @@ export default function EditLocationScreen() {
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [pinCoords, setPinCoords] = useState<MapCoords | null>(null);
+  // Off while a finger is on the map, so dragging the pin pans the map rather
+  // than scrolling the form. See MapPinPicker.onTouchingChange.
+  const [mapTouched, setMapTouched] = useState(false);
   const [geocoding, setGeocoding] = useState(false);
   const [addressPinFailed, setAddressPinFailed] = useState(false);
   // Null until the pin actually moves. Sent only then, so simply opening this
@@ -456,7 +459,7 @@ export default function EditLocationScreen() {
   return (
     <ThemedView style={styles.container}>
       <SafeAreaView style={styles.safeArea} edges={['bottom']}>
-        <ScrollView contentContainerStyle={styles.content}>
+        <ScrollView contentContainerStyle={styles.content} scrollEnabled={!mapTouched}>
           {cannotEdit && (
             <ThemedText type="small" style={styles.addressWarning}>
               {t('editLocation.notYours')}
@@ -552,6 +555,7 @@ export default function EditLocationScreen() {
                 latitude={pinCoords.latitude}
                 longitude={pinCoords.longitude}
                 onChange={handlePinChange}
+                onTouchingChange={setMapTouched}
               />
             </View>
           )}

@@ -79,10 +79,22 @@ export function MapPinPicker({
   latitude,
   longitude,
   onChange,
+  onTouchingChange,
 }: {
   latitude: number;
   longitude: number;
   onChange: (coords: MapCoords) => void;
+  /**
+   * True while a finger is on the map, false once the last one lifts.
+   *
+   * The map always sits inside a scrolling form, and the form's ScrollView
+   * claims any mostly-vertical drag before the WebView sees it — so panning
+   * the map up or down scrolled the page instead, and a pinch that drifted
+   * did the same. The screen turns its scrolling off for exactly as long as
+   * this says true. Touch-start fires before the drag threshold, which is what
+   * lets the switch land before the ScrollView has decided anything.
+   */
+  onTouchingChange?: (touching: boolean) => void;
 }) {
   // The HTML is built once, from wherever the pin started. Rebuilding it on
   // every move would reload the whole map and fight the user's drag; later
@@ -120,12 +132,23 @@ export function MapPinPicker({
   }, [latitude, longitude]);
 
   return (
-    <View style={styles.container}>
+    <View
+      style={styles.container}
+      onTouchStart={() => onTouchingChange?.(true)}
+      // touches lists the fingers still down: lifting one finger of a pinch
+      // must not hand the gesture back to the page mid-zoom.
+      onTouchEnd={(e) => {
+        if (e.nativeEvent.touches.length === 0) onTouchingChange?.(false);
+      }}
+      onTouchCancel={() => onTouchingChange?.(false)}>
       <WebView
         ref={webview}
         originWhitelist={['*']}
         source={{ html }}
         style={styles.webview}
+        // Android: lets the WebView take part in nested scrolling instead of
+        // the parent ScrollView intercepting every vertical move outright.
+        nestedScrollEnabled
         // Android-only, ignored on iOS. Android's WebView defaults to
         // software-rendered compositing, which visibly lags behind a
         // pinch/pan on something as busy as a Leaflet map; "hardware" hands

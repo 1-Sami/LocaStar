@@ -36,6 +36,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Dimensions, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useBlockAndReport } from '@/lib/block-and-report';
@@ -49,6 +50,7 @@ import { ShareModal } from '@/components/share-modal';
 import { STAR_COLOR, StarRating } from '@/components/star-rating';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
+import { ZoomableImage } from '@/components/zoomable-image';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useSaves } from '@/hooks/use-saves';
 import { useTheme } from '@/hooks/use-theme';
@@ -229,6 +231,9 @@ export default function LocationDetailScreen() {
   const [activePhotoIndex, setActivePhotoIndex] = useState(0);
   const [galleryVisible, setGalleryVisible] = useState(false);
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
+  // While a photo is zoomed in, one-finger drags move around inside it, so the
+  // pager must stop turning pages. See ZoomableImage.
+  const [viewerZoomed, setViewerZoomed] = useState(false);
   // Up here with the rest of the state on purpose: this screen returns early
   // while loading and when the place is missing, so a hook declared beside the
   // logic that uses it further down would be called conditionally.
@@ -787,6 +792,9 @@ export default function LocationDetailScreen() {
   // Full-screen viewer: opens on the tapped photo and can swipe through them all.
   const openViewerAt = (index: number) => {
     if (photos.length === 0) return;
+    // Every photo opens unzoomed, so paging starts unlocked. Reset here rather
+    // than on close: Modal.onDismiss only fires on iOS.
+    setViewerZoomed(false);
     setViewerIndex(Math.max(0, Math.min(index, photos.length - 1)));
   };
 
@@ -1658,7 +1666,9 @@ export default function LocationDetailScreen() {
         onRequestClose={() => setViewerIndex(null)}
         onDismiss={handleViewerDismiss}
         supportedOrientations={['portrait', 'landscape']}>
-        <View
+        {/* A Modal is its own native window, so gestures inside it need a
+            root of their own; the app root does not reach in here. */}
+        <GestureHandlerRootView
           style={styles.viewerRoot}
           onLayout={(e) => {
             setViewerWidth(e.nativeEvent.layout.width);
@@ -1668,6 +1678,7 @@ export default function LocationDetailScreen() {
             ref={viewerScrollRef}
             horizontal
             pagingEnabled
+            scrollEnabled={!viewerZoomed}
             showsHorizontalScrollIndicator={false}
             onScroll={(e) => {
               if (viewerWidth > 0) {
@@ -1677,10 +1688,14 @@ export default function LocationDetailScreen() {
             scrollEventThrottle={32}>
             {photos.map((photo, index) => (
               <View key={index} style={[styles.viewerPage, { width: viewerWidth }]}>
-                <Image
-                  source={{ uri: photo.url }}
-                  style={styles.viewerImage}
-                  contentFit="contain"
+                <ZoomableImage
+                  uri={photo.url}
+                  pageWidth={viewerWidth}
+                  pageHeight={viewerHeight}
+                  aspectRatio={
+                    photoSizes[photo.url] ? photoSizes[photo.url].width / photoSizes[photo.url].height : undefined
+                  }
+                  onZoomChange={setViewerZoomed}
                   // The picture's own shape, so the controls can sit on its
                   // corners rather than the screen's. Keyed by url because the
                   // gallery reorders when a photo is removed or promoted.
@@ -1807,7 +1822,7 @@ export default function LocationDetailScreen() {
               </View>
             </View>
           </SafeAreaView>
-        </View>
+        </GestureHandlerRootView>
       </Modal>
     </ThemedView>
   );
@@ -1949,10 +1964,6 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  viewerImage: {
-    width: '100%',
-    height: '100%',
   },
   /*
    * Count and close grouped together on the right, not one in each corner.
