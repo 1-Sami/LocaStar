@@ -73,6 +73,15 @@ export {
   type CrashReportRow,
 } from "./api/crashes";
 export {
+  fetchMyPendingRoleInvitation,
+  fetchPendingRoleInvitations,
+  inviteToSuperuser,
+  respondToRoleInvitation,
+  withdrawRoleInvitation,
+  type RoleInvitation,
+  type RoleInvitationStatus,
+} from "./api/roleInvitations";
+export {
   fetchAdminStatistics,
   type AdminStatistics,
   type ActiveMember,
@@ -244,6 +253,7 @@ export type {
   Notification,
   ShareNotificationPayload,
   RoleGrantedNotificationPayload,
+  RoleInviteNotificationPayload,
   ActivityReminderNotificationPayload,
 } from "./api/notifications";
 

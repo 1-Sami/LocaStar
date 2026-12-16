@@ -4,6 +4,7 @@ import {
   isValidUsername,
   markAllNotificationsRead,
   removeFriendship,
+  respondToRoleInvitation,
   updateProfile,
   type NotificationPreferences,
 } from '@locastar/shared';
@@ -99,6 +100,22 @@ export const POST: APIRoute = async ({ request, cookies, redirect }) => {
         break;
       case 'notification-delete':
         await deleteNotification(supabase, String(form.get('notificationId') ?? ''));
+        break;
+
+      /* ---------------------------------------------- role invitations -- */
+      /*
+       * Answering an invitation to become a Superuser (0169). The database
+       * checks it is the caller's own and still open; a stale button — the
+       * Admin withdrew it meanwhile — lands on the generic error, which is
+       * the truth.
+       */
+      case 'role-invite-accept':
+      case 'role-invite-decline':
+        await respondToRoleInvitation(
+          supabase,
+          String(form.get('invitationId') ?? ''),
+          action === 'role-invite-accept'
+        );
         break;
 
       /* ----------------------------------------------------------- settings -- */

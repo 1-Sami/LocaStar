@@ -144,4 +144,33 @@ export const COPY = {
     },
     footnote: 'Thanks for having been part of LocaStar.',
   },
+
+  // Sent by send-role-invitation (0169), which knows the recipient's
+  // language — so, unlike the auth mails above, this one has a Swedish twin.
+  // {inviter} arrives already HTML-escaped: it is a username, typed by a user.
+  role_invitation: {
+    subject: 'You’re invited to become a LocaStar Superuser',
+    preheader: '{inviter} would like your help keeping LocaStar accurate and safe.',
+    heading: 'You&rsquo;re invited to become a Superuser',
+    body: [
+      '<strong>{inviter}</strong> has invited you to become a <strong>Superuser</strong> on LocaStar.',
+      'Superusers help keep the map accurate and safe: they look at what people report, hide or remove things that break the rules, and can propose a ban. You were asked because of what you have already added.',
+      'It is your choice. Answer in the app under <strong>Notifications</strong>, or on the website under your account.',
+    ],
+    cta: { label: 'Answer the invitation', href: '{siteUrl}/account' },
+    footnote: 'Nothing changes unless you accept. If you would rather not, decline it or simply ignore this email.',
+  },
+
+  role_invitation_sv: {
+    subject: 'Du är inbjuden att bli superanvändare på LocaStar',
+    preheader: '{inviter} vill ha din hjälp att hålla LocaStar korrekt och tryggt.',
+    heading: 'Du är inbjuden att bli superanvändare',
+    body: [
+      '<strong>{inviter}</strong> har bjudit in dig att bli <strong>superanvändare</strong> på LocaStar.',
+      'Superanvändare hjälper till att hålla kartan korrekt och trygg: de går igenom det som anmäls, döljer eller tar bort sådant som bryter mot reglerna och kan föreslå en avstängning. Du blev tillfrågad på grund av det du redan har bidragit med.',
+      'Det är ditt val. Svara i appen under <strong>Notiser</strong>, eller på webbplatsen under ditt konto.',
+    ],
+    cta: { label: 'Svara på inbjudan', href: '{siteUrl}/sv/account' },
+    footnote: 'Inget ändras om du inte tackar ja. Vill du inte kan du tacka nej eller helt enkelt strunta i det här mejlet.',
+  },
 };

@@ -17,7 +17,7 @@ const BATCH_SIZE = 100;
 type Claim = {
   push_token: string;
   platform: string;
-  type: 'friend_request' | 'friend_accepted' | 'share' | 'list_share' | 'role_granted';
+  type: 'friend_request' | 'friend_accepted' | 'share' | 'list_share' | 'role_granted' | 'role_invite';
   payload: Record<string, unknown>;
   locale: string;
 };
@@ -55,6 +55,14 @@ function textFor(claim: Claim): { title: string; body: string } {
         body: sv ? `Delad av ${name}` : `Shared by ${name}`,
       };
     }
+    // An invitation, not a grant (0169): the role is theirs to accept.
+    case 'role_invite':
+      return {
+        title: sv ? 'Du är inbjuden att bli superanvändare' : 'You’re invited to become a Superuser',
+        body: sv
+          ? `${name} vill ha din hjälp att hålla LocaStar korrekt och tryggt. Svara i appen.`
+          : `${name} would like your help keeping LocaStar accurate and safe. Answer in the app.`,
+      };
     case 'role_granted':
       return {
         title: sv ? 'Du är nu superanvändare 🎉' : 'You’re now a Superuser 🎉',
@@ -84,6 +92,7 @@ function dataFor(claim: Claim): Record<string, unknown> {
     case 'list_share':
       return { listId: claim.payload.list_id };
     case 'role_granted':
+    case 'role_invite':
       return { screen: 'notifications' };
     case 'share':
     default:

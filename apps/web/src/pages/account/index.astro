@@ -12,6 +12,7 @@ import {
   fetchMyReviews,
   fetchMyShares,
   fetchFriendships,
+  fetchMyPendingRoleInvitation,
   fetchMyPrivateProfile,
   fetchNotifications,
   fetchProfile,
@@ -105,7 +106,7 @@ const addedNotes = Astro.url.searchParams.get('added')
  * somewhere you rate, a bookmark is somewhere you intend to go, and a share is
  * somewhere another person sent you.
  */
-const [profile, stats, favourites, bookmarks, shares, lists, savedLists, reviews, added, friends, notifications, privateProfile] = await Promise.all([
+const [profile, stats, favourites, bookmarks, shares, lists, savedLists, reviews, added, friends, notifications, privateProfile, invitation] = await Promise.all([
   fetchProfile(supabase, user.id).catch(() => null),
   fetchProfileStats(supabase, user.id).catch(() => null),
   fetchSavedLocations(supabase, user.id, 'favorite').catch(() => []),
@@ -123,7 +124,19 @@ const [profile, stats, favourites, bookmarks, shares, lists, savedLists, reviews
    * and anything in that select is world-readable. See 0066.
    */
   fetchMyPrivateProfile(supabase).catch(() => null),
+  /*
+   * An open invitation to become a Superuser (0169). Shown above whichever
+   * section is open, because the invitation email links to /account and
+   * whoever arrives from it should not have to hunt for the question.
+   */
+  fetchMyPendingRoleInvitation(supabase, user.id).catch(() => null),
 ]);
+
+/* Who asked, from the invitation's own notification. */
+let inviterName = 'LocaStar';
+for (const n of notifications) {
+  if (n.type === 'role_invite' && invitation && n.payload.invitation_id === invitation.id) inviterName = n.payload.sender_name;
+}
 
 const name = profile?.username ?? profile?.display_name ?? user.email ?? 'You';
 const isModerator = isModeratorRole(profile?.role ?? 'user');
@@ -182,6 +195,8 @@ const notificationLine = (n: (typeof notifications)[number]) => {
       });
     case 'role_granted':
       return t('acct.noteRole', { role: n.payload.role });
+    case 'role_invite':
+      return t('acct.noteRoleInvite', { who: n.payload.sender_name });
     case 'friend_request':
       return t('acct.noteFriendRequest', { who: n.payload.sender_name });
     case 'friend_accepted':
@@ -373,7 +388,31 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
 
     <section class="body">
       {accountError && <p class="err-line">{t('acct.actionFailed')}</p>}
-      {done && !accountError && !answeredInSection &&<p class="ok-line">{t('acct.actionDone')}</p>}
+      {done === 'role-invite-accept' && !accountError ? (
+        <p class="ok-line">{t('acct.inviteAccepted')}</p>
+      ) : done === 'role-invite-decline' && !accountError ? (
+        <p class="ok-line">{t('acct.inviteDeclined')}</p>
+      ) : (
+        done && !accountError && !answeredInSection && <p class="ok-line">{t('acct.actionDone')}</p>
+      )}
+      {invitation && (
+        <div class="invite-card">
+          <p class="invite-title">{t('acct.inviteTitle')}</p>
+          <p class="invite-body">
+            {t('acct.inviteBody', { who: inviterName })}
+          </p>
+          <form method="post" action="/api/account" class="invite-actions">
+            <input type="hidden" name="back" value={p(`/account?show=${section}`)} />
+            <input type="hidden" name="invitationId" value={invitation.id} />
+            <button class="invite-accept" type="submit" name="action" value="role-invite-accept">
+              {t('acct.inviteAccept')}
+            </button>
+            <button class="mini" type="submit" name="action" value="role-invite-decline">
+              {t('acct.inviteDecline')}
+            </button>
+          </form>
+        </div>
+      )}
       {addedNotes.map((line) => <p class="ok-line">{line}</p>)}
       {
         section === 'saved' && (
@@ -1943,6 +1982,50 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
     margin: 0 0 14px;
     font-size: 14.5px;
     color: var(--danger);
+  }
+
+  /* A question waiting for an answer, so it sits above the section in the
+     accent colour rather than looking like one more row in a list. */
+  .invite-card {
+    margin: 0 0 22px;
+    padding: 18px 20px;
+    border: 1px solid var(--accent);
+    border-radius: 11px;
+    background: var(--surface);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .invite-title {
+    margin: 0;
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  .invite-body {
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.55;
+    color: var(--text-70);
+    max-width: 64ch;
+  }
+
+  .invite-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 4px;
+  }
+
+  .invite-accept {
+    border: 0;
+    border-radius: 999px;
+    padding: 9px 18px;
+    background: var(--accent);
+    color: var(--page);
+    font-weight: 600;
+    cursor: pointer;
   }
 
   .new-list {

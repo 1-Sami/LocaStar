@@ -17,6 +17,17 @@ export type RoleGrantedNotificationPayload = {
   role: string;
 };
 
+/**
+ * An Admin asking someone to become a Superuser (0169). Answered through
+ * respondToRoleInvitation, after which the database deletes this row — an
+ * invitation that has been answered is not something to keep reading.
+ */
+export type RoleInviteNotificationPayload = {
+  invitation_id: string;
+  role: "superuser";
+  sender_name: string;
+};
+
 export type FriendNotificationPayload = {
   friendship_id: string;
   /** The other person: who sent the request, or who accepted it. */
@@ -60,6 +71,13 @@ export type Notification =
       id: string;
       type: "role_granted";
       payload: RoleGrantedNotificationPayload;
+      readAt: string | null;
+      createdAt: string;
+    }
+  | {
+      id: string;
+      type: "role_invite";
+      payload: RoleInviteNotificationPayload;
       readAt: string | null;
       createdAt: string;
     }

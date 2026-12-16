@@ -4,6 +4,7 @@ import {
   fetchNotifications,
   markAllNotificationsRead,
   markNotificationRead,
+  respondToRoleInvitation,
   type Notification,
 } from '@locastar/shared';
 import { Ionicons } from '@expo/vector-icons';
@@ -19,6 +20,7 @@ import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useAuth } from '@/lib/auth-context';
 import { confirmAsync } from '@/lib/confirm';
 import { useNotificationsBadge } from '@/lib/notifications-context';
+import { useSharedProfile } from '@/lib/profile-context';
 import { supabase } from '@/lib/supabase';
 
 export default function NotificationsScreen() {
@@ -26,6 +28,10 @@ export default function NotificationsScreen() {
   const router = useRouter();
   const { t } = useTranslation();
   const { refreshUnreadCount } = useNotificationsBadge();
+  const { refreshProfile } = useSharedProfile();
+  // The invitation being answered, so its buttons cannot be pressed twice.
+  const [answering, setAnswering] = useState<string | null>(null);
+  const [answerFailed, setAnswerFailed] = useState<string | null>(null);
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -60,8 +66,9 @@ export default function NotificationsScreen() {
       );
       refreshUnreadCount();
     }
-    // A role grant has nowhere to navigate — reading it is the whole point.
-    if (notification.type === 'role_granted') return;
+    // A role grant has nowhere to navigate — reading it is the whole point —
+    // and an invitation is answered with its own buttons, not by opening it.
+    if (notification.type === 'role_granted' || notification.type === 'role_invite') return;
     if (notification.type === 'friend_request' || notification.type === 'friend_accepted') {
       router.push('/friends' as never);
       return;
@@ -70,6 +77,30 @@ export default function NotificationsScreen() {
       router.push({ pathname: '/lists/[id]', params: { id: notification.payload.list_id, shared: '1' } });
     } else {
       router.push({ pathname: '/location/[id]', params: { id: notification.payload.location_id } });
+    }
+  };
+
+  /*
+   * Accepting or declining an invitation to become a Superuser (0169). The
+   * database deletes the invitation's notification once answered, and on
+   * accepting writes the usual "You're now a Superuser" one, so a reload shows
+   * exactly the right thing. refreshProfile makes the moderation tools appear
+   * on Profile without waiting for the next launch.
+   */
+  const handleAnswerInvite = async (notification: Notification, accept: boolean) => {
+    if (notification.type !== 'role_invite' || answering) return;
+    setAnswering(notification.id);
+    setAnswerFailed(null);
+    try {
+      await respondToRoleInvitation(supabase, notification.payload.invitation_id, accept);
+      if (accept) refreshProfile();
+      reload();
+      refreshUnreadCount();
+    } catch (err) {
+      console.error('Failed to answer the invitation', err);
+      setAnswerFailed(notification.id);
+    } finally {
+      setAnswering(null);
     }
   };
 
@@ -163,6 +194,37 @@ export default function NotificationsScreen() {
                         <ThemedText type="small" themeColor="textSecondary">
                           {t('notifications.roleGrantedBody2')}
                         </ThemedText>
+                      </>
+                    ) : notification.type === 'role_invite' ? (
+                      <>
+                        <ThemedText type="default" style={styles.noteText}>
+                          {t('notifications.roleInviteTitle', { name: notification.payload.sender_name })}
+                        </ThemedText>
+                        <ThemedText type="small" themeColor="textSecondary">
+                          {t('notifications.roleInviteBody')}
+                        </ThemedText>
+                        <View style={styles.inviteActions}>
+                          <Pressable
+                            style={[styles.inviteButton, styles.inviteAccept]}
+                            disabled={answering !== null}
+                            onPress={() => handleAnswerInvite(notification, true)}>
+                            <ThemedText type="smallBold" style={styles.inviteAcceptText}>
+                              {t('notifications.roleInviteAccept')}
+                            </ThemedText>
+                          </Pressable>
+                          <Pressable
+                            style={[styles.inviteButton, styles.inviteDecline]}
+                            disabled={answering !== null}
+                            onPress={() => handleAnswerInvite(notification, false)}>
+                            <ThemedText type="smallBold">{t('notifications.roleInviteDecline')}</ThemedText>
+                          </Pressable>
+                          {answering === notification.id && <ActivityIndicator />}
+                        </View>
+                        {answerFailed === notification.id && (
+                          <ThemedText type="small" style={styles.inviteError}>
+                            {t('common.somethingWentWrong')}
+                          </ThemedText>
+                        )}
                       </>
                     ) : notification.type === 'friend_request' ? (
                       <>
@@ -300,5 +362,30 @@ const styles = StyleSheet.create({
   dateText: {
     fontSize: 10,
     lineHeight: 14,
+  },
+  inviteActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+    marginTop: Spacing.two,
+  },
+  inviteButton: {
+    borderRadius: Spacing.two,
+    paddingVertical: Spacing.two,
+    paddingHorizontal: Spacing.three,
+  },
+  inviteAccept: {
+    backgroundColor: '#14747A',
+  },
+  inviteAcceptText: {
+    color: '#FFFFFF',
+  },
+  inviteDecline: {
+    borderWidth: 1,
+    borderColor: '#8A8A8A',
+  },
+  inviteError: {
+    color: '#E05252',
+    marginTop: Spacing.one,
   },
 });

@@ -1,12 +1,16 @@
 ---
 import {
   fetchBansByStatus,
+  fetchPendingRoleInvitations,
   fetchProfile,
+  inviteToSuperuser,
   isModeratorRole,
   issueBan,
   reviewBan,
   searchUsers,
   setUserRole,
+  withdrawRoleInvitation,
+  type RoleInvitation,
   type UserRole,
 } from '@locastar/shared';
 import AdminNav from '../../components/AdminNav.astro';
@@ -30,6 +34,11 @@ import { currentUser } from '../../lib/auth';
  * roles should not be able to remove its own in a mis-click. Turning it off in
  * the UI is a guard rail, not a rule — the rule would have to be in the
  * database, which was raised with the owner and deferred.
+ *
+ * Becoming a Superuser is normally an invitation now (0169): the person is
+ * asked by email and in the app, and the role changes only when they accept.
+ * The role picker stays for everything else — and for an Admin who really
+ * does mean to set it directly.
  */
 export const prerender = false;
 
@@ -46,6 +55,8 @@ if (!isModeratorRole(role)) return Astro.redirect(p('/account'));
 const isAdmin = role === 'admin';
 
 let actionError: string | null = null;
+/* After an invitation: whether the email went too. */
+let flash: string | null = null;
 
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
@@ -81,6 +92,16 @@ if (Astro.request.method === 'POST') {
         user.id,
         note || null
       );
+    } else if (intent === 'invite' && isAdmin) {
+      if (targetId === user.id) {
+        actionError = t('ppl.notYourself');
+      } else {
+        const { emailed } = await inviteToSuperuser(supabase, targetId);
+        flash = emailed ? 'invited' : 'invited-nomail';
+      }
+    } else if (intent === 'withdraw' && isAdmin) {
+      await withdrawRoleInvitation(supabase, String(form.get('invitationId') ?? ''));
+      flash = 'withdrawn';
     } else if (intent === 'role' && isAdmin) {
       if (targetId === user.id) {
         actionError = t('ppl.notYourself');
@@ -91,7 +112,9 @@ if (Astro.request.method === 'POST') {
 
     if (!actionError) {
       const q = String(form.get('q') ?? '');
-      return Astro.redirect(`${p('/admin/people')}?done=1${q ? `&q=${encodeURIComponent(q)}` : ''}`);
+      return Astro.redirect(
+        `${p('/admin/people')}?done=${flash ?? '1'}${q ? `&q=${encodeURIComponent(q)}` : ''}`
+      );
     }
   } catch (err) {
     console.error('People action failed', err);
@@ -100,11 +123,24 @@ if (Astro.request.method === 'POST') {
 }
 
 const query = Astro.url.searchParams.get('q') ?? '';
-const done = Astro.url.searchParams.get('done') === '1';
+const doneParam = Astro.url.searchParams.get('done');
+const doneMessage =
+  doneParam === 'invited'
+    ? t('ppl.invited')
+    : doneParam === 'invited-nomail'
+      ? t('ppl.invitedNoMail')
+      : doneParam === 'withdrawn'
+        ? t('ppl.inviteWithdrawn')
+        : doneParam
+          ? t('ppl.done')
+          : null;
 
-const [results, liveBans] = await Promise.all([
+const [results, liveBans, invitations] = await Promise.all([
   query.trim().length >= 2 ? searchUsers(supabase, query).catch(() => []) : Promise.resolve([]),
   fetchBansByStatus(supabase, ['pending', 'active']).catch(() => []),
+  isAdmin
+    ? fetchPendingRoleInvitations(supabase).catch(() => new Map<string, RoleInvitation>())
+    : Promise.resolve(new Map<string, RoleInvitation>()),
 ]);
 
 // Pending first: a superuser's ban is already in force and waiting on an admin,
@@ -127,7 +163,7 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
       <p class="sub">{t('ppl.subtitle')}</p>
     </header>
 
-    {done && <p class="flash ok">{t('ppl.done')}</p>}
+    {doneMessage && <p class="flash ok">{doneMessage}</p>}
     {actionError && <p class="flash bad">{actionError}</p>}
 
     <form method="GET" class="search">
@@ -181,6 +217,24 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
                           {isAdmin ? t('ppl.ban') : t('ppl.proposeBan')}
                         </button>
                       </form>
+                    )}
+                    {isAdmin && person.role === 'user' && !person.isBanned && (
+                      invitations.get(person.id) ? (
+                        <form method="POST" class="inline">
+                          <span class="mono tag invited">{t('ppl.invitePending')}</span>
+                          <input type="hidden" name="intent" value="withdraw" />
+                          <input type="hidden" name="invitationId" value={invitations.get(person.id)?.id} />
+                          <input type="hidden" name="q" value={query} />
+                          <button type="submit" class="btn">{t('ppl.withdrawInvite')}</button>
+                        </form>
+                      ) : (
+                        <form method="POST" class="inline">
+                          <input type="hidden" name="intent" value="invite" />
+                          <input type="hidden" name="userId" value={person.id} />
+                          <input type="hidden" name="q" value={query} />
+                          <button type="submit" class="btn accent">{t('ppl.inviteSuperuser')}</button>
+                        </form>
+                      )
                     )}
                     {isAdmin && (
                       <form method="POST" class="inline">
@@ -326,6 +380,7 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
     color: var(--text-55);
   }
   .tag.banned { background: rgba(224, 82, 82, .15); color: var(--danger); }
+  .tag.invited { background: rgba(232, 169, 59, .16); color: var(--accent); }
   .self { margin: 0; font-size: 11px; letter-spacing: .08em; color: var(--text-42); }
 
   .row-actions { display: flex; flex-direction: column; gap: 10px; }
@@ -356,5 +411,7 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
   .btn:hover { border-color: var(--text-55); }
   .btn.danger { border-color: rgba(224, 82, 82, .5); color: var(--danger); }
   .btn.danger:hover { border-color: #e05252; }
+  .btn.accent { border-color: var(--accent); color: var(--accent); }
+  .btn.accent:hover { background: rgba(232, 169, 59, .1); }
   .btn:focus-visible { outline: 2px solid var(--brand-light); outline-offset: 2px; }
 </style>

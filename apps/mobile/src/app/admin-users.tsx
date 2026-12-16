@@ -1,12 +1,16 @@
 import {
   fetchBansByStatus,
+  fetchPendingRoleInvitations,
   fetchProfile,
+  inviteToSuperuser,
   issueBan,
   isModeratorRole,
   reviewBan,
   searchUsers,
   setUserRole,
+  withdrawRoleInvitation,
   type ManagedUser,
+  type RoleInvitation,
   type UserBan,
   type UserRole,
 } from '@locastar/shared';
@@ -15,7 +19,7 @@ import { useFocusEffect } from 'expo-router';
 import type { TFunction } from 'i18next';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { SheetRoot } from '@/components/sheet-root';
@@ -83,6 +87,8 @@ export default function AdminUsersScreen() {
   const [bans, setBans] = useState<UserBan[]>([]);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
+  // Open Superuser invitations by the person invited (0169) — Admins only.
+  const [invitations, setInvitations] = useState<Map<string, RoleInvitation>>(new Map());
 
   // Bumped by the actions to re-run the current search after they change
   // something — a ban has to show up without the moderator retyping the name.
@@ -113,6 +119,13 @@ export default function AdminUsersScreen() {
         setMyRole(profile.role);
         setBans(banRows);
         setBansFailed(false);
+        // Its own request, so a failure here costs the invite buttons their
+        // "already invited" state rather than the whole ban list.
+        if (profile.role === 'admin') {
+          fetchPendingRoleInvitations(supabase)
+            .then(setInvitations)
+            .catch((err) => console.error('Failed to load invitations', err));
+        }
       })
       .catch((err) => {
         // "No bans" to a moderator looking for pending ones is worse than an
@@ -198,6 +211,52 @@ export default function AdminUsersScreen() {
     try {
       await setUserRole(supabase, user.id, role);
       reload();
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  /*
+   * Becoming a Superuser is an invitation now (0169): they are asked in the app
+   * and by email, and the role changes only when they accept. Removing the
+   * role, and anything for a Partner, is still the direct change above.
+   */
+  const handleInvite = async (user: ManagedUser) => {
+    const confirmed = await confirmAsync(
+      t('admin.inviteSuperuserTitle'),
+      t('admin.inviteSuperuserBody', { name: user.name }),
+      t('admin.invite')
+    );
+    if (!confirmed) return;
+    setBusyId(user.id);
+    try {
+      const { emailed } = await inviteToSuperuser(supabase, user.id);
+      // The invitation is there either way — in their notifications. Only the
+      // email is missing, and that is worth knowing, not worth failing over.
+      if (!emailed) Alert.alert(t('admin.invitedNoEmailTitle'), t('admin.invitedNoEmailBody'));
+      reload();
+    } catch (err) {
+      console.error('Failed to invite', err);
+      Alert.alert(t('admin.inviteFailed'));
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleWithdraw = async (user: ManagedUser, invitation: RoleInvitation) => {
+    const confirmed = await confirmAsync(
+      t('admin.withdrawInviteTitle'),
+      t('admin.withdrawInviteBody', { name: user.name }),
+      t('admin.withdrawInvite')
+    );
+    if (!confirmed) return;
+    setBusyId(user.id);
+    try {
+      await withdrawRoleInvitation(supabase, invitation.id);
+      reload();
+    } catch (err) {
+      console.error('Failed to withdraw the invitation', err);
+      Alert.alert(t('admin.inviteFailed'));
     } finally {
       setBusyId(null);
     }
@@ -341,7 +400,24 @@ export default function AdminUsersScreen() {
 
                     {!isSelf && (
                       <View style={styles.actionsRow}>
-                        {isAdmin && user.role !== 'admin' && (
+                        {isAdmin && user.role === 'user' && !user.isBanned && (
+                          invitations.get(user.id) ? (
+                            <Pressable
+                              style={[styles.actionButton, styles.neutralButton]}
+                              disabled={busy}
+                              onPress={() => handleWithdraw(user, invitations.get(user.id)!)}>
+                              <ThemedText type="small">{t('admin.withdrawInvite')}</ThemedText>
+                            </Pressable>
+                          ) : (
+                            <Pressable
+                              style={[styles.actionButton, styles.neutralButton]}
+                              disabled={busy}
+                              onPress={() => handleInvite(user)}>
+                              <ThemedText type="small">{t('admin.inviteSuperuser')}</ThemedText>
+                            </Pressable>
+                          )
+                        )}
+                        {isAdmin && user.role !== 'admin' && user.role !== 'user' && (
                           <Pressable
                             style={[styles.actionButton, styles.neutralButton]}
                             disabled={busy}

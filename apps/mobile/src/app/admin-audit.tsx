@@ -26,6 +26,9 @@ const ACTION_LABELS: Record<string, string> = {
   ban_issued: 'Ban issued',
   ban_reviewed: 'Ban reviewed',
   role_changed: 'Role changed',
+  role_invited: 'Invited to a role',
+  role_invitation_withdrawn: 'Role invitation withdrawn',
+  role_invitation_declined: 'Role invitation declined',
   report_resolved: 'Report resolved',
   warning_issued: 'Warning issued',
   photo_deleted: 'Photo taken down',
@@ -39,6 +42,9 @@ const ACTION_COLORS: Record<string, string> = {
   ban_issued: '#E05252',
   ban_reviewed: '#E8A93B',
   role_changed: '#4C8FE8',
+  role_invited: '#4C8FE8',
+  role_invitation_withdrawn: '#4C8FE8',
+  role_invitation_declined: '#4C8FE8',
   warning_issued: '#E8A93B',
   location_status_changed: '#C34CE8',
   review_status_changed: '#C34CE8',
@@ -62,7 +68,7 @@ const FILTERS: { key: string; label: string; actions: string[] }[] = [
   { key: 'all', label: 'All', actions: [] },
   { key: 'takedowns', label: 'Takedowns', actions: ['location_status_changed', 'review_status_changed', 'photo_deleted', 'location_deleted'] },
   { key: 'reports', label: 'Reports', actions: ['report_resolved'] },
-  { key: 'people', label: 'People', actions: ['ban_issued', 'ban_reviewed', 'warning_issued', 'role_changed'] },
+  { key: 'people', label: 'People', actions: ['ban_issued', 'ban_reviewed', 'warning_issued', 'role_changed', 'role_invited', 'role_invitation_withdrawn', 'role_invitation_declined'] },
   { key: 'edits', label: 'Edits', actions: ['location_edited'] },
 ];
 

@@ -139,3 +139,11 @@ export function renderAuthEmail(kind, vars = {}) {
 export function renderAccountDeleted() {
   return build(COPY.account_deleted, {});
 }
+
+/**
+ * The Superuser invitation, in the recipient's language.
+ * inviter must already be HTML-escaped by the caller — it is user-typed.
+ */
+export function renderRoleInvitation({ inviter, locale }) {
+  return build(locale === 'sv' ? COPY.role_invitation_sv : COPY.role_invitation, { inviter });
+}
