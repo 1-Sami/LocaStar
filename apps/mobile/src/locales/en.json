@@ -135,7 +135,9 @@
     "placeTitle": "A place",
     "placeBody": "A court, a trail, a gym, a swimming spot — somewhere that is always there.",
     "activityTitle": "An event",
-    "activityBody": "A festival, a match, a meet-up — something happening on a date."
+    "activityBody": "A festival, a match, a meet-up — something on a date that anyone can find.",
+    "privateTitle": "A private event",
+    "privateBody": "A birthday, a party, a picnic with friends — only the people you invite can see it."
   },
   "menu": {
     "myLists": "My lists",
@@ -334,7 +336,8 @@
     "reportPhotoTitle": "Report this photo",
     "reportPhotoConfirm": "Thanks — a moderator will look at this photo.",
     "activityEndedOnlyYou": "This event has ended. Only you can see it now — it is out of search and off the map. Its reviews and photos have been removed. Delete it whenever you like.",
-    "distanceAway": "{{distance}} away"
+    "distanceAway": "{{distance}} away",
+    "invitePeople": "Invite people"
   },
   "form": {
     "nameLabel": "Name/Title",
@@ -445,7 +448,15 @@
     },
     "submitting": "Submitting…",
     "endsAndDisappears": "When the event ends it is removed, along with any reviews and photos people added to it.",
-    "publicOrPrivateHelp": "Private is only visible to people you share the event with — a wedding invite, a party, a poker night. Public means anyone can find it."
+    "publicOrPrivateHelp": "Private is only visible to people you share the event with — a wedding invite, a party, a poker night. Public means anyone can find it.",
+    "kindBanner": {
+      "place": "Place — always there, and anyone can find it.",
+      "activity": "Public event — anyone can find it.",
+      "private": "Private event — only the people you invite can see it."
+    },
+    "privatePublishHint": "Invitations you send before this date wait, and go out to everyone when it arrives.",
+    "privateCreated": "Your private event is ready. Only the people you invite can see it — open it to invite them.",
+    "inviteNow": "Invite people"
   },
   "editLocation": {
     "saveError": "Something went wrong saving your changes. Try again.",
@@ -903,5 +914,31 @@
   "placeCount": {
     "label_one": "place",
     "label_other": "places"
+  },
+  "guests": {
+    "title": "Guests",
+    "invitedCount_one": "{{count}} invited",
+    "invitedCount_other": "{{count}} invited",
+    "invite": "Invite",
+    "inviteTitle": "Invite people",
+    "inviteSuccess": "{{name}} is invited.",
+    "noneYet": "Nobody is invited yet. Tap Invite to choose people.",
+    "heldNote": "Invitations wait for the publish date and go out to everyone on {{date}}.",
+    "goesOut": "Invitation goes out on {{date}}",
+    "removeTitle": "Remove from the event?",
+    "removeBody": "{{name}} will no longer be able to see this event, and their invitation disappears.",
+    "showListLabel": "Guests can see who else is invited",
+    "showListOn": "Everyone invited can see each other's usernames.",
+    "showListOff": "Guests only see that they are invited, and by you.",
+    "invitedBy": "Invited by {{name}}",
+    "hostSharesList": "The host shares the guest list with everyone invited.",
+    "you": "You",
+    "onlyYou": "You are the only one invited so far.",
+    "youAndOthers_one": "You and {{count}} other are invited.",
+    "youAndOthers_other": "You and {{count}} others are invited.",
+    "leave": "Leave event",
+    "leaveTitle": "Leave this event?",
+    "leaveBody": "It disappears from your app. The host can invite you again.",
+    "someone": "Someone"
   }
 }

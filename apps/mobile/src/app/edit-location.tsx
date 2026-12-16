@@ -26,7 +26,6 @@ import { PhotoPicker } from '@/components/photo-picker';
 import { SheetRoot } from '@/components/sheet-root';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { YesNoRow } from '@/components/yes-no-row';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { endOfLocalDay, startOfLocalDay } from '@/lib/activity-dates';
@@ -394,8 +393,9 @@ export default function EditLocationScreen() {
         availableWinter,
         isFree,
         // Events only. Sending these for a place would write dates onto
-        // something that has none and take it off the public map.
-        visibility: isActivity && isPrivate !== null ? (isPrivate ? 'private' : 'public') : undefined,
+        // something that has none and take it off the public map. Visibility
+        // is never sent: public or private is chosen once, on the Add tab, and
+        // kept (owner, 2026-12-16).
         startsAt: isActivity ? startsAtIso : undefined,
         expiresAt: isActivity ? expiresAtIso : undefined,
         publishAt: isActivity ? publishAtIso : undefined,
@@ -464,6 +464,21 @@ export default function EditLocationScreen() {
             <ThemedText type="small" style={styles.addressWarning}>
               {t('editLocation.notYours')}
             </ThemedText>
+          )}
+
+          {/* What this is, said once at the top and not changeable here: the
+              Add tab is where that was decided. */}
+          {kind && (
+            <View style={[styles.kindBanner, isPrivate && styles.kindBannerPrivate]}>
+              <Ionicons
+                name={isPrivate ? 'lock-closed-outline' : isActivity ? 'calendar-outline' : 'location-outline'}
+                size={16}
+                color={isPrivate ? '#4C8FE8' : theme.textSecondary}
+              />
+              <ThemedText type="small" style={styles.kindBannerText}>
+                {t(`addLocation.kindBanner.${isPrivate ? 'private' : isActivity ? 'activity' : 'place'}`)}
+              </ThemedText>
+            </View>
           )}
 
           <View style={styles.field}>
@@ -643,7 +658,9 @@ export default function EditLocationScreen() {
             />
           </View>
 
-          {/* Same row as the add screen — see the note there. */}
+          {/* Same row as the add screen — see the note there, including why a
+              private event has none. */}
+          {!isPrivate && (
           <View style={[styles.seasonRow, styles.section]}>
             <ThemedText type="default">{t('form.placeType')}</ThemedText>
             <View style={styles.typeOptions}>
@@ -692,6 +709,7 @@ export default function EditLocationScreen() {
               </Pressable>
             </View>
           </View>
+          )}
 
           {/*
             An event's own fields. Set once when it was created and unreachable
@@ -701,17 +719,6 @@ export default function EditLocationScreen() {
           */}
           {isActivity && (
             <View style={styles.section}>
-              <YesNoRow
-                label={t('addLocation.publicOrPrivate')}
-                value={isPrivate}
-                onChange={(value) => {
-                  setIsPrivate(value);
-                  setSaved(false);
-                }}
-                yesLabel={t('addLocation.private')}
-                noLabel={t('addLocation.public')}
-              />
-
               <DateField
                 label={t('addLocation.startDate')}
                 value={startDate}
@@ -867,6 +874,23 @@ const styles = StyleSheet.create({
   checkboxChecked: {
     backgroundColor: '#14747A',
     borderColor: '#14747A',
+  },
+  kindBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+    paddingVertical: Spacing.two,
+    paddingHorizontal: Spacing.three,
+    borderRadius: Spacing.two,
+    borderWidth: 1,
+    borderColor: 'rgba(128, 128, 128, 0.35)',
+  },
+  kindBannerPrivate: {
+    borderColor: '#4C8FE8',
+    backgroundColor: 'rgba(76, 143, 232, 0.10)',
+  },
+  kindBannerText: {
+    flex: 1,
   },
   seasonRow: {
     gap: Spacing.two,

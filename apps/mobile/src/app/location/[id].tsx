@@ -43,6 +43,7 @@ import { useBlockAndReport } from '@/lib/block-and-report';
 import { useBlockedUsers } from '@/lib/blocked-users-context';
 import { AddToListModal } from '@/components/add-to-list-modal';
 import { ClaimBusinessModal } from '@/components/claim-business-modal';
+import { EventGuests } from '@/components/event-guests';
 import { LevelBadge } from '@/components/level-badge';
 import { LocationPhoto } from '@/components/location-photo';
 import { ReportModal } from '@/components/report-modal';
@@ -234,6 +235,8 @@ export default function LocationDetailScreen() {
   // While a photo is zoomed in, one-finger drags move around inside it, so the
   // pager must stop turning pages. See ZoomableImage.
   const [viewerZoomed, setViewerZoomed] = useState(false);
+  // Bumped after an invitation is sent, so the Guests section reloads.
+  const [guestsKey, setGuestsKey] = useState(0);
   // Up here with the rest of the state on purpose: this screen returns early
   // while loading and when the place is missing, so a hook declared beside the
   // logic that uses it further down would be called conditionally.
@@ -590,6 +593,14 @@ export default function LocationDetailScreen() {
   const maxCount = Math.max(1, ...ratingCounts);
   const myReview = session ? reviews.find((r) => r.user_id === session.user.id) : undefined;
   const canClaim = !location.is_verified && myClaim?.status !== 'pending';
+  /*
+   * A private event is its own kind of page (owner, 2026-12-16): no rating,
+   * reviews, lists, favourite or ownership claim — none of it means anything
+   * among invited friends — and a Guests section where the reviews would be.
+   * The bookmark stays: it is what sends an invited guest their "tomorrow"
+   * and "last day" reminders.
+   */
+  const isPrivateEvent = location.visibility === 'private';
   const canShare = location.visibility !== 'private' || session?.user.id === location.created_by;
   const canCopyLink = location.visibility !== 'private';
   const hasHours = !location.hours_not_applicable && location.hours && Object.keys(location.hours).length > 0;
@@ -993,16 +1004,18 @@ export default function LocationDetailScreen() {
               <ThemedText type="default" style={styles.name}>
                 {location.name}
               </ThemedText>
-              {location.is_verified && <Ionicons name="checkmark-circle" size={18} color="#4CD37A" />}
+              {location.is_verified && !isPrivateEvent && <Ionicons name="checkmark-circle" size={18} color="#4CD37A" />}
             </View>
 
-            <View style={styles.ratingRow}>
-              <StarRating rating={location.avg_rating} size={16} />
-              <ThemedText type="small" themeColor="textSecondary">
-                {location.avg_rating.toFixed(1)} · {location.review_count}{' '}
-                {t('reviewCount.label', { count: location.review_count })}
-              </ThemedText>
-            </View>
+            {!isPrivateEvent && (
+              <View style={styles.ratingRow}>
+                <StarRating rating={location.avg_rating} size={16} />
+                <ThemedText type="small" themeColor="textSecondary">
+                  {location.avg_rating.toFixed(1)} · {location.review_count}{' '}
+                  {t('reviewCount.label', { count: location.review_count })}
+                </ThemedText>
+              </View>
+            )}
 
             {/* Above the address, and out of the grey metadata list entirely.
                 For an activity the dates are not one detail among six — they
@@ -1115,7 +1128,7 @@ export default function LocationDetailScreen() {
               </ThemedText>
             )}
 
-            {location.is_verified ? (
+            {isPrivateEvent ? null : location.is_verified ? (
               <ThemedText type="small" themeColor="textSecondary" style={styles.statusLine}>
                 ✓ Verified{location.owner_username ? ` · Owned by @${location.owner_username}` : ''}
               </ThemedText>
@@ -1242,6 +1255,16 @@ export default function LocationDetailScreen() {
 
             <View style={[styles.divider, { backgroundColor: theme.backgroundSelected }]} />
 
+            {isPrivateEvent && session ? (
+              <EventGuests
+                locationId={location.id}
+                userId={session.user.id}
+                refreshKey={guestsKey}
+                onInvite={() => setShareVisible(true)}
+                onLeft={() => router.back()}
+              />
+            ) : (
+            <>
             <View style={styles.reviewsHeaderRow}>
               <ThemedText type="subtitle" style={styles.sectionTitle}>
                 {t('location.reviews')}
@@ -1414,6 +1437,8 @@ export default function LocationDetailScreen() {
                 ))}
               </View>
             )}
+            </>
+            )}
 
             {canDeleteLocation && (
               <Pressable style={styles.adminDeleteButton} onPress={handleDeleteLocation}>
@@ -1432,6 +1457,7 @@ export default function LocationDetailScreen() {
           style={[styles.modalBackdrop, { paddingBottom: insets.bottom }]}
           onPress={() => setMenuVisible(false)}>
           <ThemedView type="backgroundElement" style={styles.modalContent}>
+            {!isPrivateEvent && (
             <Pressable
               style={styles.menuRow}
               onPress={() => {
@@ -1449,14 +1475,19 @@ export default function LocationDetailScreen() {
                 {isFavorite ? t('location.favoriteRemove') : t('location.favoriteAdd')}
               </ThemedText>
             </Pressable>
+            )}
+            {!isPrivateEvent && (
             <Pressable style={styles.menuRow} onPress={handleOpenAddToList}>
               <MaterialCommunityIcons name="folder-marker-outline" size={20} color={theme.text} />
               <ThemedText type="default">{t('location.addToList')}</ThemedText>
             </Pressable>
+            )}
             {canShare && (
               <Pressable style={styles.menuRow} onPress={handleOpenShare}>
-                <Ionicons name="share-outline" size={18} color={theme.text} />
-                <ThemedText type="default">{t('location.share')}</ThemedText>
+                <Ionicons name={isPrivateEvent ? 'person-add-outline' : 'share-outline'} size={18} color={theme.text} />
+                <ThemedText type="default">
+                  {isPrivateEvent ? t('location.invitePeople') : t('location.share')}
+                </ThemedText>
               </Pressable>
             )}
             {canCopyLink && (
@@ -1467,7 +1498,7 @@ export default function LocationDetailScreen() {
                 </ThemedText>
               </Pressable>
             )}
-            {canClaim && (
+            {canClaim && !isPrivateEvent && (
               <Pressable style={styles.menuRow} onPress={handleOpenClaim}>
                 <Ionicons name="storefront-outline" size={18} color={theme.text} />
                 <ThemedText type="default">{t('location.claimBusiness')}</ThemedText>
@@ -1594,6 +1625,8 @@ export default function LocationDetailScreen() {
       <ShareModal
         visible={shareVisible}
         onClose={() => setShareVisible(false)}
+        title={isPrivateEvent ? t('guests.inviteTitle') : undefined}
+        successMessage={isPrivateEvent ? (name) => t('guests.inviteSuccess', { name }) : undefined}
         onShare={async (recipientId, note) => {
           if (!session) return;
           await shareLocation(supabase, {
@@ -1602,6 +1635,8 @@ export default function LocationDetailScreen() {
             recipientId,
             note,
           });
+          // An invitation to a private event is a share; show the new guest.
+          if (isPrivateEvent) setGuestsKey((key) => key + 1);
         }}
       />
 

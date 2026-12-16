@@ -70,6 +70,8 @@ export interface AddFormCopy {
   publishDate: string;
   publishHint: string;
   publishHintLabel: string;
+  /** The publish date of a private event: when the invitations go out (0171). */
+  privatePublishHint: string;
   visibility: string;
   public: string;
   private: string;
@@ -174,6 +176,7 @@ export const ADD_FORM: Record<'en' | 'sv', AddFormCopy> = {
     publishDate: 'Publish date (optional)',
     publishHint: 'Leave it empty to publish straight away.',
     publishHintLabel: 'When does it appear?',
+    privatePublishHint: 'Invitations you send before this date wait, and go out to everyone you invited when it arrives. Leave it empty to send them straight away.',
     visibility: 'Public or private?',
     public: 'Public',
     private: 'Private',
@@ -271,6 +274,7 @@ export const ADD_FORM: Record<'en' | 'sv', AddFormCopy> = {
     publishDate: 'Publiceringsdatum (valfritt)',
     publishHint: 'Lämna tomt för att publicera direkt.',
     publishHintLabel: 'När syns det?',
+    privatePublishHint: 'Inbjudningar du skickar före detta datum väntar och går ut till alla du bjudit in när det är dags. Lämna tomt för att skicka dem direkt.',
     visibility: 'Offentligt eller privat?',
     public: 'Offentligt',
     private: 'Privat',

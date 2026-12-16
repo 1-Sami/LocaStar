@@ -18,6 +18,11 @@ import { useAuth } from '@/lib/auth-context';
  * differ, one wants opening hours and a phone number, the other dates and a
  * contact. So the tab lands here and asks, rather than guessing and making
  * people back out.
+ *
+ * Three choices since 2026-12-16: a private event is its own option, chosen
+ * here and never changed afterwards (owner's decision). It used to be a
+ * Public/Private question halfway down the event form, which meant the form
+ * could not shape itself around the answer until it was given.
  */
 export default function AddScreen() {
   const router = useRouter();
@@ -27,18 +32,31 @@ export default function AddScreen() {
 
   const options = [
     {
+      key: 'place',
       kind: 'place' as const,
+      isPrivate: false,
       icon: 'location-outline' as const,
       color: '#C34CE8',
       title: t('add.placeTitle'),
       body: t('add.placeBody'),
     },
     {
+      key: 'activity',
       kind: 'activity' as const,
+      isPrivate: false,
       icon: 'calendar-outline' as const,
       color: '#E8A93B',
       title: t('add.activityTitle'),
       body: t('add.activityBody'),
+    },
+    {
+      key: 'private',
+      kind: 'activity' as const,
+      isPrivate: true,
+      icon: 'lock-closed-outline' as const,
+      color: '#4C8FE8',
+      title: t('add.privateTitle'),
+      body: t('add.privateBody'),
     },
   ];
 
@@ -72,9 +90,14 @@ export default function AddScreen() {
           ) : (
             options.map((option) => (
               <Pressable
-                key={option.kind}
+                key={option.key}
                 style={[styles.card, { borderColor: option.color }]}
-                onPress={() => router.push({ pathname: '/add-location', params: { kind: option.kind } })}>
+                onPress={() =>
+                  router.push({
+                    pathname: '/add-location',
+                    params: option.isPrivate ? { kind: option.kind, private: '1' } : { kind: option.kind },
+                  })
+                }>
                 <View style={[styles.cardIcon, { backgroundColor: `${option.color}26` }]}>
                   <Ionicons name={option.icon} size={26} color={option.color} />
                 </View>

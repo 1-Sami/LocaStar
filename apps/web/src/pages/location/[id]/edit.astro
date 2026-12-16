@@ -58,6 +58,8 @@ const canEdit =
 
 const categories: Category[] = canEdit ? await fetchCategories(supabase).catch(() => [] as Category[]) : [];
 const isEvent = location.kind === 'activity';
+// Public or private was chosen when it was added and is kept (owner, 2026-12-16).
+const isPrivate = location.visibility === 'private';
 
 let error: string | null = null;
 let values: Record<string, string> = {};
@@ -131,6 +133,9 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
             </p>
             <h1>{isEvent ? editCopy.titleEvent : editCopy.titlePlace}</h1>
             <p class="lead">{role === 'partner' ? editCopy.leadPartner : editCopy.lead}</p>
+            <p class:list={['kind-note', { private: isPrivate }]}>
+              {isPrivate ? t('add.notePrivateEdit') : isEvent ? t('add.noteActivityEdit') : t('add.notePlaceEdit')}
+            </p>
           </header>
 
           <form class="add" method="post" enctype="multipart/form-data">
@@ -186,6 +191,7 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
               <div id="find-result" class="result" aria-live="polite" hidden></div>
             </fieldset>
 
+            {!isPrivate && (
             <fieldset class="block">
               <legend class="mono legend">{copy.typeLabel}</legend>
               <div class="pills">
@@ -208,6 +214,7 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
                 </label>
               </div>
             </fieldset>
+            )}
 
             <fieldset class="block">
               <label class="field">
@@ -447,6 +454,8 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
   .where a { color: inherit; }
   h1 { font-size: clamp(28px, 4vw, 40px); line-height: 1.1; letter-spacing: -0.03em; }
   .lead { margin: 0; font-size: 16px; line-height: 1.6; color: var(--text-70); max-width: 58ch; }
+  .kind-note { margin: 0; font-size: 14px; padding: 10px 14px; border-radius: 8px; border: 1px solid var(--hairline); color: var(--text-70); max-width: 58ch; }
+  .kind-note.private { border-color: #4c8fe8; background: rgba(76, 143, 232, 0.1); color: var(--text); }
 
   .notice { border: 1px solid var(--hairline); border-radius: 13px; padding: 28px; display: flex; flex-direction: column; gap: 14px; align-items: flex-start; }
   .notice h1 { font-size: 26px; }

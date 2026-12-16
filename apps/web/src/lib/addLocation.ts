@@ -48,6 +48,8 @@ export type AddOutcome =
       /** False for a private event or one scheduled for later: its page is not
           public yet, and the place page reads as a signed-out visitor. */
       visibleNow: boolean;
+      /** A private event: its page, with the guest list, is where the host goes next. */
+      isPrivate: boolean;
       /** The publish date as typed (YYYY-MM-DD) when it is still to come. The
           stored instant is Stockholm's midnight in UTC — the evening before. */
       scheduledFor: string | null;
@@ -79,7 +81,10 @@ export async function addFromForm(args: {
   const photos = form.getAll('photos').filter((f): f is File => f instanceof File && f.size > 0);
   const fail = (error: string): AddOutcome => ({ ok: false, error, values, photosWereSent: photos.length > 0 });
 
-  const isEvent = values.kind === 'activity';
+  // 'private' is its own card on the form (2026-12-16): an event, private,
+  // with no season, price, owner question or "hide my name".
+  const isPrivate = values.kind === 'private';
+  const isEvent = values.kind === 'activity' || isPrivate;
   const category = categories.find((c) => c.id === values.category);
   const mode: LocationMode = values.locmode === 'coords' ? 'coords' : 'address';
 
@@ -88,8 +93,9 @@ export async function addFromForm(args: {
   if (!category) return fail(copy.errCategory);
   if (category.slug === 'other' && !values.otherDetail) return fail(copy.errOtherDetail);
   if (mode === 'address' ? !values.street || !values.area : !values.coords) return fail(copy.errLocation);
-  if (!['yes', 'no'].includes(values.showCreator) || !['yes', 'no'].includes(values.isOwner)) return fail(copy.errChoose);
-  if (isEvent && !['public', 'private'].includes(values.visibility)) return fail(copy.errChoose);
+  if (!isPrivate && (!['yes', 'no'].includes(values.showCreator) || !['yes', 'no'].includes(values.isOwner))) {
+    return fail(copy.errChoose);
+  }
   if (isEvent && values.email && !EMAIL.test(values.email)) return fail(copy.errEmail);
 
   if (photos.length === 0 && !isModerator) return fail(copy.errPhoto);
@@ -149,15 +155,15 @@ export async function addFromForm(args: {
       // the app's form has always asked for them. The website dropped them.
       hours: readHours(values),
       hoursNotApplicable: false,
-      creatorVisible: values.showCreator === 'yes',
-      visibility: isEvent && values.visibility === 'private' ? 'private' : 'public',
+      creatorVisible: isPrivate || values.showCreator === 'yes',
+      visibility: isPrivate ? 'private' : 'public',
       startsAt,
       publishAt,
       expiresAt,
       otherCategoryDetail: category.slug === 'other' ? values.otherDetail : null,
-      availableSummer: values.summer === '1',
-      availableWinter: values.winter === '1',
-      isFree: values.price === 'free' ? true : values.price === 'paid' ? false : null,
+      availableSummer: !isPrivate && values.summer === '1',
+      availableWinter: !isPrivate && values.winter === '1',
+      isFree: isPrivate ? null : values.price === 'free' ? true : values.price === 'paid' ? false : null,
     });
   } catch (error) {
     console.error('Adding from the website failed', error);
@@ -183,7 +189,7 @@ export async function addFromForm(args: {
   const photosFailed = !(await uploadPhotos(supabase, id, userId, photos));
 
   let claimFailed = false;
-  if (values.isOwner === 'yes') {
+  if (values.isOwner === 'yes' && !isPrivate) {
     try {
       await submitBusinessClaim(supabase, id, userId, null);
     } catch (error) {
@@ -193,6 +199,6 @@ export async function addFromForm(args: {
   }
 
   const scheduledFor = publishAt && Date.parse(publishAt) > Date.now() ? values.publishDate : null;
-  const visibleNow = !(isEvent && values.visibility === 'private') && !scheduledFor;
-  return { ok: true, id, pinnedBy: mode, photosFailed, claimFailed, visibleNow, scheduledFor };
+  const visibleNow = !isPrivate && !scheduledFor;
+  return { ok: true, id, pinnedBy: mode, photosFailed, claimFailed, visibleNow, scheduledFor, isPrivate };
 }

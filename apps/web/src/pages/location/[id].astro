@@ -1,6 +1,8 @@
 ---
 import {
   CITY_PAGE_MIN_PLACES,
+  fetchEventGuests,
+  type EventGuests,
   achievementCopy,
   categoryName,
   citySlug,
@@ -534,6 +536,22 @@ const reportByUrl = Object.fromEntries(
 
 const backHere = p(`/location/${location.id}`);
 const saved = Astro.url.searchParams.get('saved');
+
+/*
+ * A private event is its own kind of page (owner, 2026-12-16), as in the app:
+ * no rating, reviews, lists, favourite or share link, and a Guests section
+ * where the reviews would be. What the visitor may see of the guest list is
+ * decided by event_guests() (0171) — the host gets everyone, a guest gets the
+ * names only if the host allows it — so this page draws what it is handed.
+ * Null for anyone else, a moderator looking at a reported one included.
+ */
+const isPrivateEvent = location.visibility === 'private';
+const guests: EventGuests | null =
+  isPrivateEvent && readerId ? await fetchEventGuests(readClient, location.id).catch(() => null) : null;
+const guestDone = Astro.url.searchParams.get('guestDone');
+const guestError = Astro.url.searchParams.get('guestError');
+const guestDate = (iso: string | null) =>
+  iso ? new Date(iso).toLocaleDateString(dateLocale, { day: 'numeric', month: 'long' }) : '';
 const moderated = Astro.url.searchParams.get('moderated') === '1';
 const reviewDone = Astro.url.searchParams.get('review');
 const reviewError = Astro.url.searchParams.get('reviewError');
@@ -783,7 +801,9 @@ const seasonLabel =
 
           <div class="meta">
             {
-              rating.rated ? (
+              isPrivateEvent ? (
+                <span class="mono private-tag">{t('gst.privateTag')}</span>
+              ) : rating.rated ? (
                 <>
                   <span class="mono star">★ {rating.avg}</span>
                   <span class="soft">
@@ -829,10 +849,12 @@ const seasonLabel =
               <div class="value">{alwaysOpen ? t('loc.open247') : hasHours ? t('loc.variesByDay') : t('loc.notStated')}</div>
             </div>
           )}
-          <div class="card">
-            <span class="mono label">{t('loc.season')}</span>
-            <div class="value">{seasonLabel}</div>
-          </div>
+          {!isPrivateEvent && (
+            <div class="card">
+              <span class="mono label">{t('loc.season')}</span>
+              <div class="value">{seasonLabel}</div>
+            </div>
+          )}
           <div class="card">
             <span class="mono label">{t('loc.addedBy')}</span>
             <div class="value">
@@ -862,6 +884,105 @@ const seasonLabel =
 
         <div class="hairline" />
 
+        {isPrivateEvent ? (
+        <section class="guests" id="guests">
+          {guestError && (
+            <p class="g-note bad" role="alert">
+              {guestError === 'notfound' ? t('gst.notFound') : t('gst.failed')}
+            </p>
+          )}
+          {guestDone && !guestError && (
+            <p class="g-note ok" role="status">
+              {guestDone === 'invited' ? t('gst.doneInvited') : guestDone === 'removed' ? t('gst.doneRemoved') : t('gst.doneSaved')}
+            </p>
+          )}
+          {!guests ? (
+            <p class="soft">{t('gst.notYours')}</p>
+          ) : guests.isHost ? (
+            <>
+              <div class="reviews-head">
+                <h2>{t('gst.invitedCount', { count: String((guests.guests ?? []).length) })}</h2>
+              </div>
+              {guests.publishAt && new Date(guests.publishAt) > new Date() && (
+                <p class="soft">{t('gst.heldNote', { date: guestDate(guests.publishAt) })}</p>
+              )}
+              <form class="invite-form" method="post" action="/api/guests">
+                <input type="hidden" name="action" value="invite" />
+                <input type="hidden" name="locationId" value={location.id} />
+                <input type="hidden" name="back" value={backHere} />
+                <label class="visually-hidden" for="invite-username">{t('gst.inviteLabel')}</label>
+                <input id="invite-username" name="username" required minlength="2" autocomplete="off" placeholder={t('gst.invitePlaceholder')} />
+                <button class="primary" type="submit">{t('gst.invite')}</button>
+              </form>
+              {(guests.guests ?? []).length === 0 ? (
+                <p class="soft">{t('gst.noneYet')}</p>
+              ) : (
+                <ul class="guest-list">
+                  {(guests.guests ?? []).map((g) => (
+                    <li>
+                      <span class="g-name">
+                        {g.username ?? t('gst.someone')}
+                        {g.held && <span class="soft g-held">{t('gst.goesOut', { date: guestDate(guests.publishAt) })}</span>}
+                      </span>
+                      {g.shareId && (
+                        <form method="post" action="/api/guests">
+                          <input type="hidden" name="action" value="remove" />
+                          <input type="hidden" name="shareId" value={g.shareId} />
+                          <input type="hidden" name="locationId" value={location.id} />
+                          <input type="hidden" name="back" value={backHere} />
+                          <button class="g-remove" type="submit" data-confirm={t('gst.removeConfirm', { name: g.username ?? t('gst.someone') })}>
+                            {t('gst.remove')}
+                          </button>
+                        </form>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <form class="g-switch" method="post" action="/api/guests">
+                <input type="hidden" name="action" value="list-visible" />
+                <input type="hidden" name="locationId" value={location.id} />
+                <input type="hidden" name="back" value={backHere} />
+                <input type="hidden" name="visible" value={guests.guestsSeeList ? '0' : '1'} />
+                <span>
+                  <strong>{t('gst.showListLabel')}</strong>
+                  <span class="soft">{guests.guestsSeeList ? t('gst.showListOn') : t('gst.showListOff')}</span>
+                </span>
+                <button class="ghost" type="submit">{guests.guestsSeeList ? t('gst.turnOff') : t('gst.turnOn')}</button>
+              </form>
+            </>
+          ) : (
+            <>
+              <div class="reviews-head">
+                <h2>{t('gst.title')}</h2>
+              </div>
+              <p>{t('gst.invitedBy', { name: guests.host?.username ?? t('gst.someone') })}</p>
+              {guests.guests ? (
+                <>
+                  <p class="soft">{t('gst.hostSharesList')}</p>
+                  <ul class="guest-list">
+                    {guests.guests.map((g) => (
+                      <li>
+                        <span class="g-name">{g.userId === readerId ? t('gst.you') : (g.username ?? t('gst.someone'))}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              ) : (
+                <p class="soft">
+                  {guests.count > 1 ? t('gst.youAndOthers', { count: String(guests.count - 1) }) : t('gst.onlyYou')}
+                </p>
+              )}
+              <form method="post" action="/api/guests">
+                <input type="hidden" name="action" value="leave" />
+                <input type="hidden" name="locationId" value={location.id} />
+                <input type="hidden" name="back" value={backHere} />
+                <button class="g-remove" type="submit" data-confirm={t('gst.leaveConfirm')}>{t('gst.leave')}</button>
+              </form>
+            </>
+          )}
+        </section>
+        ) : (
         <section class="reviews" id="reviews">
           <div class="reviews-head">
             <h2>{t('loc.reviews')}</h2>
@@ -1043,6 +1164,7 @@ const seasonLabel =
             )
           }
         </section>
+        )}
       </div>
 
       <aside class="col-side">
@@ -1057,6 +1179,7 @@ const seasonLabel =
           <div class="panel-actions">
             <a class="cta" href={mapsHref} rel="noopener noreferrer" target="_blank">{t('common.directions')}</a>
             <div class="secondary">
+              {!isPrivateEvent && (
               <form method="post" action="/api/save">
                 <input type="hidden" name="action" value="favorite" />
                 <input type="hidden" name="locationId" value={location.id} />
@@ -1066,6 +1189,7 @@ const seasonLabel =
                   {isFavourite ? t('loc.saved') : t('loc.save')}
                 </button>
               </form>
+              )}
 
               <form method="post" action="/api/save">
                 <input type="hidden" name="action" value="bucket_list" />
@@ -1077,6 +1201,7 @@ const seasonLabel =
                 </button>
               </form>
 
+              {!isPrivateEvent && (
               <button
                 class="ghost"
                 type="button"
@@ -1088,10 +1213,11 @@ const seasonLabel =
               >
                 {t('loc.share')}
               </button>
+              )}
             </div>
 
             {
-              viewerId ? (
+              viewerId && !isPrivateEvent ? (
                 <form method="post" action="/api/save" class="to-list">
                   <input type="hidden" name="action" value="add-to-list" />
                   <input type="hidden" name="locationId" value={location.id} />
@@ -2115,6 +2241,101 @@ const seasonLabel =
 
   .reviews-head h2 {
     font-size: 26px;
+  }
+
+  /* ---- a private event's guest list, where the reviews would be ---- */
+  .private-tag {
+    font-size: 11px;
+    letter-spacing: 0.12em;
+    color: #4c8fe8;
+  }
+
+  .guests {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .guests p {
+    margin: 0;
+  }
+
+  .g-note {
+    font-size: 14px;
+  }
+
+  .g-note.ok {
+    color: var(--ok);
+  }
+
+  .g-note.bad {
+    color: var(--danger);
+  }
+
+  .invite-form {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+
+  .invite-form input {
+    flex: 1 1 220px;
+    min-width: 0;
+  }
+
+  .guest-list {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .guest-list li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 14px;
+    border: 1px solid var(--hairline);
+    border-radius: 10px;
+    background: var(--surface);
+  }
+
+  .g-name {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    color: var(--text);
+  }
+
+  .g-held {
+    font-size: 12.5px;
+  }
+
+  .g-remove {
+    background: none;
+    border: 0;
+    padding: 0;
+    color: var(--danger);
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .g-switch {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding-top: 14px;
+    border-top: 1px solid var(--hairline);
+  }
+
+  .g-switch > span {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
   }
 
   .review-list {

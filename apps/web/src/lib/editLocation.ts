@@ -72,6 +72,7 @@ export async function editFromForm(args: {
   const fail = (error: string): EditOutcome => ({ ok: false, error, values, photosWereSent: photos.length > 0 });
 
   const isEvent = location.kind === 'activity';
+  const isPrivate = location.visibility === 'private';
   const category = categories.find((c) => c.id === values.category);
 
   if (!values.name) return fail(copy.errName);
@@ -134,9 +135,11 @@ export async function editFromForm(args: {
       // for every event, so saving one here wiped hours set in the app.
       hours: readHours(values),
       hoursNotApplicable: isEvent ? false : values.hoursNa === '1',
-      availableSummer: values.summer === '1',
-      availableWinter: values.winter === '1',
-      isFree: values.price === 'free' ? true : values.price === 'paid' ? false : null,
+      // Not offered for a private event (the form hides them, as the app's
+      // create form never sets them), so stored as off and unsaid.
+      availableSummer: !isPrivate && values.summer === '1',
+      availableWinter: !isPrivate && values.winter === '1',
+      isFree: isPrivate ? null : values.price === 'free' ? true : values.price === 'paid' ? false : null,
       ...(isEvent ? { startsAt, expiresAt, ...(publishAt ? { publishAt } : {}) } : {}),
       otherCategoryDetail: category.slug === 'other' ? values.otherDetail : null,
       temporarilyClosed: values.closed === '1',

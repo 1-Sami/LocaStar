@@ -78,6 +78,9 @@ if (user) {
       if (outcome.photosFailed) note.set('photos', 'failed');
       if (outcome.claimFailed) note.set('claim', 'failed');
       if (outcome.visibleNow) return Astro.redirect(p(`/location/${outcome.id}?${note}`));
+      // A private event's own page now reads as its creator (see the place
+      // page's readClient), and its Guests section is where inviting happens.
+      if (outcome.isPrivate) return Astro.redirect(p(`/location/${outcome.id}?${note}#guests`));
       /*
        * A private event, or one set to appear later, is not public yet — and the
        * place page reads as a signed-out visitor, so sending its own creator
@@ -102,6 +105,7 @@ const categoryOptions = categories
 
 const v = (key: string) => values[key] ?? '';
 const isEvent = v('kind') === 'activity';
+const isPrivate = v('kind') === 'private';
 const isCoords = v('locmode') === 'coords';
 ---
 
@@ -126,6 +130,10 @@ const isCoords = v('locmode') === 'coords';
               <span class="mono kind">{t('add.anActivity')}</span>
               <p>{t('add.anActivityBody')}</p>
             </div>
+            <div class="entry private">
+              <span class="mono kind">{t('add.aPrivate')}</span>
+              <p>{t('add.aPrivateBody')}</p>
+            </div>
           </div>
 
           <div class="notice">
@@ -149,7 +157,10 @@ const isCoords = v('locmode') === 'coords';
             </div>
           )}
 
-          {/* ---- place or event: the two cards are the choice ---- */}
+          {/* ---- place, event or private event: the cards are the choice, and
+               it is final (owner, 2026-12-16). A private event used to be a
+               Public/Private question further down; as its own card the form
+               can drop what does not apply to it before anything is typed. */}
           <fieldset class="block">
             <legend class="mono legend">{copy.whatAreYouAdding}</legend>
             <div class="cards">
@@ -163,7 +174,16 @@ const isCoords = v('locmode') === 'coords';
                 <span class="mono kind">{t('add.anActivity')}</span>
                 <span class="entry-body">{t('add.anActivityBody')}</span>
               </label>
+              <label class="entry private choose">
+                <input type="radio" name="kind" value="private" checked={isPrivate} />
+                <span class="mono kind">{t('add.aPrivate')}</span>
+                <span class="entry-body">{t('add.aPrivateBody')}</span>
+              </label>
             </div>
+            {/* What you are filling in, said again under the choice. */}
+            <p class="kind-note place-note">{t('add.notePlace')}</p>
+            <p class="kind-note activity-note">{t('add.noteActivity')}</p>
+            <p class="kind-note private-note">{t('add.notePrivate')}</p>
           </fieldset>
 
           {/* ---- photos ---- */}
@@ -242,8 +262,9 @@ const isCoords = v('locmode') === 'coords';
             <div id="location-result" class="result" aria-live="polite" hidden></div>
           </fieldset>
 
-          {/* ---- season and price, as on the app's form ---- */}
-          <fieldset class="block">
+          {/* ---- season and price, as on the app's form; not for a private
+               event, which never appears in the search they exist for ---- */}
+          <fieldset class="block not-private">
             <legend class="mono legend">{copy.typeLabel}</legend>
             <div class="pills">
               <label class="pill">
@@ -325,27 +346,23 @@ const isCoords = v('locmode') === 'coords';
                 <input type="date" name="publishDate" value={v('publishDate')} />
               </label>
             </div>
-            <FieldHelp label={copy.publishHintLabel} text={copy.publishHint} hint={copy.whatIsThis} tone="small" />
-
-            <FieldHelp label={`${copy.visibility} *`} text={copy.privateHint} hint={copy.whatIsThis} tone="question" />
-            <div class="pills">
-              <label class="pill">
-                <input type="radio" name="visibility" value="public" checked={v('visibility') === 'public'} />
-                <span>{copy.public}</span>
-              </label>
-              <label class="pill">
-                <input type="radio" name="visibility" value="private" checked={v('visibility') === 'private'} />
-                <span>{copy.private}</span>
-              </label>
+            <div class="not-private">
+              <FieldHelp label={copy.publishHintLabel} text={copy.publishHint} hint={copy.whatIsThis} tone="small" />
+            </div>
+            {/* For a private event the publish date is when the invitations
+                go out: the database holds them until then (0171). */}
+            <div class="private-only">
+              <FieldHelp label={copy.publishHintLabel} text={copy.privatePublishHint} hint={copy.whatIsThis} tone="small" />
             </div>
           </fieldset>
 
-          {/* ---- who ---- */}
-          <fieldset class="block">
+          {/* ---- who: not asked for a private event — the host is the host,
+               and guests must see who invited them ---- */}
+          <fieldset class="block not-private">
             <p class="label question">{copy.showCreator} *</p>
             <div class="pills">
               <label class="pill">
-                <input type="radio" name="showCreator" value="yes" checked={v('showCreator') === 'yes'} required />
+                <input type="radio" name="showCreator" value="yes" checked={v('showCreator') === 'yes'} />
                 <span>{copy.yes}</span>
               </label>
               <label class="pill">
@@ -360,7 +377,7 @@ const isCoords = v('locmode') === 'coords';
             </p>
             <div class="pills">
               <label class="pill">
-                <input type="radio" name="isOwner" value="yes" checked={v('isOwner') === 'yes'} required />
+                <input type="radio" name="isOwner" value="yes" checked={v('isOwner') === 'yes'} />
                 <span>{copy.yes}</span>
               </label>
               <label class="pill">
@@ -558,11 +575,12 @@ const isCoords = v('locmode') === 'coords';
   h1 { font-size: clamp(32px, 5vw, 52px); line-height: 1.05; letter-spacing: -0.035em; }
   .lead { margin: 0; font-size: 18px; line-height: 1.6; color: var(--text-70); max-width: 58ch; }
 
-  .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
   .entry { border: 1px solid; border-radius: 13px; padding: 24px; background: var(--surface); display: flex; flex-direction: column; gap: 10px; }
   /* Purple for a place, amber for an event — the same split the app uses. */
   .entry.place { border-color: #c34ce8; }
   .entry.activity { border-color: rgba(232, 169, 59, 0.5); }
+  .entry.private { border-color: rgba(76, 143, 232, 0.6); }
   .kind { font-size: 10px; letter-spacing: 0.16em; color: var(--text-55); }
   .entry p, .entry-body { margin: 0; font-size: 15px; line-height: 1.6; color: var(--text-70); }
 
@@ -638,9 +656,21 @@ const isCoords = v('locmode') === 'coords';
    * on the server instead.
    */
   .event-only { display: none; }
-  .add:has(input[name='kind'][value='activity']:checked) .event-only { display: flex; }
-  .add:has(input[name='kind'][value='activity']:checked) span.event-only { display: inline; }
-  .add:has(input[name='kind'][value='activity']:checked) .place-only { display: none; }
+  .add:has(input[name='kind'][value='activity']:checked) .event-only,
+  .add:has(input[name='kind'][value='private']:checked) .event-only { display: flex; }
+  .add:has(input[name='kind'][value='activity']:checked) span.event-only,
+  .add:has(input[name='kind'][value='private']:checked) span.event-only { display: inline; }
+  .add:has(input[name='kind'][value='activity']:checked) .place-only,
+  .add:has(input[name='kind'][value='private']:checked) .place-only { display: none; }
+  /* A private event drops season, price and the two "who" questions. */
+  .add:has(input[name='kind'][value='private']:checked) .not-private { display: none; }
+  .private-only { display: none; }
+  .add:has(input[name='kind'][value='private']:checked) .private-only { display: block; }
+  /* The line under the cards that says what is being filled in. */
+  .kind-note { display: none; margin: 0; font-size: 14px; padding: 10px 14px; border-radius: 8px; border: 1px solid var(--hairline); color: var(--text-70); }
+  .add:has(input[name='kind'][value='place']:checked) .place-note,
+  .add:has(input[name='kind'][value='activity']:checked) .activity-note { display: block; }
+  .add:has(input[name='kind'][value='private']:checked) .private-note { display: block; border-color: #4c8fe8; background: rgba(76, 143, 232, 0.1); color: var(--text); }
   .coords-only { display: none; }
   .add:has(input[name='locmode'][value='coords']:checked) .coords-only { display: flex; }
   .add:has(input[name='locmode'][value='coords']:checked) .address-only { display: none; }

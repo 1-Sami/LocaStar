@@ -51,7 +51,7 @@ const MAX_ACTIVITY_DAYS = 120;
 
 export default function AddLocationScreen() {
   const { t } = useTranslation();
-  const { kind } = useLocalSearchParams<{ kind: LocationKind }>();
+  const { kind, private: privateParam } = useLocalSearchParams<{ kind: LocationKind; private?: string }>();
   const router = useRouter();
   const theme = useTheme();
   const { session } = useAuth();
@@ -72,6 +72,16 @@ export default function AddLocationScreen() {
   const photoOptional = canEditAnyLocation(role);
 
   const isActivity = kind === 'activity';
+  /*
+   * Chosen on the Add tab and final (owner, 2026-12-16): a private event is
+   * its own kind of thing, not a switch on an event. The form shapes itself
+   * around it from the first field — no owner question (the creator is the
+   * host, and Admins cannot see an unreported private event to verify one:
+   * 0167), the creator's name always shown (guests need to know who invited
+   * them), and no season or price, which only exist to help search, where a
+   * private event never appears.
+   */
+  const isPrivate = isActivity && privateParam === '1';
   /*
    * Which half of every kind-specific message to use.
    *
@@ -111,7 +121,6 @@ export default function AddLocationScreen() {
   const [geocodedCountry, setGeocodedCountry] = useState<string | null>(null);
   const [visibleAsCreator, setVisibleAsCreator] = useState<boolean | null>(null);
   const [isOwner, setIsOwner] = useState<boolean | null>(null);
-  const [isPrivate, setIsPrivate] = useState<boolean | null>(null);
   const [availableSummer, setAvailableSummer] = useState(false);
   const [availableWinter, setAvailableWinter] = useState(false);
   // Three-valued, like the column behind it: free, costs money, or unsaid.
@@ -144,8 +153,7 @@ export default function AddLocationScreen() {
     endDate !== null ||
     publishDate !== null ||
     visibleAsCreator !== null ||
-    isOwner !== null ||
-    isPrivate !== null;
+    isOwner !== null;
 
   const { onBack } = useDiscardWarning(
     hasStarted,
@@ -155,6 +163,9 @@ export default function AddLocationScreen() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
+  // The new event, for the success screen's "Invite people" — state, not
+  // the ref below, because a ref may not be read while rendering.
+  const [createdId, setCreatedId] = useState<string | null>(null);
   const [claimFailed, setClaimFailed] = useState(false);
 
   /*
@@ -387,9 +398,8 @@ export default function AddLocationScreen() {
         pinCoords &&
         emailValid &&
         otherCategoryValid &&
-        visibleAsCreator !== null &&
-        isOwner !== null &&
-        (!isActivity || (startDate && endDate && !dateError && isPrivate !== null))
+        (isPrivate || (visibleAsCreator !== null && isOwner !== null)) &&
+        (!isActivity || (startDate && endDate && !dateError))
     ) && !submitting;
 
   const handleSubmit = async () => {
@@ -416,15 +426,15 @@ export default function AddLocationScreen() {
         email: isActivity ? email.trim() || null : null,
         hours: Object.keys(hours).length === 0 ? null : hours,
         hoursNotApplicable: false,
-        creatorVisible: visibleAsCreator === true,
-        visibility: isActivity && isPrivate === true ? 'private' : 'public',
+        creatorVisible: isPrivate || visibleAsCreator === true,
+        visibility: isPrivate ? 'private' : 'public',
         startsAt: isActivity ? startsAtIso : null,
         publishAt: isActivity ? publishAtIso : null,
         expiresAt: isActivity ? expiresAtIso : null,
         otherCategoryDetail: hasOtherCategory ? otherCategoryDetail.trim() : null,
-        availableSummer,
-        availableWinter,
-        isFree,
+        availableSummer: !isPrivate && availableSummer,
+        availableWinter: !isPrivate && availableWinter,
+        isFree: isPrivate ? null : isFree,
         }));
       createdLocationId.current = locationId;
 
@@ -437,7 +447,7 @@ export default function AddLocationScreen() {
         uploadedPhotoCount.current = index + 1;
       }
 
-      if (isOwner) {
+      if (isOwner && !isPrivate) {
         // Previously swallowed: the person said they own the place, the claim
         // failed, and they were told everything succeeded. Report it instead —
         // the location itself is already saved, so this isn't fatal.
@@ -449,6 +459,7 @@ export default function AddLocationScreen() {
         }
       }
 
+      setCreatedId(locationId);
       setSubmitted(true);
     } catch (err) {
       console.error(`Failed to submit ${kindKey}`, err);
@@ -491,20 +502,36 @@ export default function AddLocationScreen() {
                   for review" and would "go live once approved" contradicted
                   both the database and the disclaimer on the form itself, and
                   left people waiting for an email that was never coming. */}
-              {publishAtIso
-                ? t(`addLocation.scheduled.${kindKey}`, { date: new Date(publishAtIso).toLocaleDateString() })
-                : t(`addLocation.liveNow.${kindKey}`)}
+              {isPrivate
+                ? t('addLocation.privateCreated')
+                : publishAtIso
+                  ? t(`addLocation.scheduled.${kindKey}`, { date: new Date(publishAtIso).toLocaleDateString() })
+                  : t(`addLocation.liveNow.${kindKey}`)}
             </ThemedText>
             {claimFailed && (
               <ThemedText type="small" style={[styles.errorText, styles.centerText]}>
                 {t(`addLocation.claimFailed.${kindKey}`)}
               </ThemedText>
             )}
-            <Pressable style={styles.submitButton} onPress={() => router.back()}>
-              <ThemedText type="smallBold" style={styles.submitButtonText}>
-                {t('form.done')}
-              </ThemedText>
-            </Pressable>
+            {isPrivate && createdId ? (
+              // Straight to the event, where the Guests section is: inviting
+              // is the whole point of having made it.
+              <Pressable
+                style={styles.submitButton}
+                onPress={() =>
+                  router.replace({ pathname: '/location/[id]', params: { id: createdId } })
+                }>
+                <ThemedText type="smallBold" style={styles.submitButtonText}>
+                  {t('addLocation.inviteNow')}
+                </ThemedText>
+              </Pressable>
+            ) : (
+              <Pressable style={styles.submitButton} onPress={() => router.back()}>
+                <ThemedText type="smallBold" style={styles.submitButtonText}>
+                  {t('form.done')}
+                </ThemedText>
+              </Pressable>
+            )}
           </View>
         </SafeAreaView>
       </ThemedView>
@@ -523,6 +550,17 @@ export default function AddLocationScreen() {
       />
       <SafeAreaView style={styles.safeArea} edges={['bottom']}>
         <ScrollView contentContainerStyle={styles.content} scrollEnabled={!mapTouched}>
+          <View style={[styles.kindBanner, isPrivate && styles.kindBannerPrivate]}>
+            <Ionicons
+              name={isPrivate ? 'lock-closed-outline' : isActivity ? 'calendar-outline' : 'location-outline'}
+              size={16}
+              color={isPrivate ? '#4C8FE8' : theme.textSecondary}
+            />
+            <ThemedText type="small" style={styles.kindBannerText}>
+              {t(`addLocation.kindBanner.${isPrivate ? 'private' : kindKey}`)}
+            </ThemedText>
+          </View>
+
           {/* The photo rules sit on the label above the picker, not below it:
               after the photo is chosen is too late to be told what may not be
               chosen. Folded since 2026-11-27, like the form's other help. */}
@@ -654,7 +692,9 @@ export default function AddLocationScreen() {
           {/* Buttons rather than checkboxes, and price beside season: the
               owner's layout. Season is two independent facts — a slope can be
               both — while free/paid is one choice, so tapping the chosen one
-              again clears it back to "not said". */}
+              again clears it back to "not said". Not asked for a private
+              event: both exist for search, and it never appears there. */}
+          {!isPrivate && (
           <View style={styles.seasonRow}>
             <ThemedText type="default">{t(`addLocation.placeType.${kindKey}`)}</ThemedText>
             <View style={styles.typeOptions}>
@@ -699,6 +739,7 @@ export default function AddLocationScreen() {
               </Pressable>
             </View>
           </View>
+          )}
 
           <TextInput
             value={description}
@@ -777,17 +818,8 @@ export default function AddLocationScreen() {
 
           {isActivity && (
             <>
-              {/* The explanation is folded away; the warning below about the
-                  event and its reviews being removed is deliberately not. */}
-              <YesNoRow
-                label={t('addLocation.publicOrPrivate')}
-                value={isPrivate}
-                onChange={setIsPrivate}
-                yesLabel={t('addLocation.private')}
-                noLabel={t('addLocation.public')}
-                help={t('addLocation.publicOrPrivateHelp')}
-              />
-
+              {/* Public or private is no longer asked here: it was chosen on
+                  the Add tab, and the banner at the top says which. */}
               <DateField label={t('addLocation.startDate')} value={startDate} onChange={setStartDate} placeholder={t('addLocation.startDatePlaceholder')} />
               <DateField
                 label={t('addLocation.endDate')}
@@ -801,7 +833,9 @@ export default function AddLocationScreen() {
                 value={publishDate}
                 onChange={setPublishDate}
                 placeholder={t('addLocation.publishDatePlaceholder')}
-                help={t('addLocation.publishDateHint')}
+                // For a private event the date is when the invitations go
+                // out: the database holds them until then (0171).
+                help={isPrivate ? t('addLocation.privatePublishHint') : t('addLocation.publishDateHint')}
               />
               {/* Folded into the question mark above: how a publish date
                   behaves, which is mechanics and costs nothing to miss.
@@ -822,13 +856,19 @@ export default function AddLocationScreen() {
             </>
           )}
 
-          <YesNoRow
-            label={t('addLocation.visibleAsCreator')}
-            value={visibleAsCreator}
-            onChange={setVisibleAsCreator}
-          />
+          {/* Neither is asked for a private event: guests must see who invited
+              them, and the host needs no verifying — see isPrivate above. */}
+          {!isPrivate && (
+            <>
+              <YesNoRow
+                label={t('addLocation.visibleAsCreator')}
+                value={visibleAsCreator}
+                onChange={setVisibleAsCreator}
+              />
 
-          <YesNoRow label={t(`addLocation.areYouOwner.${kindKey}`)} value={isOwner} onChange={setIsOwner} />
+              <YesNoRow label={t(`addLocation.areYouOwner.${kindKey}`)} value={isOwner} onChange={setIsOwner} />
+            </>
+          )}
 
           {error && (
             <ThemedText type="small" style={styles.errorText}>
@@ -989,6 +1029,23 @@ const styles = StyleSheet.create({
   categoryInputText: {
     flex: 1,
     color: '#000000',
+  },
+  kindBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+    paddingVertical: Spacing.two,
+    paddingHorizontal: Spacing.three,
+    borderRadius: Spacing.two,
+    borderWidth: 1,
+    borderColor: 'rgba(128, 128, 128, 0.35)',
+  },
+  kindBannerPrivate: {
+    borderColor: '#4C8FE8',
+    backgroundColor: 'rgba(76, 143, 232, 0.10)',
+  },
+  kindBannerText: {
+    flex: 1,
   },
   seasonRow: {
     gap: Spacing.two,
