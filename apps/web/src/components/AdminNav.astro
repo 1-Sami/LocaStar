@@ -11,7 +11,7 @@ import { useTranslations, localePath } from '../i18n/ui';
  * keeping the record worth anything.
  */
 interface Props {
-  current: 'reports' | 'feedback' | 'crashes' | 'log' | 'people';
+  current: 'reports' | 'feedback' | 'crashes' | 'log' | 'people' | 'stats';
   isAdmin: boolean;
 }
 
@@ -29,6 +29,9 @@ const links = [
   // nothing else.
   { key: 'feedback', href: '/admin/feedback', label: t('mod.navFeedback'), adminOnly: false },
   { key: 'crashes', href: '/admin/crashes', label: t('mod.navCrashes'), adminOnly: true },
+  // Admin only, like the database function behind it (0168): it names the
+  // most active members, which is a list for whoever hands out roles.
+  { key: 'stats', href: '/admin/stats', label: t('mod.navStats'), adminOnly: true },
 ].filter((link) => isAdmin || !link.adminOnly);
 ---
 

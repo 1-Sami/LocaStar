@@ -1,0 +1,368 @@
+---
+import { categoryName, fetchAdminStatistics, fetchProfile, type ActiveMember, type AdminStatistics } from '@locastar/shared';
+import AdminNav from '../../components/AdminNav.astro';
+import SiteFooter from '../../components/SiteFooter.astro';
+import SiteHeader from '../../components/SiteHeader.astro';
+import Base from '../../layouts/Base.astro';
+import { useTranslations, localePath } from '../../i18n/ui';
+import { currentUser } from '../../lib/auth';
+
+/*
+ * How LocaStar is being used — for Admins only, website only (owner,
+ * 2026-12-09).
+ *
+ * Everything comes from one database call, admin_statistics() in 0168, which
+ * checks the caller is an Admin itself; the redirect below only spares a
+ * Superuser an error page. The function is the guard, not this file.
+ *
+ * Nothing here is new tracking. Searches and time in the app are not recorded
+ * anywhere, and the page says so rather than leaving a gap that looks like a
+ * fault.
+ */
+export const prerender = false;
+
+const lang = Astro.locals.lang ?? 'en';
+const t = useTranslations(lang);
+const p = (href: string) => localePath(href, lang);
+
+const { user, supabase } = await currentUser(Astro.cookies, Astro.request.headers);
+if (!user) return Astro.redirect(p('/auth/sign-in'));
+
+const profile = await fetchProfile(supabase, user.id).catch(() => null);
+if ((profile?.role ?? 'user') !== 'admin') return Astro.redirect(p('/account'));
+
+/*
+ * A failed load says so. Zeros would read as "nobody signed up this week",
+ * which is a claim about the business, not about the request.
+ */
+let stats: AdminStatistics | null = null;
+try {
+  stats = await fetchAdminStatistics(supabase, 12);
+} catch (error) {
+  console.error('Failed to load admin statistics', error);
+}
+
+const locale = lang === 'sv' ? 'sv-SE' : 'en-GB';
+const number = (n: number) => n.toLocaleString(locale);
+const day = (iso: string) => new Date(iso).toLocaleDateString(locale, { day: 'numeric', month: 'short' });
+const longDay = (iso: string) => new Date(iso).toLocaleDateString(locale, { day: 'numeric', month: 'long', year: 'numeric' });
+const time = (iso: string) =>
+  new Date(iso).toLocaleString(locale, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Stockholm' });
+
+/* Newest week first: this week is the question, the rest is context. */
+const weeks = stats ? [...stats.weekly].reverse() : [];
+/* The tallest bar in the new-accounts column, so each bar is a share of it. */
+const maxNewUsers = Math.max(1, ...weeks.map((w) => w.newUsers));
+
+const roleLabel = (role: string) =>
+  role === 'admin' ? 'Admin' : role === 'superuser' ? 'Superuser' : role === 'partner' ? 'Partner' : '';
+
+const origin = Astro.site?.origin ?? Astro.url.origin;
+
+type MemberTable = { title: string; rows: ActiveMember[]; empty: string };
+const memberTables: MemberTable[] = stats
+  ? [
+      { title: t('stats.members30'), rows: stats.topMembers30, empty: t('stats.noMembers') },
+      { title: t('stats.membersAll'), rows: stats.topMembersAll, empty: t('stats.empty') },
+    ]
+  : [];
+---
+
+<Base title={t('stats.title')} description={t('stats.subtitle')} canonical={`${origin}/admin/stats`}>
+  <SiteHeader />
+
+  <main class="wrap">
+    <AdminNav current="stats" isAdmin={true} />
+
+    <header class="head">
+      <p class="mono kicker">{t('mod.kicker')}</p>
+      <h1>{t('stats.title')}</h1>
+      <p class="sub">{t('stats.subtitle')}</p>
+    </header>
+
+    {!stats ? (
+      <p class="failed" role="alert">{t('stats.failed')}</p>
+    ) : (
+      <>
+        <section class="block">
+          <h2 class="mono legend">{t('stats.users')}</h2>
+          <div class="tiles">
+            <div class="tile">
+              <span class="big">{number(stats.users.total)}</span>
+              <span class="what">{t('stats.accounts')}</span>
+            </div>
+            <div class="tile">
+              <span class="big">{number(stats.users.active7)}</span>
+              <span class="what">{t('stats.active7')}</span>
+            </div>
+            <div class="tile">
+              <span class="big">{number(stats.users.active30)}</span>
+              <span class="what">{t('stats.active30')}</span>
+            </div>
+            <div class="tile">
+              <span class="big">{number(stats.users.deletedTotal)}</span>
+              <span class="what">{t('stats.deleted')}</span>
+              <span class="note">{t('stats.deletedSince', { date: longDay(stats.users.deletionsCountedSince) })}</span>
+            </div>
+            <div class="tile">
+              <span class="big">{number(stats.users.android)} · {number(stats.users.ios)}</span>
+              <span class="what">{t('stats.phones')}</span>
+              <span class="note">Android · iPhone</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="block">
+          <h2 class="mono legend">{t('stats.content')}</h2>
+          <div class="tiles">
+            <div class="tile"><span class="big">{number(stats.totals.places)}</span><span class="what">{t('stats.places')}</span></div>
+            <div class="tile"><span class="big">{number(stats.totals.events)}</span><span class="what">{t('stats.events')}</span></div>
+            <div class="tile"><span class="big">{number(stats.totals.reviews)}</span><span class="what">{t('stats.reviews')}</span></div>
+            <div class="tile"><span class="big">{number(stats.totals.photos)}</span><span class="what">{t('stats.photos')}</span></div>
+            <div class="tile"><span class="big">{number(stats.totals.saves)}</span><span class="what">{t('stats.saves')}</span></div>
+            <div class="tile"><span class="big">{number(stats.totals.publicLists)}</span><span class="what">{t('stats.publicLists')}</span></div>
+            <a class="tile link" href={p('/admin/reports')}>
+              <span class:list={['big', { warn: stats.totals.openReports > 0 }]}>{number(stats.totals.openReports)}</span>
+              <span class="what">{t('stats.openReports')} →</span>
+            </a>
+            <a class="tile link" href={p('/admin/feedback')}>
+              <span class:list={['big', { warn: stats.totals.openFeedback > 0 }]}>{number(stats.totals.openFeedback)}</span>
+              <span class="what">{t('stats.openFeedback')} →</span>
+            </a>
+          </div>
+          <p class="hint">{t('stats.importsNote')}</p>
+        </section>
+
+        <section class="block">
+          <h2 class="mono legend">{t('stats.weekly')}</h2>
+          <div class="scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th scope="col">{t('stats.week')}</th>
+                  <th scope="col" class="num">{t('stats.newUsers')}</th>
+                  <th scope="col" class="num">{t('stats.deletedShort')}</th>
+                  <th scope="col" class="num">{t('stats.places')}</th>
+                  <th scope="col" class="num">{t('stats.events')}</th>
+                  <th scope="col" class="num">{t('stats.reviews')}</th>
+                  <th scope="col" class="num">{t('stats.photos')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {weeks.map((w) => (
+                  <tr>
+                    <th scope="row">{day(w.week)}</th>
+                    <td class="num">
+                      <span class="bar-cell">
+                        <span class="bar" style={`width:${Math.round((w.newUsers / maxNewUsers) * 100)}%`} aria-hidden="true"></span>
+                        <span class="bar-n">{w.newUsers}</span>
+                      </span>
+                    </td>
+                    <td class="num">{w.deletedAccounts}</td>
+                    <td class="num">{w.places}</td>
+                    <td class="num">{w.events}</td>
+                    <td class="num">{w.reviews}</td>
+                    <td class="num">{w.photos}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        {memberTables.map((table) => (
+          <section class="block">
+            <h2 class="mono legend">{table.title}</h2>
+            {table.rows.length === 0 ? (
+              <p class="empty">{table.empty}</p>
+            ) : (
+              <div class="scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th scope="col">{t('stats.member')}</th>
+                      <th scope="col" class="num">{t('stats.places')}</th>
+                      <th scope="col" class="num">{t('stats.events')}</th>
+                      <th scope="col" class="num">{t('stats.reviews')}</th>
+                      <th scope="col" class="num">{t('stats.photos')}</th>
+                      <th scope="col" class="num">{t('stats.last30')}</th>
+                      <th scope="col" class="num">{t('stats.total')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {table.rows.map((m) => (
+                      <tr>
+                        <th scope="row">
+                          {m.username}
+                          {roleLabel(m.role) && <span class="mono role">{roleLabel(m.role)}</span>}
+                        </th>
+                        <td class="num">{m.places}</td>
+                        <td class="num">{m.events}</td>
+                        <td class="num">{m.reviews}</td>
+                        <td class="num">{m.photos}</td>
+                        <td class="num">{m.last30}</td>
+                        <td class="num strong">{m.total}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+        ))}
+        <p class="hint">{t('stats.membersNote')}</p>
+
+        <section class="block">
+          <h2 class="mono legend">{t('stats.interest')}</h2>
+          <p class="hint">{t('stats.interestNote')}</p>
+          <div class="pair">
+            <div class="scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">{t('stats.category')}</th>
+                    <th scope="col" class="num">{t('stats.saves')}</th>
+                    <th scope="col" class="num">{t('stats.reviews')}</th>
+                    <th scope="col" class="num">{t('stats.added')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {stats.categories90.length === 0 && (
+                    <tr><td colspan="4" class="empty">{t('stats.empty')}</td></tr>
+                  )}
+                  {stats.categories90.map((c) => (
+                    <tr>
+                      <th scope="row">{categoryName(c.slug, lang) ?? c.name}</th>
+                      <td class="num">{c.saves}</td>
+                      <td class="num">{c.reviews}</td>
+                      <td class="num">{c.added}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div class="scroll">
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">{t('stats.town')}</th>
+                    <th scope="col" class="num">{t('stats.saves')}</th>
+                    <th scope="col" class="num">{t('stats.reviews')}</th>
+                    <th scope="col" class="num">{t('stats.added')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {stats.towns90.length === 0 && (
+                    <tr><td colspan="4" class="empty">{t('stats.empty')}</td></tr>
+                  )}
+                  {stats.towns90.map((town) => (
+                    <tr>
+                      <th scope="row">{town.city}</th>
+                      <td class="num">{town.saves}</td>
+                      <td class="num">{town.reviews}</td>
+                      <td class="num">{town.added}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <section class="block">
+          <h2 class="mono legend">{t('stats.mostSaved')}</h2>
+          {stats.mostSaved.length === 0 ? (
+            <p class="empty">{t('stats.empty')}</p>
+          ) : (
+            <ol class="saved">
+              {stats.mostSaved.map((place) => (
+                <li>
+                  <a href={p(`/location/${place.id}`)}>{place.name}</a>
+                  {place.city && <span class="city">{place.city}</span>}
+                  <span class="mono count">{t('stats.savesCount', { count: String(place.saves) })}</span>
+                </li>
+              ))}
+            </ol>
+          )}
+        </section>
+
+        <p class="mono updated">{t('stats.updated', { time: time(stats.generatedAt) })}</p>
+      </>
+    )}
+  </main>
+
+  <SiteFooter />
+</Base>
+
+<style>
+  .wrap {
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 40px var(--gutter) 96px;
+    display: flex;
+    flex-direction: column;
+    gap: 32px;
+  }
+  .head { display: flex; flex-direction: column; gap: 10px; }
+  .kicker { font-size: 12px; letter-spacing: .16em; color: var(--accent); margin: 0; }
+  h1 { margin: 0; font-size: clamp(32px, 5vw, 44px); line-height: 1.05; }
+  .sub { margin: 0; color: var(--text-70); max-width: 64ch; }
+  .failed { margin: 0; color: var(--danger); }
+
+  .block { display: flex; flex-direction: column; gap: 12px; }
+  .legend { margin: 0; font-size: 11px; font-weight: 400; letter-spacing: .16em; color: var(--text-55); }
+  .hint { margin: 0; font-size: 13px; color: var(--text-55); max-width: 70ch; }
+  .empty { margin: 0; color: var(--text-55); font-size: 14px; }
+
+  .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; }
+  .tile {
+    background: var(--surface);
+    border: 1px solid var(--hairline);
+    border-radius: 11px;
+    padding: 16px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    color: inherit;
+    text-decoration: none;
+  }
+  .tile.link:hover { border-color: var(--link); }
+  .big { font-family: var(--font-display); font-size: 30px; font-weight: 600; line-height: 1.1; color: var(--text); }
+  .big.warn { color: var(--accent); }
+  .what { font-size: 13px; color: var(--text-70); }
+  .note { font-size: 11.5px; color: var(--text-42); }
+
+  .scroll { overflow-x: auto; border: 1px solid var(--hairline); border-radius: 11px; background: var(--surface); }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { padding: 10px 14px; text-align: left; border-bottom: 1px solid var(--hairline); white-space: nowrap; }
+  tbody tr:last-child th, tbody tr:last-child td { border-bottom: 0; }
+  thead th { font-size: 12px; font-weight: 500; color: var(--text-55); }
+  tbody th { font-weight: 500; color: var(--text); }
+  .num { text-align: right; font-variant-numeric: tabular-nums; color: var(--text-70); }
+  .strong { color: var(--text); font-weight: 600; }
+  .role {
+    margin-left: 8px;
+    font-size: 10px;
+    letter-spacing: .08em;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: var(--surface-alt);
+    color: var(--text-55);
+  }
+
+  /* The bar is the share of the busiest week, so a slow week reads as slow
+     without anyone comparing numbers down a column. */
+  .bar-cell { display: inline-flex; align-items: center; justify-content: flex-end; gap: 8px; width: 120px; }
+  .bar { display: block; height: 8px; border-radius: 4px; background: var(--accent); min-width: 0; max-width: 80px; }
+  .bar-n { min-width: 2ch; }
+
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  @media (max-width: 767px) { .pair { grid-template-columns: 1fr; } }
+
+  .saved { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 8px; }
+  .saved li { color: var(--text-70); }
+  .saved a { color: var(--text); font-weight: 500; }
+  .city { margin-left: 8px; color: var(--text-55); font-size: 13px; }
+  .count { margin-left: 8px; font-size: 11px; color: var(--text-42); letter-spacing: .04em; }
+  .updated { margin: 0; font-size: 11px; letter-spacing: .06em; color: var(--text-42); }
+</style>

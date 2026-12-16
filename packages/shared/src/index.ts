@@ -73,6 +73,13 @@ export {
   type CrashReportRow,
 } from "./api/crashes";
 export {
+  fetchAdminStatistics,
+  type AdminStatistics,
+  type ActiveMember,
+  type InterestRow,
+  type WeeklyRow,
+} from "./api/statistics";
+export {
   submitFeedback,
   fetchFeedback,
   fetchFeedbackCountSince,
