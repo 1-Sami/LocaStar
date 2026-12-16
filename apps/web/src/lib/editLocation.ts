@@ -130,7 +130,9 @@ export async function editFromForm(args: {
       // Offered for the kind it belongs to, and left alone for the other, so
       // editing an event cannot blank a phone number it never showed.
       ...(isEvent ? { email: values.email || null } : { phone: values.phone || null }),
-      hours: isEvent ? null : readHours(values),
+      // Hours for events too, as the app sets them. This used to write null
+      // for every event, so saving one here wiped hours set in the app.
+      hours: readHours(values),
       hoursNotApplicable: isEvent ? false : values.hoursNa === '1',
       availableSummer: values.summer === '1',
       availableWinter: values.winter === '1',

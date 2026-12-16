@@ -145,7 +145,9 @@ export async function addFromForm(args: {
       phone: isEvent ? null : values.phone || null,
       website: values.website || null,
       email: isEvent ? values.email || null : null,
-      hours: isEvent ? null : readHours(values),
+      // Events have hours as well as dates — a festival that runs 10–22 — and
+      // the app's form has always asked for them. The website dropped them.
+      hours: readHours(values),
       hoursNotApplicable: false,
       creatorVisible: values.showCreator === 'yes',
       visibility: isEvent && values.visibility === 'private' ? 'private' : 'public',

@@ -11,6 +11,7 @@ import Base from '../layouts/Base.astro';
 import { useTranslations, localePath } from '../i18n/ui';
 import { byCategoryName, categoryColor, coverStyle, dateRange, ratingLabel, roundedCount } from '../lib/format';
 import { appStoreReady, googlePlayReady, STORE_LINKS } from '../lib/site';
+import { currentUser } from '../lib/auth';
 import { anonClient } from '../lib/supabase';
 import { sharedCategoryCounts, sharedLocationTotal } from '../lib/sharedData';
 import { categoryName } from '@locastar/shared';
@@ -53,8 +54,23 @@ const lists = await fetchPublicLists(supabase).catch((error) => {
  * What is on, soonest first — the row the app leads with and the website did
  * not have. Supplementary in the same way the lists are: a failure costs the
  * row, not the page.
+ *
+ * A signed-in visitor gets it asked as them, so their own private events and
+ * the ones shared with them appear here as they do on the app's home screen.
+ * Before, the row was always read as a stranger, and the owner's own private
+ * event was on their phone and missing here. Only a request carrying a session
+ * cookie asks Supabase who it is, so a signed-out visitor and a crawler pay
+ * nothing; and the middleware never caches a signed-in visitor's page, so
+ * nobody's private event can be served to anyone else.
  */
-const events = await fetchUpcomingEvents(supabase, 4).catch((error) => {
+const loadEvents = async () => {
+  if ((Astro.request.headers.get('cookie') ?? '').includes('sb-')) {
+    const { user, supabase: authed } = await currentUser(Astro.cookies, Astro.request.headers);
+    if (user) return fetchUpcomingEvents(authed, 4, user.id);
+  }
+  return fetchUpcomingEvents(supabase, 4);
+};
+const events = await loadEvents().catch((error) => {
   console.error('Failed to load events', error);
   return [];
 });
@@ -203,22 +219,12 @@ const jsonLd = [
           */}
           <input name="q" placeholder={t('home.finderCity')} autocomplete="off" />
         </label>
-        <label class="cell narrow">
-          <span class="mono cell-label">{t('home.finderType')}</span>
-          <select name="kind">
-            <option value="">{t('home.finderAnyType')}</option>
-            <option value="place">{t('search.places')}</option>
-            <option value="activity">{t('search.activities')}</option>
-          </select>
-        </label>
-        <label class="cell narrow">
-          <span class="mono cell-label">{t('home.finderSeason')}</span>
-          <select name="season">
-            <option value="">{t('home.finderAny')}</option>
-            <option value="summer">{t('home.finderSummer')}</option>
-            <option value="winter">{t('home.finderWinter')}</option>
-          </select>
-        </label>
+        {/*
+          Type and Season used to sit here too. They are gone on purpose (owner,
+          2026-12-09): the home page is a quick start, and narrowing belongs on
+          the search page, which has every filter and keeps them in view while
+          you look at the results.
+        */}
         <button class="finder-go" type="submit">{t('home.finderGo')}</button>
       </form>
     </section>
@@ -246,7 +252,9 @@ const jsonLd = [
                     </div>
                   )}
                   <div class="card-body">
-                    <span class="card-badge event-badge">{t('home.eventBadge')}</span>
+                    <span class="card-badge event-badge">
+                      {event.isPrivate ? `${t('home.eventBadge')} · ${t('home.privateBadge')}` : t('home.eventBadge')}
+                    </span>
                     <span class="card-name">{event.name}</span>
                     <span class="mono card-when">{dateRange(event.startsAt, event.expiresAt, dateLocale)}</span>
                     {event.city && <span class="card-where">{event.city}</span>}
@@ -549,10 +557,6 @@ const jsonLd = [
     flex: 1.2;
   }
 
-  .cell.narrow {
-    flex: 0.8;
-  }
-
   .cell-label {
     font-size: 9.5px;
     letter-spacing: 0.16em;
@@ -843,19 +847,15 @@ const jsonLd = [
     }
 
     /*
-     * All three selectors, not a bare .cell.
+     * Both selectors, not a bare .cell.
      *
-     * .cell.activity and .cell.narrow are declared outside this query and are
-     * more specific than .cell inside it, so this rule only ever reached the
-     * one cell with no second class. The other three kept their desktop
-     * flex (1.2 / 0.8, basis 0) while "where" alone got a 45% basis — which
-     * put all four back on one row with the city box at 56% of it, and
-     * squeezed TYPE until its own label clipped to "Place · Even". Swedish
-     * clips harder: "Plats · Evenemang".
+     * .cell.activity is declared outside this query and is more specific than
+     * .cell inside it, so a bare .cell here never reached it: it kept its
+     * desktop flex (1.2, basis 0) while "where" alone got a 45% basis, and the
+     * row stopped wrapping where it should.
      */
     .cell,
-    .cell.activity,
-    .cell.narrow {
+    .cell.activity {
       flex: 1 1 45%;
     }
 

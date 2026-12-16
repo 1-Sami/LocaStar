@@ -10,6 +10,7 @@ import {
 } from '@locastar/shared';
 import SiteFooter from '../components/SiteFooter.astro';
 import SiteHeader from '../components/SiteHeader.astro';
+import FieldHelp from '../components/FieldHelp.astro';
 import StoreBadge from '../components/StoreBadge.astro';
 import Base from '../layouts/Base.astro';
 import { addFormCopy } from '../i18n/addForm';
@@ -172,15 +173,15 @@ const isCoords = v('locmode') === 'coords';
             </legend>
             <p class="hint">{copy.photosHint}</p>
             <input id="photos" class="file" type="file" name="photos" accept="image/jpeg,image/png,image/webp" multiple required={!photoOptional} />
-            <p class="hint">{copy.photosRule}</p>
+            <FieldHelp label={copy.photosRuleLabel} text={copy.photosRule} hint={copy.whatIsThis} />
           </fieldset>
 
           {/* ---- what it is ---- */}
           <fieldset class="block">
-            <legend class="mono legend">{copy.name} *</legend>
+            <legend class="mono legend">{copy.name}</legend>
             <label class="field">
-              <span class="label place-only">{copy.namePlace}</span>
-              <span class="label event-only">{copy.nameEvent}</span>
+              <span class="label place-only">{copy.namePlace} *</span>
+              <span class="label event-only">{copy.nameEvent} *</span>
               <input id="name" name="name" value={v('name')} maxlength="120" required autocomplete="off" />
             </label>
 
@@ -205,7 +206,7 @@ const isCoords = v('locmode') === 'coords';
 
           {/* ---- where: an address, or coordinates ---- */}
           <fieldset class="block">
-            <legend class="mono legend">{copy.where} *</legend>
+            <legend class="mono legend">{copy.where}</legend>
             <div class="pills" role="radiogroup">
               <label class="pill">
                 <input type="radio" name="locmode" value="address" checked={!isCoords} />
@@ -219,11 +220,11 @@ const isCoords = v('locmode') === 'coords';
 
             <div class="address-only stack">
               <label class="field">
-                <span class="label">{copy.street}</span>
+                <span class="label">{copy.street} *</span>
                 <input id="street" name="street" value={v('street')} maxlength="160" autocomplete="street-address" />
               </label>
               <label class="field">
-                <span class="label">{copy.area}</span>
+                <span class="label">{copy.area} *</span>
                 <input id="area" name="area" value={v('area')} maxlength="80" autocomplete="postal-code" />
               </label>
               <p class="hint">{copy.addressHint}</p>
@@ -231,7 +232,7 @@ const isCoords = v('locmode') === 'coords';
 
             <div class="coords-only stack">
               <label class="field">
-                <span class="label">{copy.coords}</span>
+                <span class="label">{copy.coords} *</span>
                 <input id="coords" name="coords" value={v('coords')} placeholder="59.32932, 18.06858" maxlength="60" inputmode="decimal" autocomplete="off" />
               </label>
               <p class="hint">{copy.coordsHint}</p>
@@ -288,8 +289,8 @@ const isCoords = v('locmode') === 'coords';
             </label>
           </fieldset>
 
-          {/* ---- opening hours, places only ---- */}
-          <fieldset class="block place-only">
+          {/* ---- opening hours: events have them too, as on the app's form ---- */}
+          <fieldset class="block">
             <legend class="mono legend">{copy.hours}</legend>
             <label class="check">
               <input type="checkbox" name="open247" value="1" checked={v('open247') === '1'} />
@@ -324,9 +325,9 @@ const isCoords = v('locmode') === 'coords';
                 <input type="date" name="publishDate" value={v('publishDate')} />
               </label>
             </div>
-            <p class="hint">{copy.publishHint}</p>
+            <FieldHelp label={copy.publishHintLabel} text={copy.publishHint} hint={copy.whatIsThis} tone="small" />
 
-            <p class="label question">{copy.visibility} *</p>
+            <FieldHelp label={`${copy.visibility} *`} text={copy.privateHint} hint={copy.whatIsThis} tone="question" />
             <div class="pills">
               <label class="pill">
                 <input type="radio" name="visibility" value="public" checked={v('visibility') === 'public'} />
@@ -337,7 +338,6 @@ const isCoords = v('locmode') === 'coords';
                 <span>{copy.private}</span>
               </label>
             </div>
-            <p class="hint">{copy.privateHint}</p>
           </fieldset>
 
           {/* ---- who ---- */}
@@ -375,7 +375,14 @@ const isCoords = v('locmode') === 'coords';
               <span class="place-only">{copy.submitPlace}</span>
               <span class="event-only">{copy.submitEvent}</span>
             </button>
-            <p class="fine">{copy.disclaimer}</p>
+            {/* The do's and don'ts, folded as in the app, and worded per kind:
+                an event's rules are about the right to run it. */}
+            <div class="place-only rules">
+              <FieldHelp label={copy.rulesLabel} text={copy.disclaimer} hint={copy.whatIsThis} tone="small" />
+            </div>
+            <div class="event-only rules">
+              <FieldHelp label={copy.rulesLabel} text={copy.rulesEvent} hint={copy.whatIsThis} tone="small" />
+            </div>
           </div>
         </form>
       )
@@ -583,7 +590,6 @@ const isCoords = v('locmode') === 'coords';
   .label { font-size: 13.5px; color: var(--text-70); }
   .question { margin: 6px 0 0; }
   .hint { margin: 0; font-size: 13px; line-height: 1.5; color: var(--text-55); max-width: 64ch; }
-  .fine { margin: 0; font-size: 12.5px; line-height: 1.55; color: var(--text-42); max-width: 64ch; }
   .stack { display: flex; flex-direction: column; gap: 12px; }
 
   /* :where() so the specific rules below win without !important. */

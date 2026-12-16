@@ -516,7 +516,12 @@ export async function fetchMostLikedPlaces(
 }
 
 /** A place plus the day it happens, for the events row on the home page. */
-export type UpcomingEvent = CategoryPlace & { startsAt: string | null; expiresAt: string | null };
+export type UpcomingEvent = CategoryPlace & {
+  startsAt: string | null;
+  expiresAt: string | null;
+  /** Only ever true when the list was asked for on behalf of a viewer. */
+  isPrivate: boolean;
+};
 
 /**
  * Events that have not finished yet, soonest first.
@@ -525,17 +530,41 @@ export type UpcomingEvent = CategoryPlace & { startsAt: string | null; expiresAt
  * festival added on Monday was invisible to anyone who came in through
  * locastar.se. The filters repeat what RLS already enforces for a signed-out
  * reader — published, public, active — because this list is also read by a
- * moderator, for whom RLS enforces none of it.
+ * moderator, for whom RLS enforces less of it.
+ *
+ * With a viewerId, the client must be that viewer's own, and the list also
+ * takes in their own private events and the private events shared with them —
+ * what the app's home screen shows them. Named here rather than left to RLS,
+ * because RLS also lets a moderator read a private event once it has been
+ * reported, and a report is not an invitation onto the moderator's home page.
  */
-export async function fetchUpcomingEvents(client: SupabaseClient, limit = 4): Promise<UpcomingEvent[]> {
+export async function fetchUpcomingEvents(
+  client: SupabaseClient,
+  limit = 4,
+  viewerId: string | null = null
+): Promise<UpcomingEvent[]> {
   const now = new Date().toISOString();
+  let visibility = "visibility.eq.public";
+  if (viewerId) {
+    const { data: shares, error: sharesError } = await client
+      .from("location_shares")
+      .select("location_id")
+      .eq("recipient_id", viewerId);
+    if (sharesError) throw sharesError;
+    const sharedIds = ((shares ?? []) as { location_id: string }[]).map((row) => row.location_id);
+    visibility = [
+      "visibility.eq.public",
+      `created_by.eq.${viewerId}`,
+      ...(sharedIds.length > 0 ? [`id.in.(${sharedIds.join(",")})`] : []),
+    ].join(",");
+  }
   const { data, error } = await client
     .from("locations")
     .select(
-      "id, name, address, city, starts_at, expires_at, avg_rating, review_count, location_photos(storage_path), location_categories(categories(slug, name))"
+      "id, name, address, city, starts_at, expires_at, avg_rating, review_count, visibility, location_photos(storage_path), location_categories(categories(slug, name))"
     )
     .eq("kind", "activity")
-    .eq("visibility", "public")
+    .or(visibility)
     .eq("status", "active")
     .lte("publish_at", now)
     .gte("expires_at", now)
@@ -552,6 +581,7 @@ export async function fetchUpcomingEvents(client: SupabaseClient, limit = 4): Pr
     expires_at: string | null;
     avg_rating: number;
     review_count: number;
+    visibility: string;
     location_photos: { storage_path: string }[] | null;
     location_categories: { categories: { slug: string; name: string } | null }[] | null;
   };
@@ -563,6 +593,7 @@ export async function fetchUpcomingEvents(client: SupabaseClient, limit = 4): Pr
     city: row.city,
     startsAt: row.starts_at,
     expiresAt: row.expires_at,
+    isPrivate: row.visibility !== "public",
     avgRating: row.avg_rating,
     reviewCount: row.review_count,
     coverPhotoPath: row.location_photos?.[0]?.storage_path ?? null,

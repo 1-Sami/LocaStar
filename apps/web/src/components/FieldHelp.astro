@@ -1,0 +1,112 @@
+---
+/*
+ * A label with its explanation folded behind a question mark — the website's
+ * twin of the app's FieldHelp (apps/mobile/src/components/field-help.tsx).
+ *
+ * The add form had every explanation printed in full under its field, which
+ * the app had folded away months earlier, and the owner looked for the "?"
+ * marks and found none (2026-12-09). Same rule as the app: fold mechanics,
+ * not consequences. A warning that somebody is about to lose something stays
+ * on the page, unfolded.
+ *
+ * <details>, not a script: it opens and closes with no JavaScript, as the
+ * rest of this form works without it, and a screen reader announces it as an
+ * expandable control by itself.
+ */
+interface Props {
+  label: string;
+  text: string;
+  /** The label's look: "question" for a yes/no question, "small" for fine print. */
+  tone?: 'question' | 'field' | 'small';
+  /** Spoken after the label, since the "?" itself is decoration. */
+  hint: string;
+}
+
+const { label, text, tone = 'field', hint } = Astro.props;
+---
+
+<details class:list={['help', tone]}>
+  <summary>
+    <span class="text">{label}</span>
+    <span class="q" aria-hidden="true"><span class="shut">?</span><span class="open">×</span></span>
+    <span class="sr">{hint}</span>
+  </summary>
+  <p class="panel">{text}</p>
+</details>
+
+<style>
+  .help {
+    max-width: 64ch;
+  }
+
+  summary {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    list-style: none;
+    color: var(--text-70);
+    font-size: 13.5px;
+  }
+
+  summary::-webkit-details-marker {
+    display: none;
+  }
+
+  .question summary {
+    margin-top: 6px;
+  }
+
+  .small summary {
+    font-size: 12.5px;
+    color: var(--text-55);
+  }
+
+  /* An outline in the label's own colour, as in the app: clear, not shouting. */
+  .q {
+    display: inline-grid;
+    place-items: center;
+    width: 18px;
+    height: 18px;
+    flex: none;
+    border: 1.5px solid currentColor;
+    border-radius: 50%;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1;
+  }
+
+  .open,
+  details[open] .shut {
+    display: none;
+  }
+
+  details[open] .open {
+    display: inline;
+  }
+
+  summary:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+    border-radius: 4px;
+  }
+
+  .panel {
+    margin: 8px 0 0;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background: var(--surface);
+    font-size: 13px;
+    line-height: 1.5;
+    color: var(--text-55);
+  }
+
+  .sr {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+</style>

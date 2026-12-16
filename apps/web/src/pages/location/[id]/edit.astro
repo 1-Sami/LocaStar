@@ -235,40 +235,42 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
               )}
             </fieldset>
 
-            {!isEvent && (
-              <fieldset class="block">
-                <legend class="mono legend">{copy.hours}</legend>
+            {/* For events as well as places: an event has opening times too, and
+                the app edits them for both. "No set hours" stays places-only. */}
+            <fieldset class="block">
+              <legend class="mono legend">{copy.hours}</legend>
+              {!isEvent && (
                 <label class="check">
                   <input type="checkbox" name="hoursNa" value="1" checked={checked('hoursNa', location.hours_not_applicable)} />
                   <span>{editCopy.hoursNa}</span>
                 </label>
-                <label class="check">
-                  <input type="checkbox" name="open247" value="1" checked={checked('open247', storedHours.open247 === '1')} />
-                  <span>{copy.open247}</span>
-                </label>
-                <div class="hours">
-                  {DAY_KEYS.map((day) => (
-                    <div class="hours-row">
-                      <span class="day">{copy.days[day]}</span>
-                      <input
-                        type="time"
-                        name={`${day}Open`}
-                        value={v(`${day}Open`, storedHours[`${day}Open`] ?? '')}
-                        aria-label={`${copy.days[day]} ${copy.opens}`}
-                      />
-                      <span class="dash" aria-hidden="true">–</span>
-                      <input
-                        type="time"
-                        name={`${day}Close`}
-                        value={v(`${day}Close`, storedHours[`${day}Close`] ?? '')}
-                        aria-label={`${copy.days[day]} ${copy.closes}`}
-                      />
-                    </div>
-                  ))}
-                </div>
-                <p class="hint">{copy.hoursHint}</p>
-              </fieldset>
-            )}
+              )}
+              <label class="check">
+                <input type="checkbox" name="open247" value="1" checked={checked('open247', storedHours.open247 === '1')} />
+                <span>{copy.open247}</span>
+              </label>
+              <div class="hours">
+                {DAY_KEYS.map((day) => (
+                  <div class="hours-row">
+                    <span class="day">{copy.days[day]}</span>
+                    <input
+                      type="time"
+                      name={`${day}Open`}
+                      value={v(`${day}Open`, storedHours[`${day}Open`] ?? '')}
+                      aria-label={`${copy.days[day]} ${copy.opens}`}
+                    />
+                    <span class="dash" aria-hidden="true">–</span>
+                    <input
+                      type="time"
+                      name={`${day}Close`}
+                      value={v(`${day}Close`, storedHours[`${day}Close`] ?? '')}
+                      aria-label={`${copy.days[day]} ${copy.closes}`}
+                    />
+                  </div>
+                ))}
+              </div>
+              <p class="hint">{copy.hoursHint}</p>
+            </fieldset>
 
             {isEvent && (
               <fieldset class="block">

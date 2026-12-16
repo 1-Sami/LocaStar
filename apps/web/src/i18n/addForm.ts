@@ -14,6 +14,8 @@ export interface AddFormCopy {
   photos: string;
   photosHint: string;
   photosRule: string;
+  /** The question the photo rule answers, shown with a "?" to unfold it. */
+  photosRuleLabel: string;
   // basics
   name: string;
   namePlace: string;
@@ -67,6 +69,7 @@ export interface AddFormCopy {
   endDate: string;
   publishDate: string;
   publishHint: string;
+  publishHintLabel: string;
   visibility: string;
   public: string;
   private: string;
@@ -82,6 +85,11 @@ export interface AddFormCopy {
   submitEvent: string;
   submitting: string;
   disclaimer: string;
+  /** The fold under the submit button: the do's and don'ts, as the app words them. */
+  rulesLabel: string;
+  rulesEvent: string;
+  /** Accessible name of a "?" that unfolds an explanation. */
+  whatIsThis: string;
   // form errors
   errName: string;
   errCategory: string;
@@ -116,6 +124,7 @@ export const ADD_FORM: Record<'en' | 'sv', AddFormCopy> = {
     whatAreYouAdding: 'What are you adding?',
     photos: 'Photos',
     photosHint: 'At least one. The first is the one people see in search results.',
+    photosRuleLabel: 'Which photos may I use?',
     photosRule: 'Only photos you took yourself, or have the right to use — no screenshots from Google Maps or other websites.',
     name: 'Name',
     namePlace: 'What is it called?',
@@ -164,10 +173,11 @@ export const ADD_FORM: Record<'en' | 'sv', AddFormCopy> = {
     endDate: 'End date',
     publishDate: 'Publish date (optional)',
     publishHint: 'Leave it empty to publish straight away.',
+    publishHintLabel: 'When does it appear?',
     visibility: 'Public or private?',
     public: 'Public',
     private: 'Private',
-    privateHint: 'Private is only visible to the people you share it with.',
+    privateHint: 'Private is only visible to people you share the event with — a wedding invite, a party, a poker night. Public means anyone can find it.',
     showCreator: 'Show your username as the one who added it?',
     isOwnerPlace: 'Are you the owner of the place?',
     isOwnerEvent: 'Are you the organiser of the event?',
@@ -177,6 +187,9 @@ export const ADD_FORM: Record<'en' | 'sv', AddFormCopy> = {
     submitEvent: 'Submit event',
     submitting: 'Submitting…',
     disclaimer: 'What you add is live as soon as you submit it, and moderated afterwards. Anyone can report something misleading, unlawful or in the wrong place, and it can be hidden or removed. Repeated invalid submissions get an account blocked from adding.',
+    rulesLabel: 'Rules and moderation',
+    rulesEvent: 'Any event that is unlawful or not created by its rightful owner will result in a block on creating future events. All events must follow the rules — violations may result in a ban and could lead to legal action from the rightful owner.',
+    whatIsThis: 'What is this?',
     errName: 'Give it a name — it is what people see and search for.',
     errCategory: 'Choose what kind it is.',
     errOtherDetail: 'Say what it is, since it is “Other”.',
@@ -208,6 +221,7 @@ export const ADD_FORM: Record<'en' | 'sv', AddFormCopy> = {
     whatAreYouAdding: 'Vad lägger du till?',
     photos: 'Foton',
     photosHint: 'Minst ett. Det första är det som syns i sökresultaten.',
+    photosRuleLabel: 'Vilka foton får jag använda?',
     photosRule: 'Bara foton du tagit själv eller har rätt att använda — inga skärmdumpar från Google Maps eller andra webbplatser.',
     name: 'Namn',
     namePlace: 'Vad heter platsen?',
@@ -256,10 +270,11 @@ export const ADD_FORM: Record<'en' | 'sv', AddFormCopy> = {
     endDate: 'Slutdatum',
     publishDate: 'Publiceringsdatum (valfritt)',
     publishHint: 'Lämna tomt för att publicera direkt.',
+    publishHintLabel: 'När syns det?',
     visibility: 'Offentligt eller privat?',
     public: 'Offentligt',
     private: 'Privat',
-    privateHint: 'Privat syns bara för dem du delar det med.',
+    privateHint: 'Ett privat evenemang syns bara för dem du delar det med — en bröllopsinbjudan, en fest, en pokerkväll. Offentligt betyder att vem som helst kan hitta det.',
     showCreator: 'Visa ditt användarnamn som den som lade till det?',
     isOwnerPlace: 'Är du ägare till platsen?',
     isOwnerEvent: 'Är du arrangör av evenemanget?',
@@ -269,6 +284,9 @@ export const ADD_FORM: Record<'en' | 'sv', AddFormCopy> = {
     submitEvent: 'Skicka in evenemang',
     submitting: 'Skickar…',
     disclaimer: 'Det du lägger till syns direkt när du skickar in det och modereras i efterhand. Vem som helst kan rapportera något vilseledande, olagligt eller felplacerat, och det kan döljas eller tas bort. Upprepade ogiltiga bidrag leder till att kontot spärras från att lägga till.',
+    rulesLabel: 'Regler och moderering',
+    rulesEvent: 'Evenemang som är olagliga eller inte skapade av rättmätig ägare leder till blockering från att skapa framtida evenemang. Alla evenemang måste följa reglerna — överträdelser kan leda till spärr och till rättsliga åtgärder från den rättmätiga ägaren.',
+    whatIsThis: 'Vad är det här?',
     errName: 'Ge det ett namn — det är vad folk ser och söker på.',
     errCategory: 'Välj vilken sort det är.',
     errOtherDetail: 'Skriv vad det är, eftersom det är ”Övrigt”.',
