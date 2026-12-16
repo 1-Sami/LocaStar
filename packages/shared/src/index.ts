@@ -73,6 +73,13 @@ export {
   type CrashReportRow,
 } from "./api/crashes";
 export {
+  fetchEventGuests,
+  leavePrivateEvent,
+  setGuestListVisible,
+  type EventGuest,
+  type EventGuests,
+} from "./api/privateEvents";
+export {
   fetchMyPendingRoleInvitation,
   fetchPendingRoleInvitations,
   inviteToSuperuser,
