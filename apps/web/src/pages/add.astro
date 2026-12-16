@@ -360,6 +360,24 @@ const isCoords = v('locmode') === 'coords';
             </div>
           </fieldset>
 
+          {/* ---- a private event's two guest switches, asked at creation so
+               the host need not open Edit straight after (owner, 2026-12-17).
+               A div carries .private-only so the fieldset keeps its own flex. ---- */}
+          <div class="private-only">
+            <fieldset class="block">
+              <legend class="mono legend">{t('gst.title')}</legend>
+              <label class="check">
+                <input type="checkbox" name="seeList" value="1" checked={v('seeList') === '1'} />
+                <span>{t('gst.showListLabel')}</span>
+              </label>
+              <label class="check">
+                <input type="checkbox" name="canInvite" value="1" checked={v('canInvite') === '1'} />
+                <span>{t('gst.canInviteLabel')}</span>
+              </label>
+              <p class="hint">{t('gst.settingsHint')}</p>
+            </fieldset>
+          </div>
+
           {/* ---- who: not asked for a private event — the host is the host,
                and guests must see who invited them ---- */}
           <fieldset class="block not-private">

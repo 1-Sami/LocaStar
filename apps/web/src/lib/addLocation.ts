@@ -60,7 +60,7 @@ export type AddOutcome =
 const ECHOED = [
   'kind', 'name', 'category', 'otherDetail', 'locmode', 'street', 'area', 'coords',
   'summer', 'winter', 'price', 'description', 'open247', 'website', 'phone', 'email',
-  'startDate', 'endDate', 'publishDate', 'visibility', 'showCreator', 'isOwner',
+  'startDate', 'endDate', 'publishDate', 'visibility', 'showCreator', 'isOwner', 'seeList', 'canInvite',
   ...DAY_KEYS.flatMap((d) => [`${d}Open`, `${d}Close`]),
 ];
 
@@ -166,6 +166,7 @@ export async function addFromForm(args: {
       availableSummer: !isPrivate && values.summer === '1',
       availableWinter: !isPrivate && values.winter === '1',
       isFree: isPrivate ? null : values.price === 'free' ? true : values.price === 'paid' ? false : null,
+      ...(isPrivate ? { guestsSeeList: values.seeList === '1', guestsCanInvite: values.canInvite === '1' } : {}),
     });
   } catch (error) {
     console.error('Adding from the website failed', error);

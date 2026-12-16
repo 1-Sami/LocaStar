@@ -15,7 +15,7 @@ import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import * as Location from 'expo-location';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, Switch, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { DateField } from '@/components/date-field';
@@ -29,7 +29,7 @@ import { SheetRoot } from '@/components/sheet-root';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { YesNoRow } from '@/components/yes-no-row';
-import { MaxContentWidth, Spacing } from '@/constants/theme';
+import { Colors, MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { useDiscardWarning } from '@/hooks/use-discard-warning';
 import { useUserLocation } from '@/hooks/use-user-location';
@@ -125,6 +125,9 @@ export default function AddLocationScreen() {
   const [availableWinter, setAvailableWinter] = useState(false);
   // Three-valued, like the column behind it: free, costs money, or unsaid.
   const [isFree, setIsFree] = useState<boolean | null>(null);
+  // A private event's guest switches, both off unless the host turns them on.
+  const [guestsSeeList, setGuestsSeeList] = useState(false);
+  const [guestsCanInvite, setGuestsCanInvite] = useState(false);
   const [startDate, setStartDate] = useState<Date | null>(null);
   const [endDate, setEndDate] = useState<Date | null>(null);
   const [publishDate, setPublishDate] = useState<Date | null>(null);
@@ -435,6 +438,7 @@ export default function AddLocationScreen() {
         availableSummer: !isPrivate && availableSummer,
         availableWinter: !isPrivate && availableWinter,
         isFree: isPrivate ? null : isFree,
+        ...(isPrivate ? { guestsSeeList, guestsCanInvite } : {}),
         }));
       createdLocationId.current = locationId;
 
@@ -860,6 +864,40 @@ export default function AddLocationScreen() {
             </>
           )}
 
+          {/* The host's two guest switches, asked here too so they need not
+              open Edit straight after creating it (owner, 2026-12-17). */}
+          {isPrivate && (
+            <View style={styles.guestSettings}>
+              <ThemedText type="smallBold">{t('guests.title')}</ThemedText>
+              <View style={styles.switchRow}>
+                <View style={styles.switchText}>
+                  <ThemedText type="default">{t('guests.showListLabel')}</ThemedText>
+                  <ThemedText type="small" themeColor="textSecondary">
+                    {guestsSeeList ? t('guests.showListOn') : t('guests.showListOff')}
+                  </ThemedText>
+                </View>
+                <Switch
+                  value={guestsSeeList}
+                  onValueChange={setGuestsSeeList}
+                  trackColor={{ true: Colors.light.primary }}
+                />
+              </View>
+              <View style={styles.switchRow}>
+                <View style={styles.switchText}>
+                  <ThemedText type="default">{t('guests.canInviteLabel')}</ThemedText>
+                  <ThemedText type="small" themeColor="textSecondary">
+                    {guestsCanInvite ? t('guests.canInviteOn') : t('guests.canInviteOff')}
+                  </ThemedText>
+                </View>
+                <Switch
+                  value={guestsCanInvite}
+                  onValueChange={setGuestsCanInvite}
+                  trackColor={{ true: Colors.light.primary }}
+                />
+              </View>
+            </View>
+          )}
+
           {/* Neither is asked for a private event: guests must see who invited
               them, and the host needs no verifying — see isPrivate above. */}
           {!isPrivate && (
@@ -977,6 +1015,18 @@ export default function AddLocationScreen() {
 const LIGHT_PLACEHOLDER = '#6B6B6B';
 
 const styles = StyleSheet.create({
+  guestSettings: {
+    gap: Spacing.three,
+  },
+  switchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+  },
+  switchText: {
+    flex: 1,
+    gap: 2,
+  },
   container: {
     flex: 1,
   },

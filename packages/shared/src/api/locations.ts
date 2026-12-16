@@ -305,6 +305,9 @@ export type LocationSubmission = {
   availableWinter?: boolean;
   /** true free, false costs money, undefined or null leaves it unsaid. */
   isFree?: boolean | null;
+  /** A private event's two guest switches (0171, 0173), set as it is created. */
+  guestsSeeList?: boolean;
+  guestsCanInvite?: boolean;
 };
 
 export async function submitLocation(client: SupabaseClient, input: LocationSubmission): Promise<string> {
@@ -333,6 +336,8 @@ export async function submitLocation(client: SupabaseClient, input: LocationSubm
       available_summer: input.availableSummer ?? false,
       available_winter: input.availableWinter ?? false,
       is_free: input.isFree ?? null,
+      ...(input.guestsSeeList !== undefined ? { guests_see_guest_list: input.guestsSeeList } : {}),
+      ...(input.guestsCanInvite !== undefined ? { guests_can_invite: input.guestsCanInvite } : {}),
     })
     .select("id")
     .single();
