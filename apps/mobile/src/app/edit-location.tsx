@@ -1,7 +1,9 @@
 import {
   ALWAYS_OPEN,
   addLocationPhoto,
-  isEventCohost,
+  fetchEventGuests,
+  setGuestListVisible,
+  setGuestsCanInvite,
   canEditAnyLocation,
   fetchCategories,
   fetchLocationById,
@@ -17,7 +19,7 @@ import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import * as Location from 'expo-location';
 import { useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Switch, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { DateField } from '@/components/date-field';
@@ -27,7 +29,7 @@ import { PhotoPicker } from '@/components/photo-picker';
 import { SheetRoot } from '@/components/sheet-root';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { MaxContentWidth, Spacing } from '@/constants/theme';
+import { Colors, MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { endOfLocalDay, startOfLocalDay } from '@/lib/activity-dates';
 import { formatCityLine, formatStreetLine, resolveCity } from '@/lib/address-format';
@@ -119,6 +121,12 @@ export default function EditLocationScreen() {
    * if it had. Changing your mind meant deleting the event and adding it again.
    */
   const [isPrivate, setIsPrivate] = useState<boolean | null>(null);
+  /*
+   * The host's two guest switches, moved here from the event's page (owner,
+   * 2026-12-17: they took too much room there). Null for anyone but the host
+   * of a private event — a co-host edits the event but not these (0176).
+   */
+  const [guestSettings, setGuestSettings] = useState<{ seeList: boolean; canInvite: boolean } | null>(null);
   const [startDate, setStartDate] = useState<Date | null>(null);
   const [endDate, setEndDate] = useState<Date | null>(null);
   const [publishDate, setPublishDate] = useState<Date | null>(null);
@@ -156,10 +164,11 @@ export default function EditLocationScreen() {
       Promise.all([fetchLocationById(supabase, id), fetchLocationCategoryIds(supabase, id), fetchCategories(supabase)])
         .then(async ([location, existingCategoryIds, categoriesResult]) => {
           // Asked before anything is shown, so a co-host never sees the
-          // "you can't edit this" banner flash up first. False on failure:
+          // "you can't edit this" banner flash up first. Null on failure:
           // the save would be refused anyway, and the banner says why.
-          const cohost =
-            location?.visibility === 'private' ? await isEventCohost(supabase, id).catch(() => false) : false;
+          const guestInfo =
+            location?.visibility === 'private' ? await fetchEventGuests(supabase, id).catch(() => null) : null;
+          const cohost = Boolean(guestInfo?.isCohost);
           if (cancelled) return;
           setCategories(categoriesResult);
           if (location) {
@@ -193,6 +202,9 @@ export default function EditLocationScreen() {
             setIsFree(location.is_free);
             setAvailableWinter(location.available_winter);
             setIsPrivate(location.visibility === 'private');
+            setGuestSettings(
+              guestInfo?.isHost ? { seeList: guestInfo.guestsSeeList, canInvite: guestInfo.guestsCanInvite } : null
+            );
             setStartDate(location.starts_at ? new Date(location.starts_at) : null);
             // Stored as the last instant of the closing day, so it reads back as
             // that day rather than as the one after it.
@@ -421,6 +433,10 @@ export default function EditLocationScreen() {
       });
       // Left alone on a private event, which no longer shows the picker.
       if (!isPrivate) await setLocationCategories(supabase, id, categoryIds);
+      if (guestSettings) {
+        await setGuestListVisible(supabase, id, guestSettings.seeList);
+        await setGuestsCanInvite(supabase, id, guestSettings.canInvite);
+      }
 
       if (photoUris.length > 0) {
         // location_photos.user_id has to be the caller's own id — the insert
@@ -779,6 +795,44 @@ export default function EditLocationScreen() {
             </View>
           )}
 
+          {guestSettings && (
+            <View style={[styles.section, styles.guestSettings]}>
+              <ThemedText type="smallBold">{t('guests.title')}</ThemedText>
+              <View style={styles.switchRow}>
+                <View style={styles.switchText}>
+                  <ThemedText type="default">{t('guests.showListLabel')}</ThemedText>
+                  <ThemedText type="small" themeColor="textSecondary">
+                    {guestSettings.seeList ? t('guests.showListOn') : t('guests.showListOff')}
+                  </ThemedText>
+                </View>
+                <Switch
+                  value={guestSettings.seeList}
+                  onValueChange={(value) => {
+                    setGuestSettings({ ...guestSettings, seeList: value });
+                    setSaved(false);
+                  }}
+                  trackColor={{ true: Colors.light.primary }}
+                />
+              </View>
+              <View style={styles.switchRow}>
+                <View style={styles.switchText}>
+                  <ThemedText type="default">{t('guests.canInviteLabel')}</ThemedText>
+                  <ThemedText type="small" themeColor="textSecondary">
+                    {guestSettings.canInvite ? t('guests.canInviteOn') : t('guests.canInviteOff')}
+                  </ThemedText>
+                </View>
+                <Switch
+                  value={guestSettings.canInvite}
+                  onValueChange={(value) => {
+                    setGuestSettings({ ...guestSettings, canInvite: value });
+                    setSaved(false);
+                  }}
+                  trackColor={{ true: Colors.light.primary }}
+                />
+              </View>
+            </View>
+          )}
+
           {/*
             Moderators only. Everyone else adds photos when they create a place
             or when they review one — this exists for the thousand imported
@@ -918,6 +972,18 @@ const styles = StyleSheet.create({
   },
   seasonRow: {
     gap: Spacing.two,
+  },
+  guestSettings: {
+    gap: Spacing.three,
+  },
+  switchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+  },
+  switchText: {
+    flex: 1,
+    gap: 2,
   },
   typeOptions: {
     flexDirection: 'row',

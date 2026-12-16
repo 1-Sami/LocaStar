@@ -1,7 +1,7 @@
 ---
 import {
   canEditAnyLocation,
-  isEventCohost,
+  fetchEventGuests,
   categoryName,
   DAY_KEYS,
   fetchCategories,
@@ -46,6 +46,13 @@ const location = await fetchLocationById(supabase, id!).catch(() => null);
 if (!location) return new Response(null, { status: 404 });
 
 const profile = await fetchProfile(supabase, user.id).catch(() => null);
+/*
+ * Who the visitor is to a private event: a co-host may edit it, and only the
+ * host gets the two guest switches, which live here rather than on the
+ * event's page (owner, 2026-12-17: they took too much room there).
+ */
+const guestInfo =
+  location.visibility === 'private' ? await fetchEventGuests(supabase, location.id).catch(() => null) : null;
 const role = profile?.role ?? 'user';
 /*
  * The same question the database asks, asked again here only to decide what to
@@ -57,7 +64,7 @@ const canEdit =
   location.created_by === user.id ||
   (location.is_verified && location.claimed_by === user.id) ||
   // A co-host of a private event edits it like its host (0176).
-  (location.visibility === 'private' && (await isEventCohost(supabase, location.id).catch(() => false)));
+  Boolean(guestInfo?.isCohost);
 
 const categories: Category[] = canEdit ? await fetchCategories(supabase).catch(() => [] as Category[]) : [];
 const isEvent = location.kind === 'activity';
@@ -323,6 +330,21 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
                 <a href={p(`/report?location=${location.id}`)}>{editCopy.askRemovalLink}</a>
               </p>
             </fieldset>
+
+            {guestInfo?.isHost && (
+            <fieldset class="block">
+              <legend class="mono legend">{t('gst.title')}</legend>
+              <label class="check">
+                <input type="checkbox" name="seeList" value="1" checked={checked('seeList', guestInfo.guestsSeeList)} />
+                <span>{t('gst.showListLabel')}</span>
+              </label>
+              <label class="check">
+                <input type="checkbox" name="canInvite" value="1" checked={checked('canInvite', guestInfo.guestsCanInvite)} />
+                <span>{t('gst.canInviteLabel')}</span>
+              </label>
+              <p class="hint">{t('gst.settingsHint')}</p>
+            </fieldset>
+            )}
 
             <fieldset class="block">
               <legend class="mono legend">{editCopy.morePhotos}</legend>

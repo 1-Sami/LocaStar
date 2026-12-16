@@ -1,6 +1,8 @@
 import {
   DAY_KEYS,
   fetchMyActiveBan,
+  setGuestListVisible,
+  setGuestsCanInvite,
   setLocationCategories,
   updateLocation,
   type Category,
@@ -45,7 +47,7 @@ export type EditOutcome =
 const ECHOED = [
   'name', 'category', 'otherDetail', 'address', 'coords', 'summer', 'winter', 'price',
   'description', 'open247', 'hoursNa', 'closed', 'closedUntil', 'website', 'phone', 'email',
-  'startDate', 'endDate', 'publishDate',
+  'startDate', 'endDate', 'publishDate', 'seeList', 'canInvite',
   ...DAY_KEYS.flatMap((d) => [`${d}Open`, `${d}Close`]),
 ];
 
@@ -169,6 +171,18 @@ export async function editFromForm(args: {
     } catch (error) {
       console.error('Re-tagging failed', error);
       return fail(editCopy.errCategorySave);
+    }
+  }
+
+  // The host's two guest switches (moved here from the event's page,
+  // 2026-12-17). Only the host is shown them; the database refuses anyone else.
+  if (isPrivate && location.created_by === userId) {
+    try {
+      await setGuestListVisible(supabase, location.id, values.seeList === '1');
+      await setGuestsCanInvite(supabase, location.id, values.canInvite === '1');
+    } catch (error) {
+      console.error('Saving the guest settings failed', error);
+      return fail(editCopy.errSave);
     }
   }
 

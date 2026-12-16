@@ -969,31 +969,9 @@ const seasonLabel =
                   ))}
                 </ul>
               )}
+              {/* The host's two switches are on the Edit page (owner, 2026-12-17). */}
               {guests.isHost ? (
-              <>
-              <form class="g-switch" method="post" action="/api/guests">
-                <input type="hidden" name="action" value="list-visible" />
-                <input type="hidden" name="locationId" value={location.id} />
-                <input type="hidden" name="back" value={backHere} />
-                <input type="hidden" name="visible" value={guests.guestsSeeList ? '0' : '1'} />
-                <span>
-                  <strong>{t('gst.showListLabel')}</strong>
-                  <span class="soft">{guests.guestsSeeList ? t('gst.showListOn') : t('gst.showListOff')}</span>
-                </span>
-                <button class="ghost" type="submit">{guests.guestsSeeList ? t('gst.turnOff') : t('gst.turnOn')}</button>
-              </form>
-              <form class="g-switch g-switch-plain" method="post" action="/api/guests">
-                <input type="hidden" name="action" value="can-invite" />
-                <input type="hidden" name="locationId" value={location.id} />
-                <input type="hidden" name="back" value={backHere} />
-                <input type="hidden" name="allowed" value={guests.guestsCanInvite ? '0' : '1'} />
-                <span>
-                  <strong>{t('gst.canInviteLabel')}</strong>
-                  <span class="soft">{guests.guestsCanInvite ? t('gst.canInviteOn') : t('gst.canInviteOff')}</span>
-                </span>
-                <button class="ghost" type="submit">{guests.guestsCanInvite ? t('gst.turnOff') : t('gst.turnOn')}</button>
-              </form>
-              </>
+                <p class="soft">{t('gst.settingsMoved')}</p>
               ) : (
               <form method="post" action="/api/guests">
                 <input type="hidden" name="action" value="leave" />
@@ -2452,27 +2430,6 @@ const seasonLabel =
     color: var(--danger);
     font-weight: 600;
     cursor: pointer;
-  }
-
-  .g-switch {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 14px;
-    padding-top: 14px;
-    border-top: 1px solid var(--hairline);
-  }
-
-  /* The second switch sits directly under the first, one rule above both. */
-  .g-switch-plain {
-    padding-top: 0;
-    border-top: 0;
-  }
-
-  .g-switch > span {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
   }
 
   .review-list {

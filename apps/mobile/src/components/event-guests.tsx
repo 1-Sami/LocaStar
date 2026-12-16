@@ -5,18 +5,16 @@ import {
   leavePrivateEvent,
   removeCohost,
   respondToCohostInvite,
-  setGuestListVisible,
-  setGuestsCanInvite,
   type EventGuest,
   type EventGuests as EventGuestsData,
 } from '@locastar/shared';
 import { Ionicons } from '@expo/vector-icons';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Pressable, StyleSheet, Switch, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
-import { Colors, Spacing } from '@/constants/theme';
+import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { confirmAsync } from '@/lib/confirm';
 import { supabase } from '@/lib/supabase';
@@ -35,7 +33,8 @@ export type EventRole = 'host' | 'cohost' | 'guest';
  * database would refuse is a bug here, not a hole.
  *
  * Three views:
- *   host    — everyone, Remove, Make co-host, and both switches;
+ *   host    — everyone, Remove and Make co-host. The host's two switches are
+ *             on the event's Edit screen (owner, 2026-12-17: too much here);
  *   co-host — everyone, Remove on ordinary guests, Leave;
  *   guest   — who invited them, the list or a count, Leave, and the co-host
  *             question if the host has asked it.
@@ -123,17 +122,6 @@ export function EventGuests({
       setBusy(false);
       load();
     }
-  };
-
-  // The host's two switches. Optimistic, and reloaded either way so the
-  // switch never shows a setting the database refused.
-  const handleToggle = (setting: 'guestsSeeList' | 'guestsCanInvite', value: boolean) => {
-    setData({ ...data, [setting]: value });
-    return run(() =>
-      setting === 'guestsSeeList'
-        ? setGuestListVisible(supabase, locationId, value)
-        : setGuestsCanInvite(supabase, locationId, value)
-    );
   };
 
   const handleRemove = async (guest: EventGuest) => {
@@ -269,20 +257,20 @@ export function EventGuests({
                   {guest.cohostShareId &&
                     (guest.cohost ? (
                       <Pressable onPress={() => handleRemoveCohost(guest)} hitSlop={8} disabled={busy}>
-                        <ThemedText type="smallBold" themeColor="textSecondary">
+                        <ThemedText type="small" themeColor="textSecondary">
                           {t('guests.removeCohost')}
                         </ThemedText>
                       </Pressable>
                     ) : (
                       <Pressable onPress={() => handleMakeCohost(guest)} hitSlop={8} disabled={busy}>
-                        <ThemedText type="smallBold" style={styles.accent}>
+                        <ThemedText type="small" style={styles.accent}>
                           {t('guests.makeCohost')}
                         </ThemedText>
                       </Pressable>
                     ))}
                   {guest.shareId && (
                     <Pressable onPress={() => handleRemove(guest)} hitSlop={8} disabled={busy}>
-                      <ThemedText type="smallBold" style={styles.danger}>
+                      <ThemedText type="small" style={styles.danger}>
                         {t('common.remove')}
                       </ThemedText>
                     </Pressable>
@@ -293,40 +281,7 @@ export function EventGuests({
           </View>
         )}
 
-        {data.isHost ? (
-          <>
-            <View style={[styles.switchRow, { borderColor: theme.fieldBorder }]}>
-              <View style={styles.rowText}>
-                <ThemedText type="default">{t('guests.showListLabel')}</ThemedText>
-                <ThemedText type="small" themeColor="textSecondary">
-                  {data.guestsSeeList ? t('guests.showListOn') : t('guests.showListOff')}
-                </ThemedText>
-              </View>
-              <Switch
-                value={data.guestsSeeList}
-                onValueChange={(value) => handleToggle('guestsSeeList', value)}
-                disabled={busy}
-                trackColor={{ true: Colors.light.primary }}
-              />
-            </View>
-            <View style={styles.switchRowPlain}>
-              <View style={styles.rowText}>
-                <ThemedText type="default">{t('guests.canInviteLabel')}</ThemedText>
-                <ThemedText type="small" themeColor="textSecondary">
-                  {data.guestsCanInvite ? t('guests.canInviteOn') : t('guests.canInviteOff')}
-                </ThemedText>
-              </View>
-              <Switch
-                value={data.guestsCanInvite}
-                onValueChange={(value) => handleToggle('guestsCanInvite', value)}
-                disabled={busy}
-                trackColor={{ true: Colors.light.primary }}
-              />
-            </View>
-          </>
-        ) : (
-          leaveButton
-        )}
+        {!data.isHost && leaveButton}
       </View>
     );
   }
@@ -446,32 +401,21 @@ const styles = StyleSheet.create({
     gap: Spacing.two,
     borderWidth: 1,
     borderRadius: Spacing.two,
-    paddingVertical: Spacing.two,
+    paddingVertical: 6,
     paddingHorizontal: Spacing.three,
   },
   rowText: {
     flex: 1,
     gap: 2,
   },
+  // Side by side, not stacked (owner, 2026-12-17): a row stays one line high.
   rowActions: {
-    alignItems: 'flex-end',
-    gap: Spacing.two,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.three,
   },
   accent: {
     color: '#14747A',
-  },
-  switchRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
-    borderTopWidth: 1,
-    paddingTop: Spacing.three,
-    marginTop: Spacing.two,
-  },
-  switchRowPlain: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
   },
   askCard: {
     gap: Spacing.one,

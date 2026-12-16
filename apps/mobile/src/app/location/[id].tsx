@@ -1174,12 +1174,24 @@ export default function LocationDetailScreen() {
                   theme.text rather than a fixed colour: this button is on
                   theme.backgroundElement, not the dark scrim, and the white
                   the photo needed was invisible in light mode. */}
+              {/* A private event's menu would hold only Report (its Invite is in
+                  the Guests section below), so the button is Report itself
+                  (owner, 2026-12-17). */}
+              {isPrivateEvent ? (
+                <Pressable
+                  style={[styles.squareActionButton, { borderColor: theme.fieldBorder, backgroundColor: theme.backgroundElement }]}
+                  onPress={handleOpenLocationReport}
+                  accessibilityLabel={t('common.report')}>
+                  <Ionicons name="flag-outline" size={20} color="#E05252" />
+                </Pressable>
+              ) : (
               <Pressable
                 style={[styles.squareActionButton, { borderColor: theme.fieldBorder, backgroundColor: theme.backgroundElement }]}
                 onPress={() => setMenuVisible(true)}
                 accessibilityLabel={t('location.moreOptions')}>
                 <Ionicons name="ellipsis-horizontal" size={22} color={theme.text} />
               </Pressable>
+              )}
             </View>
 
             {location.description && (
