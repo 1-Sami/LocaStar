@@ -1,0 +1,366 @@
+---
+import { categoryName, type KommunSummary } from '@locastar/shared';
+
+import Base from '../layouts/Base.astro';
+import PlaceCard from './PlaceCard.astro';
+import SiteFooter from './SiteFooter.astro';
+import SiteHeader from './SiteHeader.astro';
+import StoreBadge from './StoreBadge.astro';
+import { useTranslations } from '../i18n/ui';
+import { kommunBase, type KommunPage } from '../lib/kommunPage';
+import { appStoreReady, googlePlayReady, STORE_LINKS } from '../lib/site';
+import { anonClient } from '../lib/supabase';
+
+/*
+ * The kommun pages, for both of their addresses (see lib/kommunPage.ts).
+ *
+ * No map: the website has none (LeafletMap.astro says why), so a kommun page
+ * is lists — which is also what Google reads. A line points to the app for
+ * the map. Automatic and the same for everyone: no organisation can edit it
+ * (owner, 2026-12-17); places a kommun or company manages will say so on
+ * their own pages once organisation accounts exist.
+ */
+interface Props {
+  data: Exclude<KommunPage, { kind: 'notfound' } | { kind: 'redirect' } | { kind: 'unavailable' }>;
+}
+
+const { data } = Astro.props;
+const lang = (Astro.locals.lang ?? 'en') as 'en' | 'sv';
+const t = useTranslations(lang);
+const origin = Astro.site?.origin ?? Astro.url.origin;
+const supabase = anonClient();
+const publicUrl = (path: string | null) =>
+  path ? supabase.storage.from('media').getPublicUrl(path).data.publicUrl : null;
+
+const base = kommunBase(lang);
+const enBase = kommunBase('en');
+const svBase = kommunBase('sv');
+
+/** "Huddinge kommun" in Swedish, "Huddinge Municipality" in English. */
+const kommunName = (k: KommunSummary) => (lang === 'sv' ? k.officialName : t('kom.nameEn', { name: k.name }));
+const lanName = (k: KommunSummary) => (lang === 'sv' ? k.lanNameSv : k.lanNameEn);
+const catLabel = (slug: string, fallback: string) => categoryName(slug, lang) ?? fallback;
+
+let title = '';
+let description = '';
+let suffix = '';
+let pageSuffix = '';
+if (data.kind === 'index') {
+  const total = data.kommuner.reduce((sum, k) => sum + k.places, 0);
+  title = t('kom.indexTitle');
+  description = t('kom.indexDesc', { count: total.toLocaleString(lang === 'sv' ? 'sv-SE' : 'en-GB') });
+} else if (data.kind === 'kommun') {
+  const heading = t('kom.heading', { name: kommunName(data.kommun) });
+  title = t('kom.title', { heading, count: data.kommun.places });
+  const top = data.categories.slice(0, 3).map((c) => catLabel(c.slug, c.name).toLowerCase());
+  description =
+    t('kom.lead', { count: data.kommun.places, name: kommunName(data.kommun), lan: lanName(data.kommun) }) +
+    (top.length ? t('kom.commonest', { cats: top.join(', ') }) : '');
+  suffix = `/${data.kommun.slug}`;
+} else {
+  const heading = t('activity.headingIn', { name: catLabel(data.category.slug, data.category.name), where: kommunName(data.kommun) });
+  title = `${heading} — ${t('activity.titleSuffix', { count: data.total })} | LocaStar`;
+  if (data.page > 1) title = t('activity.titlePaged', { title, page: data.page });
+  description = t('activity.metaLead', {
+    count: data.total,
+    name: catLabel(data.category.slug, data.category.name),
+    where: kommunName(data.kommun),
+  }) + t('activity.leadTail');
+  suffix = `/${data.kommun.slug}/${data.category.slug}`;
+  pageSuffix = data.page > 1 ? `?page=${data.page}` : '';
+}
+
+const canonical = `${origin}${enBase}${suffix}${pageSuffix}`;
+const alternates = { en: `${enBase}${suffix}`, sv: `${svBase}${suffix}` };
+
+// The index, grouped by län in the order the list arrives in (län code, then name).
+const groups: { lan: string; kommuner: KommunSummary[] }[] = [];
+if (data.kind === 'index') {
+  for (const k of data.kommuner) {
+    const lan = lanName(k);
+    const last = groups[groups.length - 1];
+    if (last && last.lan === lan) last.kommuner.push(k);
+    else groups.push({ lan, kommuner: [k] });
+  }
+  // Swedish order within a län: the database sorts Å, Ä and Ö in with A and O,
+  // which put Älvkarleby first in Uppsala län and Österåker mid-list.
+  for (const group of groups) group.kommuner.sort((a, b) => a.name.localeCompare(b.name, 'sv'));
+}
+
+const pageHref = (n: number) =>
+  data.kind === 'category' ? `${base}/${data.kommun.slug}/${data.category.slug}${n > 1 ? `?page=${n}` : ''}` : '';
+---
+
+<Base title={title} description={description} canonical={canonical} noindex={data.noindex} alternates={alternates} altSearch={pageSuffix}>
+  <SiteHeader current="categories" />
+
+  <main id="main" class="kommun">
+    <div class="wrap intro">
+      <nav class="mono crumbs" aria-label="Breadcrumb">
+        <a href={lang === 'sv' ? '/sv/' : '/'}>LocaStar</a>
+        <span aria-hidden="true">/</span>
+        {data.kind === 'index' ? (
+          <span class="here">{t('kom.crumb')}</span>
+        ) : (
+          <>
+            <a href={base}>{t('kom.crumb')}</a>
+            <span aria-hidden="true">/</span>
+            {data.kind === 'kommun' ? (
+              <span class="here">{kommunName(data.kommun)}</span>
+            ) : (
+              <>
+                <a href={`${base}/${data.kommun.slug}`}>{kommunName(data.kommun)}</a>
+                <span aria-hidden="true">/</span>
+                <span class="here">{catLabel(data.category.slug, data.category.name)}</span>
+              </>
+            )}
+          </>
+        )}
+      </nav>
+
+      {data.kind === 'index' && (
+        <>
+          <h1>{t('kom.indexHeading')}</h1>
+          <p class="lead">{t('kom.indexLead')}</p>
+        </>
+      )}
+
+      {data.kind === 'kommun' && (
+        <>
+          <h1>{t('kom.heading', { name: kommunName(data.kommun) })}</h1>
+          <p class="lead">
+            {t('kom.lead', { count: data.kommun.places, name: kommunName(data.kommun), lan: lanName(data.kommun) })}
+          </p>
+        </>
+      )}
+
+      {data.kind === 'category' && (
+        <>
+          <h1>{t('activity.headingIn', { name: catLabel(data.category.slug, data.category.name), where: kommunName(data.kommun) })}</h1>
+          <p class="lead">
+            <a href={`${base}/${data.kommun.slug}`}>{t('kom.allIn', { name: kommunName(data.kommun) })}</a>
+          </p>
+        </>
+      )}
+    </div>
+
+    {/* ---- the index: every kommun, by län ---- */}
+    {data.kind === 'index' && (
+      <div class="wrap lans">
+        {groups.map((group) => (
+          <section class="lan">
+            <h2>{group.lan}</h2>
+            <ul>
+              {group.kommuner.map((k) => (
+                <li>
+                  {k.places > 0 ? (
+                    <a href={`${base}/${k.slug}`}>
+                      <span>{k.name}</span>
+                      <span class="mono soft">{k.places}</span>
+                    </a>
+                  ) : (
+                    <span class="empty-k">
+                      <span>{k.name}</span>
+                      <span class="mono soft">{t('kom.none')}</span>
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
+    )}
+
+    {/* ---- one kommun ---- */}
+    {data.kind === 'kommun' && (
+      <>
+        {data.categories.length > 0 && (
+          <section class="wrap block">
+            <h2>{t('kom.categories')}</h2>
+            <div class="chips">
+              {data.categories.map((c) => (
+                <a class="chip" href={`${base}/${data.kommun.slug}/${c.slug}`}>
+                  {catLabel(c.slug, c.name)} <span class="mono">{c.places}</span>
+                </a>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {data.events.length > 0 && (
+          <section class="wrap block">
+            <h2>{t('kom.events')}</h2>
+            <div class="grid">
+              {data.events.map((e) => (
+                <PlaceCard
+                  href={lang === 'sv' ? `/sv/location/${e.id}` : `/location/${e.id}`}
+                  name={e.name}
+                  categorySlug={e.categorySlug}
+                  categoryName={e.categorySlug ? catLabel(e.categorySlug, e.categoryName ?? '') : e.categoryName}
+                  address={e.address}
+                  imageUrl={publicUrl(e.coverPhotoPath)}
+                  startsAt={e.startsAt}
+                />
+              ))}
+            </div>
+          </section>
+        )}
+
+        {data.best.length > 0 && (
+          <section class="wrap block">
+            <h2>{t('kom.best')}</h2>
+            <div class="grid">
+              {data.best.map((place) => (
+                <PlaceCard
+                  href={lang === 'sv' ? `/sv/location/${place.id}` : `/location/${place.id}`}
+                  name={place.name}
+                  categorySlug={place.categorySlug}
+                  categoryName={place.categorySlug ? catLabel(place.categorySlug, place.categoryName ?? '') : place.categoryName}
+                  avgRating={place.avgRating}
+                  reviewCount={place.reviewCount}
+                  address={place.address}
+                  imageUrl={publicUrl(place.coverPhotoPath)}
+                />
+              ))}
+            </div>
+          </section>
+        )}
+
+        {data.newest.length > 0 && (
+          <section class="wrap block">
+            <h2>{t('kom.newest')}</h2>
+            <div class="grid">
+              {data.newest.map((place) => (
+                <PlaceCard
+                  href={lang === 'sv' ? `/sv/location/${place.id}` : `/location/${place.id}`}
+                  name={place.name}
+                  categorySlug={place.categorySlug}
+                  categoryName={place.categorySlug ? catLabel(place.categorySlug, place.categoryName ?? '') : place.categoryName}
+                  avgRating={place.avgRating}
+                  reviewCount={place.reviewCount}
+                  address={place.address}
+                  imageUrl={publicUrl(place.coverPhotoPath)}
+                />
+              ))}
+            </div>
+          </section>
+        )}
+
+        <section class="wrap block app-line">
+          <p>{t('kom.appLine')}</p>
+          <div class="badges">
+            <StoreBadge store="apple" over="DOWNLOAD ON THE" name="App Store" href={STORE_LINKS.appStore} ready={appStoreReady} />
+            <StoreBadge store="google" over="GET IT ON" name="Google Play" href={STORE_LINKS.googlePlay} ready={googlePlayReady} />
+          </div>
+        </section>
+      </>
+    )}
+
+    {/* ---- one kommun, one category ---- */}
+    {data.kind === 'category' && (
+      <section class="wrap block">
+        {data.total > data.places.length && (
+          <p class="mono soft">
+            {t('activity.showing', { shown: data.places.length, total: data.total })}
+          </p>
+        )}
+        <div class="grid">
+          {data.places.map((place) => (
+            <PlaceCard
+              href={lang === 'sv' ? `/sv/location/${place.id}` : `/location/${place.id}`}
+              name={place.name}
+              categorySlug={data.category.slug}
+              categoryName={catLabel(data.category.slug, data.category.name)}
+              avgRating={place.avgRating}
+              reviewCount={place.reviewCount}
+              address={place.address}
+              imageUrl={publicUrl(place.coverPhotoPath)}
+            />
+          ))}
+        </div>
+        {data.pageCount > 1 && (
+          <nav class="pager" aria-label={t('activity.pagerLabel')}>
+            {data.page > 1 && <a href={pageHref(data.page - 1)} rel="prev">{t('activity.prev')}</a>}
+            <ol>
+              {Array.from({ length: data.pageCount }, (_, i) => i + 1).map((n) => (
+                <li>
+                  {n === data.page ? (
+                    <span aria-current="page">{n}</span>
+                  ) : (
+                    <a href={pageHref(n)}>{n}</a>
+                  )}
+                </li>
+              ))}
+            </ol>
+            {data.page < data.pageCount && <a href={pageHref(data.page + 1)} rel="next">{t('activity.next')}</a>}
+          </nav>
+        )}
+      </section>
+    )}
+
+    <p class="wrap attribution mono soft">{t('kom.attribution')}</p>
+  </main>
+
+  <SiteFooter />
+</Base>
+
+<style>
+  .kommun { padding-bottom: 48px; }
+  .intro { padding-top: 32px; display: flex; flex-direction: column; gap: 12px; }
+  .crumbs { display: flex; flex-wrap: wrap; gap: 8px; font-size: 12px; color: var(--text-55); }
+  .crumbs a { color: var(--text-55); text-decoration: none; }
+  .crumbs a:hover { color: var(--text); }
+  .crumbs .here { color: var(--text); }
+  h1 { margin: 0; font-family: var(--font-display); font-size: clamp(30px, 5vw, 44px); line-height: 1.1; }
+  .lead { margin: 0; font-size: 17px; line-height: 1.5; color: var(--text-55); max-width: 64ch; }
+  .lead a { color: var(--brand); }
+  .block { margin-top: 36px; display: flex; flex-direction: column; gap: 14px; }
+  h2 { margin: 0; font-family: var(--font-display); font-size: 22px; }
+
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 8px 14px; border-radius: 999px;
+    border: 1px solid var(--hairline); background: var(--surface);
+    color: var(--text); text-decoration: none; font-size: 14px;
+  }
+  .chip:hover { border-color: var(--brand); }
+  .chip .mono { color: var(--text-55); font-size: 12px; }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+    gap: 16px;
+  }
+
+  .lans {
+    margin-top: 32px;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+    gap: 28px 32px;
+  }
+  .lan h2 { font-size: 17px; margin-bottom: 8px; }
+  .lan ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+  .lan li a, .lan .empty-k {
+    display: flex; justify-content: space-between; gap: 12px;
+    padding: 6px 0; border-bottom: 1px solid var(--hairline);
+    color: var(--text); text-decoration: none; font-size: 15px;
+  }
+  .lan li a:hover span:first-child { color: var(--brand); }
+  .lan .empty-k { color: var(--text-55); }
+  .soft { color: var(--text-55); font-size: 12px; }
+
+  .app-line p { margin: 0; color: var(--text-55); }
+  .app-line .badges { display: flex; flex-wrap: wrap; gap: 10px; }
+
+  .pager { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
+  .pager ol { list-style: none; display: flex; gap: 6px; margin: 0; padding: 0; flex-wrap: wrap; }
+  .pager a, .pager span {
+    display: inline-block; min-width: 34px; padding: 6px 10px; text-align: center;
+    border-radius: 8px; border: 1px solid var(--hairline); color: var(--text); text-decoration: none;
+  }
+  .pager span[aria-current] { background: var(--brand); border-color: var(--brand); color: #fff; }
+
+  .attribution { margin-top: 40px; }
+</style>

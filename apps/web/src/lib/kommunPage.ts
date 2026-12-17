@@ -1,0 +1,143 @@
+import {
+  CATEGORY_PAGE_SIZE,
+  CITY_PAGE_MIN_PLACES,
+  KOMMUN_PAGES_LIVE,
+  KOMMUN_PAGE_MIN_PLACES,
+  fetchCategoryBySlug,
+  fetchCategoryPlaces,
+  fetchKommunCategoryCounts,
+  fetchKommunSummaries,
+  fetchMostLikedPlaces,
+  fetchNewestPlaces,
+  fetchUpcomingEvents,
+  type CategoryPlace,
+  type KommunCategoryCount,
+  type KommunSummary,
+  type UpcomingEvent,
+} from '@locastar/shared';
+
+import { anonClient } from './supabase';
+
+/*
+ * Everything a kommun page needs, worked out once for both of its addresses.
+ *
+ * The pages live at /municipality/... in English and /sv/kommun/... in
+ * Swedish (owner, 2026-12-17: both words, so both searches find them). Two
+ * route files, one loader, one view — so the two languages cannot drift apart
+ * the way two copies would.
+ *
+ *   []                     the index: every kommun, grouped by län
+ *   [kommun]               one kommun: its categories, events, best, newest
+ *   [kommun, category]     one kommun's places in one category, paged
+ */
+
+export type KommunPage =
+  | { kind: 'index'; kommuner: KommunSummary[]; noindex: boolean }
+  | {
+      kind: 'kommun';
+      kommun: KommunSummary;
+      categories: KommunCategoryCount[];
+      events: UpcomingEvent[];
+      best: CategoryPlace[];
+      newest: CategoryPlace[];
+      noindex: boolean;
+    }
+  | {
+      kind: 'category';
+      kommun: KommunSummary;
+      category: { id: string; slug: string; name: string };
+      places: CategoryPlace[];
+      total: number;
+      page: number;
+      pageCount: number;
+      noindex: boolean;
+    }
+  | { kind: 'notfound' }
+  | { kind: 'redirect'; path: string }
+  | { kind: 'unavailable' };
+
+/** The base path for a language: what comes before the kommun's slug. */
+export function kommunBase(lang: 'en' | 'sv'): string {
+  return lang === 'sv' ? '/sv/kommun' : '/municipality';
+}
+
+export async function loadKommunPage(segments: string[], rawPage: string | null): Promise<KommunPage> {
+  if (segments.length > 2) return { kind: 'notfound' };
+  const supabase = anonClient();
+
+  let kommuner: KommunSummary[];
+  try {
+    kommuner = await fetchKommunSummaries(supabase);
+  } catch (error) {
+    // A blip must not tell Google the page is gone.
+    console.error('Failed to load kommuner', error);
+    return { kind: 'unavailable' };
+  }
+
+  if (segments.length === 0) {
+    return { kind: 'index', kommuner, noindex: !KOMMUN_PAGES_LIVE };
+  }
+
+  const [kommunSlug, categorySlug] = segments;
+  const kommun = kommuner.find((k) => k.slug === kommunSlug.toLowerCase());
+  // A kommun with nothing public in it has no page: there would be nothing on it.
+  if (!kommun || kommun.places === 0) return { kind: 'notfound' };
+  if (kommunSlug !== kommun.slug) return { kind: 'redirect', path: `/${kommun.slug}${categorySlug ? `/${categorySlug}` : ''}` };
+
+  if (!categorySlug) {
+    try {
+      const [categories, events, best, newest] = await Promise.all([
+        fetchKommunCategoryCounts(supabase, kommun.code),
+        fetchUpcomingEvents(supabase, 4, null, kommun.code),
+        fetchMostLikedPlaces(supabase, 4, kommun.code),
+        fetchNewestPlaces(supabase, kommun.code, 8),
+      ]);
+      return {
+        kind: 'kommun',
+        kommun,
+        categories,
+        events,
+        best,
+        newest,
+        noindex: !KOMMUN_PAGES_LIVE || kommun.places < KOMMUN_PAGE_MIN_PLACES,
+      };
+    } catch (error) {
+      console.error('Failed to load kommun page', kommun.code, error);
+      return { kind: 'unavailable' };
+    }
+  }
+
+  const page = rawPage === null ? 1 : Number(rawPage);
+  // ?page=abc and ?page=99999 are not infinite copies of page 1.
+  if (!Number.isInteger(page) || page < 1) return { kind: 'notfound' };
+
+  try {
+    const category = await fetchCategoryBySlug(supabase, categorySlug);
+    if (!category) return { kind: 'notfound' };
+    const listing = await fetchCategoryPlaces(supabase, category.id, {
+      kommunCode: kommun.code,
+      limit: CATEGORY_PAGE_SIZE,
+      offset: (page - 1) * CATEGORY_PAGE_SIZE,
+    });
+    if (listing.total === 0) return { kind: 'notfound' };
+    const pageCount = Math.max(1, Math.ceil(listing.total / CATEGORY_PAGE_SIZE));
+    if (page > pageCount) return { kind: 'notfound' };
+    return {
+      kind: 'category',
+      kommun,
+      category: { id: category.id, slug: category.slug, name: category.name },
+      places: listing.places,
+      total: listing.total,
+      page,
+      pageCount,
+      // The same rule as the town pages: a handful of places is too thin to index.
+      noindex: !KOMMUN_PAGES_LIVE || listing.total < CITY_PAGE_MIN_PLACES,
+    };
+  } catch (error) {
+    // Asking for rows past the end (?page=9 of three) is PostgREST's PGRST103:
+    // a page that does not exist, not a database having a bad moment.
+    if ((error as { code?: string } | null)?.code === 'PGRST103') return { kind: 'notfound' };
+    console.error('Failed to load kommun category page', kommun.code, categorySlug, error);
+    return { kind: 'unavailable' };
+  }
+}

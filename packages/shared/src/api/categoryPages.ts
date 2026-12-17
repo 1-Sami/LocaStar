@@ -125,9 +125,9 @@ export function citySlug(city: string): string {
 export async function fetchCategoryPlaces(
   client: SupabaseClient,
   categoryId: string,
-  options: { city?: string; limit?: number; offset?: number } = {}
+  options: { city?: string; kommunCode?: string; limit?: number; offset?: number } = {}
 ): Promise<{ places: CategoryPlace[]; total: number }> {
-  const { city, limit = CATEGORY_PAGE_SIZE, offset = 0 } = options;
+  const { city, kommunCode, limit = CATEGORY_PAGE_SIZE, offset = 0 } = options;
 
   let query = client
     .from("locations")
@@ -141,6 +141,8 @@ export async function fetchCategoryPlaces(
     .range(offset, offset + limit - 1);
 
   if (city) query = query.eq("city", city);
+  // A kommun page's category list (0177). The column follows the pin.
+  if (kommunCode) query = query.eq("kommun_code", kommunCode);
 
   const { data, error, count } = await query;
   if (error) throw error;
@@ -478,9 +480,11 @@ export async function fetchLocationTotal(client: SupabaseClient): Promise<number
  */
 export async function fetchMostLikedPlaces(
   client: SupabaseClient,
-  limit = 4
+  limit = 4,
+  /** Only this kommun's places (0177), for its page. */
+  kommunCode: string | null = null
 ): Promise<CategoryPlace[]> {
-  const { data, error } = await client
+  let query = client
     .from("locations")
     .select(
       "id, name, address, city, avg_rating, review_count, location_photos(storage_path), location_categories(categories(slug, name))"
@@ -489,6 +493,8 @@ export async function fetchMostLikedPlaces(
     .order("avg_rating", { ascending: false })
     .order("review_count", { ascending: false })
     .limit(limit);
+  if (kommunCode) query = query.eq("kommun_code", kommunCode);
+  const { data, error } = await query;
   if (error) throw error;
 
   type Row = {
@@ -541,7 +547,9 @@ export type UpcomingEvent = CategoryPlace & {
 export async function fetchUpcomingEvents(
   client: SupabaseClient,
   limit = 4,
-  viewerId: string | null = null
+  viewerId: string | null = null,
+  /** Only this kommun's events (0177), for its page. Public ones only there. */
+  kommunCode: string | null = null
 ): Promise<UpcomingEvent[]> {
   const now = new Date().toISOString();
   let visibility = "visibility.eq.public";
@@ -558,7 +566,7 @@ export async function fetchUpcomingEvents(
       ...(sharedIds.length > 0 ? [`id.in.(${sharedIds.join(",")})`] : []),
     ].join(",");
   }
-  const { data, error } = await client
+  let query = client
     .from("locations")
     .select(
       "id, name, address, city, starts_at, expires_at, avg_rating, review_count, visibility, location_photos(storage_path), location_categories(categories(slug, name))"
@@ -570,6 +578,8 @@ export async function fetchUpcomingEvents(
     .gte("expires_at", now)
     .order("starts_at", { ascending: true })
     .limit(limit);
+  if (kommunCode) query = query.eq("kommun_code", kommunCode);
+  const { data, error } = await query;
   if (error) throw error;
 
   type Row = {

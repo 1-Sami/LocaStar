@@ -85,6 +85,15 @@ export {
   type EventGuests,
 } from "./api/privateEvents";
 export {
+  KOMMUN_PAGES_LIVE,
+  KOMMUN_PAGE_MIN_PLACES,
+  fetchKommunSummaries,
+  fetchKommunCategoryCounts,
+  fetchNewestPlaces,
+  type KommunSummary,
+  type KommunCategoryCount,
+} from "./api/kommuner";
+export {
   fetchMyPendingRoleInvitation,
   fetchPendingRoleInvitations,
   inviteToSuperuser,

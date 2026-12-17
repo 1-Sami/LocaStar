@@ -1,0 +1,27 @@
+---
+import KommunView from '../../components/KommunView.astro';
+import { kommunBase, loadKommunPage } from '../../lib/kommunPage';
+
+export const prerender = false;
+
+/*
+ * The English address of the kommun pages. The Swedish one is
+ * pages/kommun/[...path].astro; both render KommunView from the same loader.
+ * /sv/municipality/... is the header's language switch arriving from here,
+ * and goes on to the Swedish word.
+ */
+const lang = Astro.locals.lang ?? 'en';
+const path = Astro.params.path ?? '';
+if (lang === 'sv') {
+  return Astro.redirect(`${kommunBase('sv')}${path ? `/${path}` : ''}${Astro.url.search}`, 301);
+}
+
+const data = await loadKommunPage(path.split('/').filter(Boolean), Astro.url.searchParams.get('page'));
+if (data.kind === 'notfound') return new Response(null, { status: 404 });
+if (data.kind === 'unavailable') {
+  return new Response('Temporarily unavailable', { status: 503, headers: { 'Retry-After': '60' } });
+}
+if (data.kind === 'redirect') return Astro.redirect(`${kommunBase('en')}${data.path}${Astro.url.search}`, 301);
+---
+
+<KommunView data={data} />
