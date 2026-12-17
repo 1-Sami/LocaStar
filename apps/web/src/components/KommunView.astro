@@ -5,18 +5,16 @@ import Base from '../layouts/Base.astro';
 import PlaceCard from './PlaceCard.astro';
 import SiteFooter from './SiteFooter.astro';
 import SiteHeader from './SiteHeader.astro';
-import StoreBadge from './StoreBadge.astro';
 import { useTranslations } from '../i18n/ui';
 import { kommunBase, type KommunPage } from '../lib/kommunPage';
-import { appStoreReady, googlePlayReady, STORE_LINKS } from '../lib/site';
 import { anonClient } from '../lib/supabase';
 
 /*
  * The kommun pages, for both of their addresses (see lib/kommunPage.ts).
  *
  * No map: the website has none (LeafletMap.astro says why), so a kommun page
- * is lists — which is also what Google reads. A line points to the app for
- * the map. Automatic and the same for everyone: no organisation can edit it
+ * is lists — which is also what Google reads. No store badges either: the
+ * footer already carries them on every page (owner, 2026-12-17). Automatic and the same for everyone: no organisation can edit it
  * (owner, 2026-12-17); places a kommun or company manages will say so on
  * their own pages once organisation accounts exist.
  */
@@ -74,13 +72,14 @@ const canonical = `${origin}${enBase}${suffix}${pageSuffix}`;
 const alternates = { en: `${enBase}${suffix}`, sv: `${svBase}${suffix}` };
 
 // The index, grouped by län in the order the list arrives in (län code, then name).
-const groups: { lan: string; kommuner: KommunSummary[] }[] = [];
+const groups: { code: string; lan: string; places: number; kommuner: KommunSummary[] }[] = [];
 if (data.kind === 'index') {
   for (const k of data.kommuner) {
-    const lan = lanName(k);
     const last = groups[groups.length - 1];
-    if (last && last.lan === lan) last.kommuner.push(k);
-    else groups.push({ lan, kommuner: [k] });
+    if (last && last.code === k.lanCode) {
+      last.kommuner.push(k);
+      last.places += k.places;
+    } else groups.push({ code: k.lanCode, lan: lanName(k), places: k.places, kommuner: [k] });
   }
   // Swedish order within a län: the database sorts Å, Ä and Ö in with A and O,
   // which put Älvkarleby first in Uppsala län and Österåker mid-list.
@@ -144,11 +143,27 @@ const pageHref = (n: number) =>
       )}
     </div>
 
-    {/* ---- the index: every kommun, by län ---- */}
+    {/*
+      ---- the index: län on the left, that län's kommuner on the right ----
+
+      Every kommun is in the HTML, not fetched on click, so Google and a visitor
+      without JavaScript still get all 290 links. Without the script every
+      panel shows, one under the other, and the län list jumps to them. The
+      script hides all but the chosen one and keeps it in the address (#lan-01)
+      so Back and a shared link return to the same län.
+    */}
     {data.kind === 'index' && (
-      <div class="wrap lans">
+      <div class="wrap lans" data-lans>
+        <nav class="lan-list" aria-label={t('kom.lanLabel')}>
+          {groups.map((group, i) => (
+            <a href={`#lan-${group.code}`} data-lan={group.code} aria-current={i === 0 ? 'true' : undefined}>
+              <span>{group.lan}</span>
+              <span class="mono soft">{group.places}</span>
+            </a>
+          ))}
+        </nav>
         {groups.map((group) => (
-          <section class="lan">
+          <section class="lan" id={`lan-${group.code}`} data-panel={group.code}>
             <h2>{group.lan}</h2>
             <ul>
               {group.kommuner.map((k) => (
@@ -247,13 +262,6 @@ const pageHref = (n: number) =>
           </section>
         )}
 
-        <section class="wrap block app-line">
-          <p>{t('kom.appLine')}</p>
-          <div class="badges">
-            <StoreBadge store="apple" over="DOWNLOAD ON THE" name="App Store" href={STORE_LINKS.appStore} ready={appStoreReady} />
-            <StoreBadge store="google" over="GET IT ON" name="Google Play" href={STORE_LINKS.googlePlay} ready={googlePlayReady} />
-          </div>
-        </section>
       </>
     )}
 
@@ -305,6 +313,36 @@ const pageHref = (n: number) =>
   <SiteFooter />
 </Base>
 
+<script>
+  const root = document.querySelector<HTMLElement>('[data-lans]');
+  if (root) {
+    const links = [...root.querySelectorAll<HTMLAnchorElement>('[data-lan]')];
+    const panels = [...root.querySelectorAll<HTMLElement>('[data-panel]')];
+    const show = (code: string) => {
+      for (const p of panels) p.hidden = p.dataset.panel !== code;
+      for (const a of links) {
+        if (a.dataset.lan === code) a.setAttribute('aria-current', 'true');
+        else a.removeAttribute('aria-current');
+      }
+    };
+    root.classList.add('js');
+    const fromHash = location.hash.replace('#lan-', '');
+    show(panels.some((p) => p.dataset.panel === fromHash) ? fromHash : (links[0]?.dataset.lan ?? ''));
+    for (const a of links) {
+      a.addEventListener('click', (e) => {
+        e.preventDefault();
+        const code = a.dataset.lan ?? '';
+        show(code);
+        history.replaceState(null, '', `#lan-${code}`);
+        // On a phone the list sits above the kommuner; bring them into view.
+        if (window.matchMedia('(max-width: 760px)').matches) {
+          root.querySelector(`[data-panel="${code}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }
+      });
+    }
+  }
+</script>
+
 <style>
   .kommun { padding-bottom: 48px; }
   .intro { padding-top: 32px; display: flex; flex-direction: column; gap: 12px; }
@@ -337,11 +375,31 @@ const pageHref = (n: number) =>
   .lans {
     margin-top: 32px;
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-    gap: 28px 32px;
+    grid-template-columns: minmax(220px, 300px) 1fr;
+    gap: 28px 40px;
+    align-items: start;
   }
-  .lan h2 { font-size: 17px; margin-bottom: 8px; }
-  .lan ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+  .lan-list {
+    display: flex; flex-direction: column;
+    position: sticky; top: 110px;
+    border-top: 1px solid var(--hairline);
+  }
+  .lan-list a {
+    display: flex; justify-content: space-between; gap: 12px;
+    padding: 9px 12px; border-bottom: 1px solid var(--hairline);
+    color: var(--text); text-decoration: none; font-size: 15px;
+  }
+  .lan-list a:hover { color: var(--brand); }
+  .lan-list a[aria-current] { background: var(--surface); color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
+  /* Without the script every panel shows, stacked in the right-hand column. */
+  .lans:not(.js) .lan { grid-column: 2; }
+  .lans:not(.js) .lan + .lan { margin-top: 12px; }
+  .lan[hidden] { display: none; }
+  .lan h2 { font-size: 22px; margin-bottom: 12px; }
+  .lan ul {
+    list-style: none; margin: 0; padding: 0;
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); column-gap: 32px;
+  }
   .lan li a, .lan .empty-k {
     display: flex; justify-content: space-between; gap: 12px;
     padding: 6px 0; border-bottom: 1px solid var(--hairline);
@@ -351,8 +409,15 @@ const pageHref = (n: number) =>
   .lan .empty-k { color: var(--text-55); }
   .soft { color: var(--text-55); font-size: 12px; }
 
-  .app-line p { margin: 0; color: var(--text-55); }
-  .app-line .badges { display: flex; flex-wrap: wrap; gap: 10px; }
+  /* A phone: the län become chips above the list rather than a column beside it. */
+  @media (max-width: 760px) {
+    .lans { grid-template-columns: 1fr; }
+    .lans:not(.js) .lan { grid-column: 1; }
+    .lan-list { position: static; flex-direction: row; flex-wrap: wrap; gap: 6px; border-top: 0; }
+    .lan-list a { border: 1px solid var(--hairline); border-radius: 999px; padding: 6px 12px; font-size: 14px; }
+    .lan-list a[aria-current] { box-shadow: none; border-color: var(--accent); }
+    .lan { scroll-margin-top: 90px; }
+  }
 
   .pager { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
   .pager ol { list-style: none; display: flex; gap: 6px; margin: 0; padding: 0; flex-wrap: wrap; }

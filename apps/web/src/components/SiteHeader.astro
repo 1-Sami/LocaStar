@@ -82,15 +82,24 @@ const initial = signedInName ? signedInName.trim().charAt(0).toUpperCase() : '';
         </span>
       </a>
 
-      <nav class="nav" aria-label={t('nav.menuLabel')}>
-        {
-          NAV.map((item) => (
-            <a class={`nav-link${current === item.key ? ' on' : ''}`} href={p(item.href)}>
-              {item.label}
-            </a>
-          ))
-        }
-      </nav>
+      {/*
+        Add a place sits with the navigation, small, rather than as the big
+        button at the far right (owner, 2026-12-17) — the far right is where
+        you are, the account. Outside the <nav> so it stays in the row when
+        the links fold into the menu at 1100px.
+      */}
+      <div class="navrow">
+        <nav class="nav" aria-label={t('nav.menuLabel')}>
+          {
+            NAV.map((item) => (
+              <a class={`nav-link${current === item.key ? ' on' : ''}`} href={p(item.href)}>
+                {item.label}
+              </a>
+            ))
+          }
+        </nav>
+        <a class="cta" href={p('/add')}>{t('nav.addPlace')}</a>
+      </div>
     </div>
 
     <div class="actions">
@@ -102,6 +111,7 @@ const initial = signedInName ? signedInName.trim().charAt(0).toUpperCase() : '';
 
       <ThemeToggle />
 
+      {/* Last in the row, so the account is always at the far right. */}
       {
         signedInName ? (
           <a class="me" href={p('/account')} aria-label={`${t('nav.account')} — ${signedInName}`}>
@@ -116,8 +126,6 @@ const initial = signedInName ? signedInName.trim().charAt(0).toUpperCase() : '';
           <a class="signin" href={p('/auth/sign-in')}>{t('nav.signIn')}</a>
         )
       }
-
-      <a class="cta" href={p('/add')}>{t('nav.addPlace')}</a>
 
       {/*
         The same links again, for the widths where the row above does not fit.
@@ -236,6 +244,13 @@ const initial = signedInName ? signedInName.trim().charAt(0).toUpperCase() : '';
     color: var(--accent);
   }
 
+  .navrow {
+    display: flex;
+    align-items: center;
+    gap: 32px;
+    min-width: 0;
+  }
+
   .nav {
     display: flex;
     gap: 32px;
@@ -340,11 +355,14 @@ const initial = signedInName ? signedInName.trim().charAt(0).toUpperCase() : '';
   /* Black on accent, never white — roughly 9:1, and white would fail. */
   .cta {
     font-weight: 600;
-    font-size: 16px;
+    font-size: 14px;
+    line-height: 1;
+    white-space: nowrap;
     color: var(--page);
     background: var(--accent);
-    padding: 14px 24px;
-    border-radius: 9px;
+    padding: 8px 13px;
+    border-radius: 7px;
+    flex: none;
   }
 
   .cta:hover {
@@ -450,6 +468,35 @@ const initial = signedInName ? signedInName.trim().charAt(0).toUpperCase() : '';
     color: var(--text-42);
   }
 
+  /*
+   * Just above the fold, the full row only fits if it tightens. Measured at
+   * 1101px in Swedish, signed in: with Add a place moved beside the links,
+   * it ran into the language switch. Smaller gaps, and the account shows as
+   * its picture alone — still at the far right, still the way to it.
+   */
+  @media (max-width: 1320px) {
+    .left {
+      gap: 28px;
+    }
+
+    .navrow,
+    .nav {
+      gap: 22px;
+    }
+
+    .nav-link {
+      font-size: 16px;
+    }
+
+    .actions {
+      gap: 14px;
+    }
+
+    .me-name {
+      display: none;
+    }
+  }
+
   @media (max-width: 1100px) {
     .nav {
       display: none;
@@ -458,6 +505,11 @@ const initial = signedInName ? signedInName.trim().charAt(0).toUpperCase() : '';
     /* Only now, so the button never sits beside the row it stands in for. */
     .menu {
       display: block;
+    }
+
+    /* The links have left the row, so the name fits again. */
+    .me-name {
+      display: inline;
     }
   }
 
