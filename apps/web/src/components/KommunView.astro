@@ -71,7 +71,8 @@ if (data.kind === 'index') {
 const canonical = `${origin}${enBase}${suffix}${pageSuffix}`;
 const alternates = { en: `${enBase}${suffix}`, sv: `${svBase}${suffix}` };
 
-// The index, grouped by län in the order the list arrives in (län code, then name).
+// The index, grouped by län. The list arrives in län-code order, which keeps
+// each län together; both levels are re-sorted alphabetically below.
 const groups: { code: string; lan: string; places: number; kommuner: KommunSummary[] }[] = [];
 if (data.kind === 'index') {
   for (const k of data.kommuner) {
@@ -84,6 +85,8 @@ if (data.kind === 'index') {
   // Swedish order within a län: the database sorts Å, Ä and Ö in with A and O,
   // which put Älvkarleby first in Uppsala län and Österåker mid-list.
   for (const group of groups) group.kommuner.sort((a, b) => a.name.localeCompare(b.name, 'sv'));
+  // The län themselves alphabetically too, not in SCB code order (owner, 2026-12-17).
+  groups.sort((a, b) => a.lan.localeCompare(b.lan, 'sv'));
 }
 
 const pageHref = (n: number) =>
