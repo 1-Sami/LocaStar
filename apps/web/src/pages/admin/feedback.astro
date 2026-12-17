@@ -98,7 +98,7 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
   <SiteHeader />
 
   <main class="wrap">
-    <AdminNav current="feedback" isAdmin={true} />
+    <AdminNav current="feedback" isAdmin={isAdmin} />
 
     <header class="head">
       <p class="mono kicker">{t('mod.kicker')}</p>
