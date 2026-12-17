@@ -331,9 +331,12 @@ export default function EditLocationScreen() {
    * ends now (migration 0132); what is left is the honest question of whether
    * this row is yours at all.
    */
+  // A superuser, admin or partner may edit any *public* place. Someone else's
+  // private event is not theirs even when they are invited to it (0178).
+  const staffMayEdit = canEditAnyPlace && !isPrivate;
   const cannotEdit = Boolean(
     permissions &&
-      !canEditAnyPlace &&
+      !staffMayEdit &&
       !(session && permissions.isVerified && permissions.claimedBy === session.user.id) &&
       !(session && permissions.createdBy === session.user.id) &&
       !permissions.isCohost
@@ -345,7 +348,7 @@ export default function EditLocationScreen() {
    * after the fact, so without this its pictures were fixed at creation.
    */
   const canAddPhotos =
-    canEditAnyPlace ||
+    staffMayEdit ||
     Boolean(isPrivate && permissions && (permissions.isCohost || (session && permissions.createdBy === session.user.id)));
 
   // A name and an address are what make a place findable, so editing must not

@@ -60,7 +60,9 @@ const role = profile?.role ?? 'user';
  * their own; a verified owner may correct the place they proved is theirs.
  */
 const canEdit =
-  canEditAnyLocation(role) ||
+  // Any *public* place: someone else's private event is not a partner's or a
+  // moderator's to edit, even when they are invited to it (0178).
+  (canEditAnyLocation(role) && location.visibility !== 'private') ||
   location.created_by === user.id ||
   (location.is_verified && location.claimed_by === user.id) ||
   // A co-host of a private event edits it like its host (0176).

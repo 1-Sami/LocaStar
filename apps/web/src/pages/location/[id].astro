@@ -399,7 +399,9 @@ if (hasSession) {
       location.created_by === user.id && (location.visibility === 'private' || location.status === 'past');
     // A partner looks after a place's facts, which includes which photo leads
     // it — but not taking anybody's photo or review down. That stays moderation.
-    canSetCover = canEditAnyLocation(profile?.role ?? 'user');
+    // Public places only: someone else's private event is not theirs even when
+    // they are invited to it (0178).
+    canSetCover = canEditAnyLocation(profile?.role ?? 'user') && location.visibility !== 'private';
     canEditThis =
       canSetCover ||
       location.created_by === user.id ||

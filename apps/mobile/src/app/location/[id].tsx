@@ -416,8 +416,12 @@ export default function LocationDetailScreen() {
 
   // Reordering is limited to moderators and the verified owner. RLS enforces
   // the same rule (0072), so this only decides whether the control is shown.
+  // A superuser, admin or partner may edit any *public* place. Someone else's
+  // private event is not theirs even when they are invited to it (0178).
+  const staffMayEdit = canEditAnyPlace && location.visibility !== 'private';
+
   const canReorderPhotos =
-    canEditAnyPlace || Boolean(session && location.claimed_by === session.user.id && location.is_verified);
+    staffMayEdit || Boolean(session && location.claimed_by === session.user.id && location.is_verified);
 
   // Suppressed when useUserLocation is on its Stockholm fallback: that is a
   // stand-in so search has somewhere to look from, and quoting a distance
@@ -438,7 +442,7 @@ export default function LocationDetailScreen() {
    */
   const isCreator = Boolean(session && location.created_by === session.user.id);
   const canEditLocation =
-    canEditAnyPlace ||
+    staffMayEdit ||
     Boolean(session && location.is_verified && location.claimed_by === session.user.id) ||
     isCreator ||
     // A co-host edits details and photos, never deletes (0176).
