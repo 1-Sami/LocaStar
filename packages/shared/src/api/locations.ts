@@ -317,6 +317,12 @@ export type LocationSubmission = {
   /** A private event's two guest switches (0171, 0173), set as it is created. */
   guestsSeeList?: boolean;
   guestsCanInvite?: boolean;
+  /**
+   * Added on behalf of an organisation the person manages (0182, 0184): the
+   * place is then verified and the organisation's from the start. Public
+   * places only — the database refuses it on a private event.
+   */
+  organisationId?: string | null;
 };
 
 export async function submitLocation(client: SupabaseClient, input: LocationSubmission): Promise<string> {
@@ -345,6 +351,7 @@ export async function submitLocation(client: SupabaseClient, input: LocationSubm
       available_summer: input.availableSummer ?? false,
       available_winter: input.availableWinter ?? false,
       is_free: input.isFree ?? null,
+      ...(input.organisationId ? { organisation_id: input.organisationId } : {}),
       ...(input.guestsSeeList !== undefined ? { guests_see_guest_list: input.guestsSeeList } : {}),
       ...(input.guestsCanInvite !== undefined ? { guests_can_invite: input.guestsCanInvite } : {}),
     })

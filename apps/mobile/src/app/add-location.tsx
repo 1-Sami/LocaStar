@@ -2,11 +2,13 @@ import {
   addLocationPhoto,
   canEditAnyLocation,
   fetchCategories,
+  fetchMyOrganisations,
   fetchNearbyLocations,
   submitBusinessClaim,
   submitLocation,
   type Category,
   type LocationKind,
+  type MyOrganisation,
   type NearbyLocation,
   type OpeningHours,
 } from '@locastar/shared';
@@ -121,6 +123,11 @@ export default function AddLocationScreen() {
   const [geocodedCountry, setGeocodedCountry] = useState<string | null>(null);
   const [visibleAsCreator, setVisibleAsCreator] = useState<boolean | null>(null);
   const [isOwner, setIsOwner] = useState<boolean | null>(null);
+  // Staff adding one of their organisation's own places or events (0184).
+  // Only the first organisation is offered: almost everyone is in one, and
+  // the website's form lists them all for the rare person in several.
+  const [myOrg, setMyOrg] = useState<MyOrganisation | null>(null);
+  const [asOrg, setAsOrg] = useState<boolean | null>(null);
   const [availableSummer, setAvailableSummer] = useState(false);
   const [availableWinter, setAvailableWinter] = useState(false);
   // Three-valued, like the column behind it: free, costs money, or unsaid.
@@ -204,6 +211,17 @@ export default function AddLocationScreen() {
         setCategoriesFailed(true);
       });
   }, []);
+
+  useEffect(() => {
+    if (!session) return;
+    fetchMyOrganisations(supabase)
+      // The same rule as org_may_manage, which the insert policy asks.
+      .then((orgs) => setMyOrg(orgs.find((o) => o.role === 'admin' || o.plan !== 'ended') ?? null))
+      // Not worth a message: without it the form is the ordinary one.
+      .catch((err) => console.error('Failed to load organisations', err));
+  }, [session]);
+
+  const addingAsOrg = !isPrivate && myOrg !== null && asOrg === true;
 
   // Nothing in the schema stops two people adding the same court, which would
   // split its reviews and rating across two listings. We can't reliably detect
@@ -401,7 +419,8 @@ export default function AddLocationScreen() {
         pinCoords &&
         emailValid &&
         (isPrivate || otherCategoryValid) &&
-        (isPrivate || (visibleAsCreator !== null && isOwner !== null)) &&
+        (isPrivate || myOrg === null || asOrg !== null) &&
+        (isPrivate || (visibleAsCreator !== null && (addingAsOrg || isOwner !== null))) &&
         (!isActivity || (startDate && endDate && !dateError))
     ) && !submitting;
 
@@ -438,6 +457,7 @@ export default function AddLocationScreen() {
         availableSummer: !isPrivate && availableSummer,
         availableWinter: !isPrivate && availableWinter,
         isFree: isPrivate ? null : isFree,
+        organisationId: addingAsOrg && myOrg ? myOrg.id : null,
         ...(isPrivate ? { guestsSeeList, guestsCanInvite } : {}),
         }));
       createdLocationId.current = locationId;
@@ -451,7 +471,9 @@ export default function AddLocationScreen() {
         uploadedPhotoCount.current = index + 1;
       }
 
-      if (isOwner && !isPrivate) {
+      // Added as the organisation it is verified already; a claim would only
+      // put a pointless request in the admin queue.
+      if (isOwner && !isPrivate && !addingAsOrg) {
         // Previously swallowed: the person said they own the place, the claim
         // failed, and they were told everything succeeded. Report it instead —
         // the location itself is already saved, so this isn't fatal.
@@ -902,13 +924,26 @@ export default function AddLocationScreen() {
               them, and the host needs no verifying — see isPrivate above. */}
           {!isPrivate && (
             <>
+              {myOrg && (
+                <YesNoRow
+                  label={t('addLocation.addAsOrg', { name: myOrg.name })}
+                  value={asOrg}
+                  onChange={setAsOrg}
+                  yesLabel={myOrg.name}
+                  noLabel={t('addLocation.addAsMe')}
+                  help={t('addLocation.addAsOrgHelp')}
+                />
+              )}
+
               <YesNoRow
                 label={t('addLocation.visibleAsCreator')}
                 value={visibleAsCreator}
                 onChange={setVisibleAsCreator}
               />
 
-              <YesNoRow label={t(`addLocation.areYouOwner.${kindKey}`)} value={isOwner} onChange={setIsOwner} />
+              {!addingAsOrg && (
+                <YesNoRow label={t(`addLocation.areYouOwner.${kindKey}`)} value={isOwner} onChange={setIsOwner} />
+              )}
             </>
           )}
 

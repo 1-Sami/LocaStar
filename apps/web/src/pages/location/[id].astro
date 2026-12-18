@@ -955,7 +955,10 @@ const seasonLabel =
           */}
           {verifiedOwner && (
             <div class="card owner">
-              <span class="mono label">{t('loc.verifiedOwner')}</span>
+              {/* An organisation's event says who arranges it (2026-12-17). */}
+              <span class="mono label">
+                {location.organisation_slug && location.kind === 'activity' ? t('loc.arrangedBy') : t('loc.verifiedOwner')}
+              </span>
               {/* An organisation, when one manages it, links to its own page with
                   all its places (owner, 2026-12-18); otherwise the person whose
                   claim was approved. */}

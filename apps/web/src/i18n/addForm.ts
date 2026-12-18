@@ -80,6 +80,10 @@ export interface AddFormCopy {
   showCreator: string;
   isOwnerPlace: string;
   isOwnerEvent: string;
+  publishAs: string;
+  publishAsMe: string;
+  publishAsHint: string;
+  errPublishAs: string;
   yes: string;
   no: string;
   // submit
@@ -184,6 +188,10 @@ export const ADD_FORM: Record<'en' | 'sv', AddFormCopy> = {
     showCreator: 'Show your username as the one who added it?',
     isOwnerPlace: 'Are you the owner of the place?',
     isOwnerEvent: 'Are you the organiser of the event?',
+    publishAs: 'Add it as',
+    publishAsMe: 'Myself',
+    publishAsHint: 'Added as your organisation, it is verified at once, shows "Managed by" with your organisation\'s name, and everyone in the organisation can keep it up to date.',
+    errPublishAs: 'You cannot add places for that organisation.',
     yes: 'Yes',
     no: 'No',
     submitPlace: 'Submit place',
@@ -282,6 +290,10 @@ export const ADD_FORM: Record<'en' | 'sv', AddFormCopy> = {
     showCreator: 'Visa ditt användarnamn som den som lade till det?',
     isOwnerPlace: 'Är du ägare till platsen?',
     isOwnerEvent: 'Är du arrangör av evenemanget?',
+    publishAs: 'Lägg till som',
+    publishAsMe: 'Mig själv',
+    publishAsHint: 'Tillagd som er organisation blir den verifierad direkt, visar "Förvaltas av" med organisationens namn, och alla i organisationen kan hålla den uppdaterad.',
+    errPublishAs: 'Du kan inte lägga till platser för den organisationen.',
     yes: 'Ja',
     no: 'Nej',
     submitPlace: 'Skicka in plats',

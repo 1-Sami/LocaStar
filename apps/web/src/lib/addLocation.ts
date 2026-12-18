@@ -60,7 +60,7 @@ export type AddOutcome =
 const ECHOED = [
   'kind', 'name', 'category', 'otherDetail', 'locmode', 'street', 'area', 'coords',
   'summer', 'winter', 'price', 'description', 'open247', 'website', 'phone', 'email',
-  'startDate', 'endDate', 'publishDate', 'visibility', 'showCreator', 'isOwner', 'seeList', 'canInvite',
+  'startDate', 'endDate', 'publishDate', 'visibility', 'showCreator', 'isOwner', 'seeList', 'canInvite', 'publishAs',
   ...DAY_KEYS.flatMap((d) => [`${d}Open`, `${d}Close`]),
 ];
 
@@ -72,8 +72,10 @@ export async function addFromForm(args: {
   categories: Category[];
   copy: AddFormCopy;
   lang: 'en' | 'sv';
+  /** Organisations this person may add places for; empty for most people. */
+  organisationIds: string[];
 }): Promise<AddOutcome> {
-  const { form, supabase, userId, isModerator, categories, copy, lang } = args;
+  const { form, supabase, userId, isModerator, categories, copy, lang, organisationIds } = args;
 
   const values: Record<string, string> = {};
   for (const key of ECHOED) values[key] = String(form.get(key) ?? '').trim();
@@ -87,6 +89,9 @@ export async function addFromForm(args: {
   const isEvent = values.kind === 'activity' || isPrivate;
   const category = categories.find((c) => c.id === values.category);
   const mode: LocationMode = values.locmode === 'coords' ? 'coords' : 'address';
+  // Added as an organisation, the ownership question has its answer already:
+  // the place is the organisation's, verified, and nobody needs to claim it.
+  const organisationId = !isPrivate && values.publishAs ? values.publishAs : null;
 
   // ---- what the database would refuse, said first ----------------------
   if (!values.name) return fail(copy.errName);
@@ -95,7 +100,11 @@ export async function addFromForm(args: {
   if (!isPrivate && !category) return fail(copy.errCategory);
   if (!isPrivate && category?.slug === 'other' && !values.otherDetail) return fail(copy.errOtherDetail);
   if (mode === 'address' ? !values.street || !values.area : !values.coords) return fail(copy.errLocation);
-  if (!isPrivate && (!['yes', 'no'].includes(values.showCreator) || !['yes', 'no'].includes(values.isOwner))) {
+  if (organisationId && !organisationIds.includes(organisationId)) return fail(copy.errPublishAs);
+  if (
+    !isPrivate &&
+    (!['yes', 'no'].includes(values.showCreator) || (!organisationId && !['yes', 'no'].includes(values.isOwner)))
+  ) {
     return fail(copy.errChoose);
   }
   if (isEvent && values.email && !EMAIL.test(values.email)) return fail(copy.errEmail);
@@ -166,6 +175,7 @@ export async function addFromForm(args: {
       availableSummer: !isPrivate && values.summer === '1',
       availableWinter: !isPrivate && values.winter === '1',
       isFree: isPrivate ? null : values.price === 'free' ? true : values.price === 'paid' ? false : null,
+      organisationId,
       ...(isPrivate ? { guestsSeeList: values.seeList === '1', guestsCanInvite: values.canInvite === '1' } : {}),
     });
   } catch (error) {
@@ -192,7 +202,7 @@ export async function addFromForm(args: {
   const photosFailed = !(await uploadPhotos(supabase, id, userId, photos));
 
   let claimFailed = false;
-  if (values.isOwner === 'yes' && !isPrivate) {
+  if (values.isOwner === 'yes' && !isPrivate && !organisationId) {
     try {
       await submitBusinessClaim(supabase, id, userId, null);
     } catch (error) {

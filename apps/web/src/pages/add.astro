@@ -4,9 +4,11 @@ import {
   categoryName,
   DAY_KEYS,
   fetchCategories,
+  fetchMyOrganisations,
   fetchProfile,
   isModeratorRole,
   type Category,
+  type MyOrganisation,
 } from '@locastar/shared';
 import SiteFooter from '../components/SiteFooter.astro';
 import SiteHeader from '../components/SiteHeader.astro';
@@ -51,13 +53,18 @@ let photoOptional = false;
 let error: string | null = null;
 let values: Record<string, string> = {};
 let repick = false;
+// Organisations this person may add places for: admins always, staff while
+// the plan runs — the same rule as org_may_manage, which the insert policy asks.
+let myOrgs: MyOrganisation[] = [];
 
 if (user) {
-  const [cats, profile] = await Promise.all([
+  const [cats, profile, orgs] = await Promise.all([
     fetchCategories(supabase).catch(() => [] as Category[]),
     fetchProfile(supabase, user.id).catch(() => null),
+    fetchMyOrganisations(supabase).catch(() => [] as MyOrganisation[]),
   ]);
   categories = cats;
+  myOrgs = orgs.filter((o) => o.role === 'admin' || o.plan !== 'ended');
   isModerator = isModeratorRole(profile?.role ?? 'user');
   // A moderator may add without a photo: they often add from a list or a
   // report, not while standing there.
@@ -72,6 +79,7 @@ if (user) {
       categories,
       copy,
       lang,
+      organisationIds: myOrgs.map((o) => o.id),
     });
     if (outcome.ok) {
       const note = new URLSearchParams({ added: outcome.pinnedBy });
@@ -381,6 +389,25 @@ const isCoords = v('locmode') === 'coords';
           {/* ---- who: not asked for a private event — the host is the host,
                and guests must see who invited them ---- */}
           <fieldset class="block not-private">
+            {myOrgs.length > 0 && (
+              <>
+                <p class="label question">{copy.publishAs}</p>
+                <div class="pills">
+                  <label class="pill">
+                    <input type="radio" name="publishAs" value="" checked={!v('publishAs')} />
+                    <span>{copy.publishAsMe}</span>
+                  </label>
+                  {myOrgs.map((o) => (
+                    <label class="pill">
+                      <input type="radio" name="publishAs" value={o.id} checked={v('publishAs') === o.id} />
+                      <span>{o.name}</span>
+                    </label>
+                  ))}
+                </div>
+                <p class="hint">{copy.publishAsHint}</p>
+              </>
+            )}
+
             <p class="label question">{copy.showCreator} *</p>
             <div class="pills">
               <label class="pill">
@@ -393,19 +420,21 @@ const isCoords = v('locmode') === 'coords';
               </label>
             </div>
 
-            <p class="label question">
-              <span class="place-only">{copy.isOwnerPlace} *</span>
-              <span class="event-only">{copy.isOwnerEvent} *</span>
-            </p>
-            <div class="pills">
-              <label class="pill">
-                <input type="radio" name="isOwner" value="yes" checked={v('isOwner') === 'yes'} />
-                <span>{copy.yes}</span>
-              </label>
-              <label class="pill">
-                <input type="radio" name="isOwner" value="no" checked={v('isOwner') === 'no'} />
-                <span>{copy.no}</span>
-              </label>
+            <div class="owner-block">
+              <p class="label question owner-question">
+                <span class="place-only">{copy.isOwnerPlace} *</span>
+                <span class="event-only">{copy.isOwnerEvent} *</span>
+              </p>
+              <div class="pills">
+                <label class="pill">
+                  <input type="radio" name="isOwner" value="yes" checked={v('isOwner') === 'yes'} />
+                  <span>{copy.yes}</span>
+                </label>
+                <label class="pill">
+                  <input type="radio" name="isOwner" value="no" checked={v('isOwner') === 'no'} />
+                  <span>{copy.no}</span>
+                </label>
+              </div>
             </div>
           </fieldset>
 
@@ -730,5 +759,11 @@ const isCoords = v('locmode') === 'coords';
     .cards { grid-template-columns: 1fr; }
     .dates { grid-template-columns: 1fr; }
     .hours-row { grid-template-columns: 84px 1fr auto 1fr; }
+  }
+  /* Added as an organisation, the place is the organisation's and verified,
+     so "are you the owner?" has nothing left to ask. Hidden without a script;
+     the server ignores the answer either way. */
+  .block:has(input[name='publishAs']:not([value='']):checked) .owner-block {
+    display: none;
   }
 </style>

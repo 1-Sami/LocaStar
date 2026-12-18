@@ -1,5 +1,6 @@
 ---
 import {
+  adminListPlaceRequests,
   fetchOpenBusinessClaims,
   resolveBusinessClaim,
   fetchHandledListReports,
@@ -154,13 +155,18 @@ const showHandled = Astro.url.searchParams.get('handled') === '1';
 
 const isAdmin = role === 'admin';
 
-const [openLocations, openReviews, openLists, openClaims] = await Promise.all([
+const [openLocations, openReviews, openLists, openClaims, orgRequests] = await Promise.all([
   fetchOpenLocationReports(supabase).catch(() => []),
   fetchOpenReviewReports(supabase).catch(() => []),
   fetchOpenListReports(supabase).catch(() => []),
   // Claims are an admin decision — a superuser moderating content has no
   // business handing a business listing to somebody.
   isAdmin ? fetchOpenBusinessClaims(supabase).catch(() => []) : Promise.resolve([]),
+  // Organisation place requests (0184) are decided on the Organisations page,
+  // but they are the same kind of decision as a claim — who controls a place —
+  // so the Claims tab counts them and points there rather than letting them
+  // wait unseen on a page the owner has no daily reason to open.
+  isAdmin ? adminListPlaceRequests(supabase, true, 100).catch(() => []) : Promise.resolve([]),
 ]);
 
 const handled = showHandled && tab !== 'claim'
@@ -176,7 +182,7 @@ const tabs = [
   { key: 'location', label: t('mod.tabPlaces'), count: openLocations.length },
   { key: 'review', label: t('mod.tabReviews'), count: openReviews.length },
   { key: 'list', label: t('mod.tabLists'), count: openLists.length },
-  ...(isAdmin ? [{ key: 'claim', label: t('mod.tabClaims'), count: openClaims.length }] : []),
+  ...(isAdmin ? [{ key: 'claim', label: t('mod.tabClaims'), count: openClaims.length + orgRequests.length }] : []),
 ];
 
 const origin = Astro.site?.origin ?? Astro.url.origin;
@@ -378,7 +384,14 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
 
     {tab === 'claim' && isAdmin && (
       <section class="queue">
-        {openClaims.length === 0 ? (
+        {orgRequests.length > 0 && (
+          <a class="org-requests" href={`${p('/admin/organisations')}#requests`}>
+            {lang === 'sv'
+              ? `${orgRequests.length} platsbegäran från organisationer väntar →`
+              : `${orgRequests.length} organisation place request${orgRequests.length === 1 ? '' : 's'} waiting →`}
+          </a>
+        )}
+        {openClaims.length === 0 && orgRequests.length === 0 ? (
           <p class="empty">{t('mod.empty')}</p>
         ) : (
           openClaims.map((claim) => (
@@ -496,6 +509,7 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
   .tab.on .count { color: var(--brand-light); }
 
   .queue { display: flex; flex-direction: column; gap: 18px; }
+  .org-requests { padding: 13px 16px; border-radius: 9px; background: rgba(232, 169, 59, .14); color: var(--accent); font-weight: 600; text-decoration: none; }
   .empty { color: var(--text-55); margin: 0; }
 
   .card {

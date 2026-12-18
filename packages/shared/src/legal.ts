@@ -90,6 +90,10 @@ export const PRIVACY_POLICY: LegalDocument = {
           kind: "text",
           text: "Locations and activities you add, your reviews, your username and profile picture, and any list you mark as public are visible to other people using LocaStar. Private activities and private lists are visible only to you and to anyone you share them with. If the host of a private activity chooses, the people invited can also see each other’s usernames. A co-host the host appoints can see everyone invited to that activity. If someone reports a private activity, or a photo or review on it, our moderators can see that activity, its photos and its reviews so they can handle the report. Your email address, saved places and favourites are never shown to other users.",
         },
+        {
+          kind: "text",
+          text: "If you join an organisation’s account as staff, that organisation’s admin can see your username, the changes you make to the organisation’s places and the reports you file about them, so the organisation has a record of the work done in its name. Nobody in the organisation can see anything else about your account.",
+        },
       ],
     },
     {
@@ -163,7 +167,7 @@ export const PRIVACY_POLICY: LegalDocument = {
 export const TERMS_OF_SERVICE: LegalDocument = {
   slug: "terms",
   title: "Terms of Service",
-  lastUpdated: "17 August 2026",
+  lastUpdated: "18 December 2026",
   sections: [
     {
       title: "Who these terms are with",
@@ -200,6 +204,7 @@ export const TERMS_OF_SERVICE: LegalDocument = {
             "upload photos you do not have the right to use, or that show identifiable people without their agreement",
             "post someone’s private information, or use LocaStar to advertise, spam or scam",
             "add a private location or activity that is unlawful, or that you do not have the right to organise",
+            "act for an organisation you do not represent, or claim a place or event that is not yours",
           ],
         },
       ],
@@ -214,6 +219,23 @@ export const TERMS_OF_SERVICE: LegalDocument = {
         {
           kind: "text",
           text: "A restriction can be temporary or permanent. While restricted you can still sign in and browse, but you cannot post reviews, add places, share, or send requests. Every moderator action is recorded. If you think a decision was wrong, email {{support}} and we will look at it again.",
+        },
+      ],
+    },
+    {
+      title: "Organisation accounts",
+      blocks: [
+        {
+          kind: "text",
+          text: "An organisation — a municipality, a club, a company — can have an account to look after the places and events it runs. We open one only after confirming, through contact details we find ourselves, that the people asking really speak for the organisation, and we move a place to it only once we are satisfied the place is the organisation’s. Being located inside a municipality does not make a place the municipality’s.",
+        },
+        {
+          kind: "text",
+          text: "A place an organisation manages says so. The organisation’s admin and the staff it invites can keep that place’s details, photos and events up to date, and see how many people viewed it and asked for directions. They cannot change, hide or remove reviews, and they cannot review the places they manage: what visitors say stays independent. Whoever first added a place keeps the credit for it.",
+        },
+        {
+          kind: "text",
+          text: "The organisation is responsible for what is done under its name, including by its staff, and for removing people who no longer work for it. Organisation accounts are free during the current pilot. If we start charging for them, we will agree the price with the organisation in writing before anything is charged. We may end an organisation’s access to its places if it misuses it — for example by misrepresenting a place or acting on places that are not its own. Its places stay on LocaStar.",
         },
       ],
     },

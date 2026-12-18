@@ -523,3 +523,165 @@ export async function fetchRecentReviewsFor(
     author: r.profiles?.username ?? null,
   }));
 }
+
+/* ---------------------------------------------------------------------------
+ * Asking for single places (0184). The organisation's admin asks, a LocaStar
+ * admin decides. Being inside a kommun never makes a place the kommun's, so
+ * there is no way round the decision.
+ * ------------------------------------------------------------------------ */
+
+export type PlaceRequestStatus = "pending" | "approved" | "declined" | "withdrawn";
+
+export type OrganisationPlaceRequest = {
+  id: string;
+  location_id: string;
+  location_name: string;
+  city: string | null;
+  status: PlaceRequestStatus;
+  note: string | null;
+  decision_note: string | null;
+  created_at: string;
+  decided_at: string | null;
+  requested_by_username: string | null;
+};
+
+export type AdminPlaceRequest = {
+  id: string;
+  organisation_id: string;
+  organisation_name: string;
+  organisation_kommun: string | null;
+  location_id: string;
+  location_name: string;
+  city: string | null;
+  location_kommun: string | null;
+  requested_by_username: string | null;
+  note: string | null;
+  status: PlaceRequestStatus;
+  created_at: string;
+  decided_at: string | null;
+  decision_note: string | null;
+  /** Another organisation already manages it: approving is refused until released. */
+  current_organisation_name: string | null;
+  /** A person holds a verified single-place claim on it. */
+  verified_owner_username: string | null;
+  creator_username: string | null;
+  /** Other organisations asking for the same place right now. */
+  other_pending: number;
+};
+
+/** A place as the request search shows it, with whoever manages it now. */
+export type RequestablePlace = {
+  id: string;
+  name: string;
+  city: string | null;
+  kind: "place" | "activity";
+  organisation_id: string | null;
+  organisation_name: string | null;
+};
+
+/**
+ * Public places by name, for an organisation looking for its own. Limited to
+ * one kommun when given, since that is how a kommun thinks of its places; a
+ * company with places across the country searches without it.
+ */
+export async function searchPlacesToRequest(
+  client: SupabaseClient,
+  query: string,
+  kommunCode: string | null,
+  limit = 50
+): Promise<RequestablePlace[]> {
+  const q = query.trim();
+  if (q.length < 2) return [];
+  let request = client
+    .from("locations")
+    .select("id, name, city, kind, organisation_id, organisation:organisations!locations_organisation_id_fkey(name)")
+    .eq("visibility", "public")
+    .eq("status", "active")
+    .ilike("name", `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`)
+    .order("name", { ascending: true })
+    .limit(limit);
+  if (kommunCode) request = request.eq("kommun_code", kommunCode);
+  const { data, error } = await request;
+  if (error) throw error;
+  return ((data ?? []) as unknown as (Omit<RequestablePlace, "organisation_name"> & {
+    organisation: { name: string } | null;
+  })[]).map(({ organisation, ...rest }) => ({ ...rest, organisation_name: organisation?.name ?? null }));
+}
+
+/** Returns how many requests were created; ones already waiting are skipped. */
+export async function requestOrganisationPlaces(
+  client: SupabaseClient,
+  organisationId: string,
+  locationIds: string[],
+  note: string
+): Promise<number> {
+  const { data, error } = await client.rpc("org_request_places", {
+    p_org: organisationId,
+    p_location_ids: locationIds,
+    p_note: note,
+  });
+  if (error) throw error;
+  return Number(data ?? 0);
+}
+
+export async function withdrawOrganisationPlaceRequest(client: SupabaseClient, requestId: string): Promise<boolean> {
+  const { data, error } = await client.rpc("org_withdraw_place_request", { p_request: requestId });
+  if (error) throw error;
+  return Boolean(data);
+}
+
+/** The organisation's requests, waiting ones first. Org admin and LocaStar admins only. */
+export async function fetchOrganisationPlaceRequests(
+  client: SupabaseClient,
+  organisationId: string,
+  limit = 50
+): Promise<OrganisationPlaceRequest[]> {
+  const { data, error } = await client.rpc("org_place_requests", { p_org: organisationId, p_limit: limit });
+  if (error) throw error;
+  return (data ?? []) as OrganisationPlaceRequest[];
+}
+
+export async function adminListPlaceRequests(
+  client: SupabaseClient,
+  pendingOnly = true,
+  limit = 100
+): Promise<AdminPlaceRequest[]> {
+  const { data, error } = await client.rpc("admin_list_place_requests", {
+    p_pending_only: pendingOnly,
+    p_limit: limit,
+  });
+  if (error) throw error;
+  return ((data ?? []) as AdminPlaceRequest[]).map((r) => ({ ...r, other_pending: Number(r.other_pending ?? 0) }));
+}
+
+/** Throws with the database's own sentence when approval is refused. */
+export async function adminDecidePlaceRequest(
+  client: SupabaseClient,
+  requestId: string,
+  approve: boolean,
+  note: string
+): Promise<"approved" | "declined"> {
+  const { data, error } = await client.rpc("admin_decide_place_request", {
+    p_request: requestId,
+    p_approve: approve,
+    p_note: note,
+  });
+  if (error) throw error;
+  return data as "approved" | "declined";
+}
+
+/**
+ * Slugs of organisations with at least one place a stranger can see, for the
+ * sitemap. Run as anon, so RLS does the counting: a private or removed place
+ * never makes an empty organisation page look worth indexing.
+ */
+export async function fetchOrganisationSlugsWithPlaces(client: SupabaseClient): Promise<string[]> {
+  const { data, error } = await client
+    .from("organisations")
+    .select("slug, locations!locations_organisation_id_fkey(count)")
+    .order("slug", { ascending: true });
+  if (error) throw error;
+  return ((data ?? []) as unknown as { slug: string; locations: { count: number }[] | null }[])
+    .filter((o) => (o.locations?.[0]?.count ?? 0) > 0)
+    .map((o) => o.slug);
+}

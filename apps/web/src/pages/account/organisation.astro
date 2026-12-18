@@ -5,17 +5,23 @@ import {
   fetchOrganisationActivity,
   fetchOrganisationById,
   fetchOrganisationMembers,
+  fetchOrganisationPlaceRequests,
   fetchOrganisationPlaceStats,
   fetchOrganisationStaffReports,
   fetchRecentReviewsFor,
   findAccountByUsername,
   inviteToOrganisation,
+  requestOrganisationPlaces,
+  searchPlacesToRequest,
   updateOrganisationProfile,
+  withdrawOrganisationPlaceRequest,
   type OrganisationActivity,
   type OrganisationMember,
+  type OrganisationPlaceRequest,
   type OrganisationPlaceStats,
   type OrganisationReview,
   type OrganisationStaffReport,
+  type RequestablePlace,
 } from '@locastar/shared';
 import OrgAdminStyles from '../../components/OrgAdminStyles.astro';
 import SiteFooter from '../../components/SiteFooter.astro';
@@ -81,6 +87,17 @@ if (Astro.request.method === 'POST') {
     } else if (intent === 'leave' && !isOrgAdmin) {
       await endOrganisationMembership(supabase, orgId, user.id);
       return Astro.redirect(p('/account'));
+    } else if (intent === 'request' && isOrgAdmin) {
+      const ids = form.getAll('place').map(String).filter(Boolean).slice(0, 100);
+      if (ids.length === 0) {
+        actionError = c.pickSome;
+      } else {
+        const sent = await requestOrganisationPlaces(supabase, orgId, ids, String(form.get('note') ?? ''));
+        return Astro.redirect(`${here}&done=requested&n=${sent}#request`);
+      }
+    } else if (intent === 'withdraw-request' && isOrgAdmin) {
+      await withdrawOrganisationPlaceRequest(supabase, String(form.get('requestId') ?? ''));
+      return Astro.redirect(`${here}&done=saved#request`);
     } else if (intent === 'profile' && isOrgAdmin) {
       await updateOrganisationProfile(
         supabase,
@@ -97,7 +114,16 @@ if (Astro.request.method === 'POST') {
 }
 
 const statsOpen = membership.plan !== 'ended';
-const [org, stats, activity, reports, members] = await Promise.all([
+
+/*
+ * The request search is a plain GET form, so a result list survives a reload
+ * and the back button. Limited to the organisation's kommun by default when it
+ * has one; the box is only absent from the URL when someone unticked it.
+ */
+const searchQuery = (Astro.url.searchParams.get('q') ?? '').trim().slice(0, 80);
+const onlyKommun = searchQuery ? Astro.url.searchParams.get('only') === '1' : true;
+
+const [org, stats, activity, reports, members, requests] = await Promise.all([
   fetchOrganisationById(supabase, orgId).catch(() => null),
   statsOpen
     ? fetchOrganisationPlaceStats(supabase, orgId, 30).catch(() => null)
@@ -105,7 +131,13 @@ const [org, stats, activity, reports, members] = await Promise.all([
   isOrgAdmin ? fetchOrganisationActivity(supabase, orgId, 50).catch(() => null) : Promise.resolve([] as OrganisationActivity[]),
   isOrgAdmin ? fetchOrganisationStaffReports(supabase, orgId, 50).catch(() => null) : Promise.resolve([] as OrganisationStaffReport[]),
   isOrgAdmin ? fetchOrganisationMembers(supabase, orgId).catch(() => null) : Promise.resolve([] as OrganisationMember[]),
+  isOrgAdmin ? fetchOrganisationPlaceRequests(supabase, orgId, 50).catch(() => null) : Promise.resolve([] as OrganisationPlaceRequest[]),
 ]);
+const results: RequestablePlace[] | null =
+  isOrgAdmin && statsOpen && searchQuery.length >= 2
+    ? await searchPlacesToRequest(supabase, searchQuery, onlyKommun ? (org?.kommun_code ?? null) : null).catch(() => null)
+    : [];
+const waitingIds = new Set((requests ?? []).filter((r) => r.status === 'pending').map((r) => r.location_id));
 const reviews: OrganisationReview[] | null =
   stats && stats.length > 0
     ? await fetchRecentReviewsFor(supabase, stats.map((s) => s.location_id), 8).catch(() => null)
@@ -136,7 +168,16 @@ function describeChanges(detail: Record<string, unknown> | null): string {
 }
 
 const done = Astro.url.searchParams.get('done');
-const flash = done === 'invited' ? c.doneInvited : done === 'already' ? c.doneAlready : done ? c.done : null;
+const flash =
+  done === 'invited'
+    ? c.doneInvited
+    : done === 'already'
+      ? c.doneAlready
+      : done === 'requested'
+        ? c.doneRequested(Number(Astro.url.searchParams.get('n') ?? 0))
+        : done
+          ? c.done
+          : null;
 const origin = Astro.site?.origin ?? Astro.url.origin;
 ---
 
@@ -222,6 +263,91 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
         </div>
       )}
     </section>
+
+    {isOrgAdmin && (
+      <section class="block" id="request">
+        <h2>{c.requestsTitle}</h2>
+        <p class="note-line">{c.requestsNote}</p>
+        {statsOpen && (
+          <form method="GET" action="#request" class="inline">
+            <input type="hidden" name="org" value={orgId} />
+            <input type="search" name="q" value={searchQuery} minlength={2} maxlength={80} required placeholder={c.searchPlaceholder} aria-label={c.searchPlaceholder} />
+            {org?.kommun_code && (
+              <label class="check"><input type="checkbox" name="only" value="1" checked={onlyKommun} /> {c.onlyKommun}</label>
+            )}
+            <button class="btn" type="submit">{c.search}</button>
+          </form>
+        )}
+        {statsOpen && searchQuery.length >= 2 && (
+          results === null ? (
+            <p class="flash bad">{c.loadFailed}</p>
+          ) : results.length === 0 ? (
+            <p class="empty">{c.noMatches}</p>
+          ) : (
+            <form method="POST" class="card">
+              <input type="hidden" name="intent" value="request" />
+              <ul class="rows picks">
+                {results.map((place) => {
+                  const ours = place.organisation_id === orgId;
+                  const asked = waitingIds.has(place.id);
+                  return (
+                    <li class="row">
+                      <label class="check">
+                        <input type="checkbox" name="place" value={place.id} disabled={ours || asked} />
+                        <span>
+                          <a href={p(`/location/${place.id}`)}>{place.name}</a>
+                          {place.city && <span class="meta"> · {place.city}</span>}
+                        </span>
+                      </label>
+                      {ours ? (
+                        <span class="mono tag ok">{c.alreadyYours}</span>
+                      ) : asked ? (
+                        <span class="mono tag warn">{c.requestStatuses.pending}</span>
+                      ) : place.organisation_name ? (
+                        <span class="mono tag">{c.managedByOther(place.organisation_name)}</span>
+                      ) : null}
+                    </li>
+                  );
+                })}
+              </ul>
+              <label class="field">{c.requestNote}<textarea name="note" maxlength={1000}></textarea></label>
+              <button class="btn accent" type="submit">{c.sendRequest}</button>
+            </form>
+          )
+        )}
+
+        <h3>{c.myRequests}</h3>
+        {requests === null ? (
+          <p class="flash bad">{c.loadFailed}</p>
+        ) : requests.length === 0 ? (
+          <p class="empty">{c.requestsNone}</p>
+        ) : (
+          <ul class="rows">
+            {requests.map((r) => (
+              <li class="row">
+                <div>
+                  <p><a href={p(`/location/${r.location_id}`)}>{r.location_name}</a>{r.city && <span class="meta"> · {r.city}</span>}</p>
+                  <p class="meta">{r.requested_by_username ?? c.someone} · {longDate(r.created_at, locale)}{r.note ? ` — ${r.note}` : ''}</p>
+                  {r.decision_note && <p class="meta">{c.replyFromLocaStar} {r.decision_note}</p>}
+                </div>
+                {r.status === 'pending' ? (
+                  <form method="POST" class="inline">
+                    <span class="mono tag warn">{c.requestStatuses.pending}</span>
+                    <input type="hidden" name="intent" value="withdraw-request" />
+                    <input type="hidden" name="requestId" value={r.id} />
+                    <button class="btn" type="submit">{c.withdrawRequest}</button>
+                  </form>
+                ) : (
+                  <span class:list={['mono tag', { ok: r.status === 'approved', bad: r.status === 'declined' }]}>
+                    {c.requestStatuses[r.status] ?? r.status}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    )}
 
     <section class="block">
       <h2>{c.reviewsTitle}</h2>
@@ -426,6 +552,21 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
   }
   .stars {
     color: var(--accent);
+  }
+  .picks .check {
+    display: flex;
+    gap: 10px;
+    align-items: baseline;
+  }
+  .check {
+    display: inline-flex;
+    gap: 6px;
+    align-items: center;
+    font-size: 14px;
+  }
+  h3 {
+    margin: 18px 0 8px;
+    font-size: 16px;
   }
   .change {
     margin-top: 4px;

@@ -361,6 +361,13 @@ export {
   fetchOrganisationActivity,
   fetchOrganisationStaffReports,
   fetchRecentReviewsFor,
+  searchPlacesToRequest,
+  requestOrganisationPlaces,
+  withdrawOrganisationPlaceRequest,
+  fetchOrganisationPlaceRequests,
+  adminListPlaceRequests,
+  adminDecidePlaceRequest,
+  fetchOrganisationSlugsWithPlaces,
 } from "./api/organisations";
 export type {
   Organisation,
@@ -376,4 +383,8 @@ export type {
   OrganisationActivity,
   OrganisationStaffReport,
   OrganisationReview,
+  PlaceRequestStatus,
+  OrganisationPlaceRequest,
+  AdminPlaceRequest,
+  RequestablePlace,
 } from "./api/organisations";

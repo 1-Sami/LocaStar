@@ -1,12 +1,15 @@
 ---
 import {
   adminCreateOrganisation,
+  adminDecidePlaceRequest,
   adminListOrganisations,
+  adminListPlaceRequests,
   fetchKommunSummaries,
   fetchProfile,
   findAccountByUsername,
   organisationSlug,
   type AdminOrganisation,
+  type AdminPlaceRequest,
   type OrganisationKind,
 } from '@locastar/shared';
 import AdminNav from '../../../components/AdminNav.astro';
@@ -15,6 +18,7 @@ import SiteFooter from '../../../components/SiteFooter.astro';
 import SiteHeader from '../../../components/SiteHeader.astro';
 import Base from '../../../layouts/Base.astro';
 import { localePath } from '../../../i18n/ui';
+import { longDate } from '../../../lib/format';
 import { currentUser } from '../../../lib/auth';
 import { ORG_ADMIN_COPY } from '../../../i18n/orgAdmin';
 
@@ -45,8 +49,24 @@ const KINDS: OrganisationKind[] = ['kommun', 'association', 'company', 'other'];
 let actionError: string | null = null;
 let draft = { name: '', slug: '', kind: 'kommun', kommun: '', admin: '' };
 
-if (Astro.request.method === 'POST') {
-  const form = await Astro.request.formData();
+const form = Astro.request.method === 'POST' ? await Astro.request.formData() : null;
+
+/*
+ * Deciding a place request (0184). The database refuses an approval when
+ * another organisation already manages the place and says so in a sentence,
+ * which is shown as it is: the fix is a deliberate release on that
+ * organisation's page, never an automatic hand-over.
+ */
+if (form && String(form.get('intent')) === 'decide') {
+  const approve = String(form.get('decision')) === 'approve';
+  try {
+    await adminDecidePlaceRequest(supabase, String(form.get('requestId') ?? ''), approve, String(form.get('note') ?? ''));
+    return Astro.redirect(`${p('/admin/organisations')}?done=${approve ? 'approved' : 'declined'}#requests`);
+  } catch (err) {
+    console.error('Deciding a place request failed', err);
+    actionError = (err as { message?: string }).message || c.errFailed;
+  }
+} else if (form) {
   draft = {
     name: String(form.get('name') ?? '').trim(),
     slug: String(form.get('slug') ?? '').trim(),
@@ -78,10 +98,13 @@ if (Astro.request.method === 'POST') {
   }
 }
 
-const [orgs, kommuner] = await Promise.all([
+const [orgs, kommuner, requests] = await Promise.all([
   adminListOrganisations(supabase).catch(() => null as AdminOrganisation[] | null),
   fetchKommunSummaries(supabase).catch(() => []),
+  adminListPlaceRequests(supabase, true, 100).catch(() => null as AdminPlaceRequest[] | null),
 ]);
+const done = Astro.url.searchParams.get('done');
+const flash = done === 'approved' ? c.doneApproved : done === 'declined' ? c.doneDeclined : null;
 const sortedKommuner = [...kommuner].sort((a, b) => a.name.localeCompare(b.name, 'sv'));
 const origin = Astro.site?.origin ?? Astro.url.origin;
 ---
@@ -99,7 +122,48 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
       <p class="sub">{c.listSub}</p>
     </header>
 
+    {flash && <p class="flash ok">{flash}</p>}
     {actionError && <p class="flash bad">{actionError}</p>}
+
+    <section class="block" id="requests">
+      <h2>{c.requestsTitle} {requests && requests.length > 0 && <span class="mono n">{requests.length}</span>}</h2>
+      <p class="note-line">{c.requestsNote}</p>
+      {requests === null ? (
+        <p class="flash bad">{c.loadFailed}</p>
+      ) : requests.length === 0 ? (
+        <p class="empty">{c.requestsNone}</p>
+      ) : (
+        <ul class="rows">
+          {requests.map((r) => (
+            <li class="row request">
+              <div>
+                <p>
+                  <a class="name" href={p(`/location/${r.location_id}`)}>{r.location_name}</a>
+                  {' '}← <a href={p(`/admin/organisations/${r.organisation_id}`)}>{r.organisation_name}</a>
+                </p>
+                <p class="meta">
+                  {c.placeIn} {r.location_kommun ?? r.city ?? '—'}
+                  {r.organisation_kommun && <> · {c.orgIn} {r.organisation_kommun}</>}
+                  {r.creator_username && <> · {c.addedBy} {r.creator_username}</>}
+                </p>
+                <p class="meta">{c.requestedBy} {r.requested_by_username ?? '—'} · {longDate(r.created_at, lang === 'sv' ? 'sv-SE' : 'en-GB')}</p>
+                {r.note && <blockquote class="quote">{r.note}</blockquote>}
+                {r.current_organisation_name && <p class="flash bad">{c.conflictOther(r.current_organisation_name)}</p>}
+                {r.verified_owner_username && <p class="flash warn">{c.conflictOwner(r.verified_owner_username)}</p>}
+                {r.other_pending > 0 && <p class="flash warn">{c.conflictCompeting(r.other_pending)}</p>}
+                <form method="POST" class="inline decide">
+                  <input type="hidden" name="intent" value="decide" />
+                  <input type="hidden" name="requestId" value={r.id} />
+                  <input type="text" name="note" maxlength={1000} placeholder={c.decisionNote} aria-label={c.decisionNote} />
+                  <button class="btn accent" type="submit" name="decision" value="approve" disabled={!!r.current_organisation_name}>{c.approve}</button>
+                  <button class="btn danger" type="submit" name="decision" value="decline">{c.decline}</button>
+                </form>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
 
     <section class="block">
       <h2>{c.all} {orgs && <span class="mono n">{orgs.length}</span>}</h2>

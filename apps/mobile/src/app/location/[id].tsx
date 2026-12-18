@@ -1215,7 +1215,10 @@ export default function LocationDetailScreen() {
                 onPress={() => openUrl(`https://locastar.se/org/${location.organisation_slug}`)}
                 accessibilityRole="link">
                 <ThemedText type="small" themeColor="textSecondary" style={[styles.statusLine, styles.linkUnderline]}>
-                  {t('location.managedBy', { name: location.organisation_name })}
+                  {/* "Arranged by" for an event, as decided 2026-12-17. */}
+                  {t(location.kind === 'activity' ? 'location.arrangedBy' : 'location.managedBy', {
+                    name: location.organisation_name,
+                  })}
                 </ThemedText>
               </Pressable>
             ) : location.is_verified ? (

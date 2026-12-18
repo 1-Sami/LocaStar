@@ -64,10 +64,40 @@ type Copy = {
   pasteNote: string;
   assignPasted: string;
   kommunNone: string;
+  requestsTitle: string;
+  requestsNote: string;
+  requestsNone: string;
+  requestedBy: string;
+  placeIn: string;
+  orgIn: string;
+  addedBy: string;
+  conflictOther: (name: string) => string;
+  conflictOwner: (name: string) => string;
+  conflictCompeting: (n: number) => string;
+  decisionNote: string;
+  approve: string;
+  decline: string;
+  doneApproved: string;
+  doneDeclined: string;
 };
 
 export const ORG_ADMIN_COPY: Record<'en' | 'sv', Copy> = {
   en: {
+    requestsTitle: 'Waiting place requests',
+    requestsNote: 'An organisation asked for these places from its dashboard. Check that the place really is theirs before approving — being inside a kommun does not make a place the kommun\'s.',
+    requestsNone: 'No requests waiting.',
+    requestedBy: 'asked by',
+    placeIn: 'Place in',
+    orgIn: 'organisation in',
+    addedBy: 'added by',
+    conflictOther: (name) => `Managed by ${name} — release it there before approving.`,
+    conflictOwner: (name) => `${name} holds a verified claim on this place.`,
+    conflictCompeting: (n) => (n === 1 ? 'Another organisation is asking for it too.' : `${n} other organisations are asking for it too.`),
+    decisionNote: 'Note to the organisation (optional)',
+    approve: 'Approve',
+    decline: 'Decline',
+    doneApproved: 'Approved — the place now belongs to the organisation.',
+    doneDeclined: 'Declined.',
     kicker: 'ADMIN',
     listTitle: 'Organisations',
     listSub: 'Kommuner, clubs and companies that manage their own places. Free during the pilot; the plan is kept so charging later is one setting.',
@@ -128,6 +158,21 @@ export const ORG_ADMIN_COPY: Record<'en' | 'sv', Copy> = {
     kommunNone: 'Choose a kommun to list its places.',
   },
   sv: {
+    requestsTitle: 'Väntande platsbegäranden',
+    requestsNote: 'En organisation har begärt de här platserna från sin översikt. Kontrollera att platsen verkligen är deras innan du godkänner — att ligga i en kommun gör inte platsen till kommunens.',
+    requestsNone: 'Inga begäranden väntar.',
+    requestedBy: 'begärd av',
+    placeIn: 'Plats i',
+    orgIn: 'organisation i',
+    addedBy: 'tillagd av',
+    conflictOther: (name) => `Förvaltas av ${name} — släpp den där innan du godkänner.`,
+    conflictOwner: (name) => `${name} har ett verifierat anspråk på platsen.`,
+    conflictCompeting: (n) => (n === 1 ? 'En annan organisation begär den också.' : `${n} andra organisationer begär den också.`),
+    decisionNote: 'Meddelande till organisationen (valfritt)',
+    approve: 'Godkänn',
+    decline: 'Avslå',
+    doneApproved: 'Godkänd — platsen tillhör nu organisationen.',
+    doneDeclined: 'Avslagen.',
     kicker: 'ADMIN',
     listTitle: 'Organisationer',
     listSub: 'Kommuner, föreningar och företag som förvaltar sina egna platser. Gratis under piloten; planen sparas så att debitering senare är en inställning.',

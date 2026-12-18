@@ -1,7 +1,15 @@
-import { fetchKommunSummaries, fetchSitemapEntries } from '@locastar/shared';
+import { fetchKommunSummaries, fetchOrganisationSlugsWithPlaces, fetchSitemapEntries } from '@locastar/shared';
 import type { APIRoute } from 'astro';
 
-import { cachedXml, isKommunPart, isSitemapPart, kommunUrls, partUrls, renderUrlset } from '../lib/sitemap';
+import {
+  cachedXml,
+  isKommunPart,
+  isSitemapPart,
+  kommunUrls,
+  organisationUrls,
+  partUrls,
+  renderUrlset,
+} from '../lib/sitemap';
 import { anonClient } from '../lib/supabase';
 
 export const prerender = false;
@@ -36,6 +44,9 @@ export const GET: APIRoute = async ({ params, site, url, request, locals }) => {
       // location table the others read for their lastmods.
       if (isKommunPart(part)) {
         return renderUrlset(origin, kommunUrls(part, await fetchKommunSummaries(anonClient())));
+      }
+      if (part === 'organisations') {
+        return renderUrlset(origin, organisationUrls(await fetchOrganisationSlugsWithPlaces(anonClient())));
       }
       const entries = await fetchSitemapEntries(anonClient());
       return renderUrlset(origin, partUrls(part, entries));

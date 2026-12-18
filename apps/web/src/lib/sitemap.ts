@@ -25,6 +25,7 @@ export const SITEMAP_PARTS = [
   'lists',
   'kommuner',
   'kommuner-sv',
+  'organisations',
 ] as const;
 
 export type SitemapPart = (typeof SITEMAP_PARTS)[number];
@@ -98,7 +99,7 @@ type Entries = {
  *
  * `places` has no Swedish twin on purpose — see the sitemap index route.
  */
-export function partUrls(part: Exclude<SitemapPart, KommunPart>, entries: Entries): SitemapEntry[] {
+export function partUrls(part: Exclude<SitemapPart, KommunPart | 'organisations'>, entries: Entries): SitemapEntry[] {
   switch (part) {
     case 'static': {
       const english: SitemapEntry[] = STATIC_PATHS.map((path) => ({ path, lastmod: null }));
@@ -118,6 +119,19 @@ export function partUrls(part: Exclude<SitemapPart, KommunPart>, entries: Entrie
       return [...entries.lists, ...entries.lists.map(sv)];
   }
 }
+
+/**
+ * Every public organisation page with at least one place (0182), in both
+ * languages — the same rule as the page's own noindex, so nothing is listed
+ * that asks not to be indexed. One child for both languages, as the lists
+ * have: a handful of URLs, and "are organisation pages indexing?" is the
+ * question worth its own line in Search Console.
+ */
+export const organisationUrls = (slugs: string[]): SitemapEntry[] =>
+  slugs.flatMap((slug) => [
+    { path: `/org/${slug}`, lastmod: null },
+    { path: `/sv/org/${slug}`, lastmod: null },
+  ]);
 
 export type KommunPart = 'kommuner' | 'kommuner-sv';
 
