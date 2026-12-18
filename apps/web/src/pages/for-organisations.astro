@@ -1,0 +1,283 @@
+---
+import SiteFooter from '../components/SiteFooter.astro';
+import SiteHeader from '../components/SiteHeader.astro';
+import Base from '../layouts/Base.astro';
+import { SUPPORT_EMAIL } from '../lib/site';
+
+/*
+ * For kommuner and other organisations that look after places.
+ *
+ * The owner asked for this before any organisation account exists (2026-12-18):
+ * the first step of onboarding is a kommun finding out that it CAN have an
+ * account and where to write. So the page promises only what the plan in
+ * organisation_accounts_plan commits to, and says plainly that the first
+ * accounts are being set up now.
+ *
+ * Its own copy object rather than ui.ts keys, like featureList.ts: it is a
+ * page of prose in two languages, and forty keys spread through a shared
+ * dictionary would be read by nobody else.
+ *
+ * Verification is described as it will actually happen — an email from the
+ * organisation's own domain, then a call through its public switchboard —
+ * because "nobody can open an account in your name" is the first thing a
+ * kommun's IT department will ask.
+ */
+export const prerender = false;
+
+const origin = Astro.site?.origin ?? Astro.url.origin;
+const lang = Astro.locals.lang ?? 'en';
+
+const COPY = {
+  en: {
+    title: 'For kommuner and organisations | LocaStar',
+    metaDesc:
+      'Look after courts, trails, playgrounds, slopes or events? Manage your own places on LocaStar with an organisation account: verified ownership, your own page, staff logins and visitor statistics.',
+    kicker: 'For organisations',
+    heading: 'Manage your own places on LocaStar',
+    lead: 'LocaStar is a map of things to go and do, described by the people who have been there. If your kommun, club or company looks after some of those places, an organisation account lets you keep them right yourselves.',
+    status: 'We are setting up the first organisation accounts now. They are free during this first phase.',
+    getTitle: 'What an organisation account gives you',
+    get: [
+      ['Verified owner', 'Your organisation’s name and a verified badge on every place you manage, linking to your own organisation page with all of them.'],
+      ['Keep it right', 'Opening hours, contact details, description, photos and temporary closures — from the website at a desk, or from the app on site.'],
+      ['See how it is going', 'How many people look at each place, ask for directions or open your website, and what visitors rate and write.'],
+      ['Staff logins', 'The organisation’s shared address holds the account, so nothing is lost when someone leaves. Invite staff with their own logins and see who changed what.'],
+    ],
+    fairTitle: 'What it does not do',
+    fair: [
+      'Reviews stay independent. An organisation cannot remove or hide reviews or change ratings — that is what makes them worth reading.',
+      'You manage the places that are yours, not every place in your area. Places other people added keep their “Added by” credit when you take them over.',
+      'Something wrong with a place you do not manage? Report it like anyone else; a moderator looks at every report.',
+    ],
+    startTitle: 'How to get started',
+    start: [
+      'Email us from an address at your organisation — for a kommun, one on the kommun’s own domain. Say who you are and which places you look after.',
+      'We confirm it through your organisation’s public switchboard before we set anything up, so nobody can open an account in your name.',
+      'We send you a list of what is already on LocaStar in your area. Tick what is yours, and we move it all to your account in one go.',
+    ],
+    cta: 'Email us',
+    subject: 'Organisation account',
+    singleTitle: 'Run a single place?',
+    singleBody: 'A padel hall, a climbing gym or a ski slope can also be claimed straight from its own page — look for “Do you run this place?”.',
+  },
+  sv: {
+    title: 'För kommuner och organisationer | LocaStar',
+    metaDesc:
+      'Ansvarar ni för planer, leder, lekplatser, backar eller evenemang? Förvalta era egna platser på LocaStar med ett organisationskonto: verifierat ägarskap, egen sida, inloggningar för personal och besöksstatistik.',
+    kicker: 'För organisationer',
+    heading: 'Förvalta era egna platser på LocaStar',
+    lead: 'LocaStar är en karta över saker att göra, beskrivna av dem som har varit där. Om er kommun, förening eller ert företag ansvarar för några av de platserna kan ni hålla dem rätt själva med ett organisationskonto.',
+    status: 'Vi lägger upp de första organisationskontona nu. De är gratis under den här första fasen.',
+    getTitle: 'Det här får ni med ett organisationskonto',
+    get: [
+      ['Verifierad ägare', 'Organisationens namn och en verifieringsmärkning på varje plats ni förvaltar, med länk till er egen organisationssida där alla finns samlade.'],
+      ['Håll det rätt', 'Öppettider, kontaktuppgifter, beskrivning, foton och tillfälliga stängningar — från webbplatsen vid skrivbordet eller från appen på plats.'],
+      ['Se hur det går', 'Hur många som tittar på varje plats, ber om vägbeskrivning eller öppnar er webbplats — och vad besökarna betygsätter och skriver.'],
+      ['Inloggningar för personal', 'Organisationens gemensamma adress äger kontot, så inget går förlorat när någon slutar. Bjud in personal med egna inloggningar och se vem som ändrade vad.'],
+    ],
+    fairTitle: 'Det här gör det inte',
+    fair: [
+      'Omdömen förblir oberoende. En organisation kan inte ta bort eller dölja omdömen eller ändra betyg — det är det som gör dem värda att läsa.',
+      'Ni förvaltar de platser som är era, inte alla platser i ert område. Platser som andra har lagt till behåller sitt ”Tillagd av” när ni tar över dem.',
+      'Är något fel på en plats ni inte förvaltar? Rapportera den som vem som helst; en moderator tittar på varje rapport.',
+    ],
+    startTitle: 'Så kommer ni igång',
+    start: [
+      'Mejla oss från en adress hos er organisation — för en kommun en adress på kommunens egen domän. Berätta vem ni är och vilka platser ni ansvarar för.',
+      'Vi bekräftar det via er organisations officiella växel innan vi lägger upp något, så att ingen kan öppna ett konto i ert namn.',
+      'Vi skickar en lista över det som redan finns på LocaStar i ert område. Bocka för det som är ert, så flyttar vi allt till ert konto på en gång.',
+    ],
+    cta: 'Mejla oss',
+    subject: 'Organisationskonto',
+    singleTitle: 'Driver ni en enskild plats?',
+    singleBody: 'En padelhall, en klätterhall eller en skidbacke kan också göra anspråk direkt från sin egen sida — leta efter ”Driver du det här stället?”.',
+  },
+} as const;
+
+const c = COPY[lang === 'sv' ? 'sv' : 'en'];
+const mailto = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(c.subject)}`;
+---
+
+<Base title={c.title} description={c.metaDesc} canonical={`${origin}/for-organisations`}>
+  <SiteHeader />
+
+  <main id="main" class="wrap">
+    <header class="head">
+      <span class="mono kicker">{c.kicker}</span>
+      <h1>{c.heading}</h1>
+      <p class="lead">{c.lead}</p>
+      <p class="status">{c.status}</p>
+      <a class="cta" href={mailto}>{c.cta} — {SUPPORT_EMAIL}</a>
+    </header>
+
+    <section>
+      <h2>{c.getTitle}</h2>
+      <div class="cards">
+        {c.get.map(([head, body]) => (
+          <div class="card">
+            <h3>{head}</h3>
+            <p>{body}</p>
+          </div>
+        ))}
+      </div>
+    </section>
+
+    <div class="two">
+      <section>
+        <h2>{c.fairTitle}</h2>
+        <ul>
+          {c.fair.map((line) => <li>{line}</li>)}
+        </ul>
+      </section>
+
+      <section>
+        <h2>{c.startTitle}</h2>
+        <ol>
+          {c.start.map((line) => <li>{line}</li>)}
+        </ol>
+        <a class="cta" href={mailto}>{c.cta}</a>
+      </section>
+    </div>
+
+    <aside class="single">
+      <strong>{c.singleTitle}</strong>
+      <span>{c.singleBody}</span>
+    </aside>
+  </main>
+
+  <SiteFooter />
+</Base>
+
+<style>
+  main {
+    padding-block: 48px 72px;
+    display: flex;
+    flex-direction: column;
+    gap: 48px;
+  }
+
+  .head {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    align-items: flex-start;
+  }
+
+  .kicker {
+    font-size: 12px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+
+  h1 {
+    font-size: clamp(32px, 5vw, 52px);
+    line-height: 1.05;
+    letter-spacing: -0.035em;
+    max-width: 20ch;
+  }
+
+  h2 {
+    font-size: 22px;
+    letter-spacing: -0.02em;
+    margin-bottom: 16px;
+  }
+
+  .lead {
+    margin: 0;
+    font-size: 18px;
+    line-height: 1.6;
+    color: var(--text-70);
+    max-width: 60ch;
+  }
+
+  .status {
+    margin: 0;
+    font-size: 14.5px;
+    color: var(--text-55);
+  }
+
+  .cta {
+    display: inline-block;
+    margin-top: 8px;
+    padding: 12px 20px;
+    border-radius: 999px;
+    background: var(--accent);
+    /* The page colour, as the place page's button does: white on the dark theme's amber is unreadable. */
+    color: var(--page);
+    font-weight: 600;
+    font-size: 15px;
+    text-decoration: none;
+  }
+
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 16px;
+  }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--hairline);
+    border-radius: 13px;
+    padding: 22px;
+  }
+
+  .card h3 {
+    font-size: 16.5px;
+    margin-bottom: 10px;
+  }
+
+  .card p,
+  li {
+    margin: 0;
+    font-size: 15px;
+    line-height: 1.6;
+    color: var(--text-70);
+  }
+
+  .two {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 40px;
+  }
+
+  ul,
+  ol {
+    margin: 0 0 8px;
+    padding-left: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .single {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 20px 22px;
+    border: 1px solid var(--hairline);
+    border-radius: 13px;
+    font-size: 14.5px;
+    line-height: 1.55;
+    color: var(--text-70);
+    max-width: 640px;
+  }
+
+  .single strong {
+    color: var(--text);
+  }
+
+  @media (max-width: 1000px) {
+    .cards {
+      grid-template-columns: repeat(2, 1fr);
+    }
+  }
+
+  @media (max-width: 680px) {
+    .cards,
+    .two {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

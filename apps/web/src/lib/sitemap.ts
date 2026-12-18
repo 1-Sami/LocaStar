@@ -45,6 +45,7 @@ const STATIC_PATHS = [
   '/community',
   '/about',
   '/features',
+  '/for-organisations',
   '/contact',
   '/legal/privacy',
   '/legal/terms',
