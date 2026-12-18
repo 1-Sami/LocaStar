@@ -33,7 +33,7 @@ export type LegalDocument = {
 export const PRIVACY_POLICY: LegalDocument = {
   slug: "privacy",
   title: "Privacy Policy",
-  lastUpdated: "16 December 2026",
+  lastUpdated: "18 December 2026",
   sections: [
     {
       title: "Who we are",
@@ -59,6 +59,7 @@ export const PRIVACY_POLICY: LegalDocument = {
             "Technical error reports — if the app fails, it sends us the error, the screen it happened on, your app version and your platform. These contain nothing that identifies you or your account, and they are deleted after 30 days.",
             "Feedback you send us — if you use Send feedback in the app, we receive the message you write, the category you choose, your app version and your platform. You need an account to send it, which is only there to keep out spam: the message is saved without your account, so we cannot tell who sent it and we cannot reply to it. Please do not put personal details in the message.",
             "Website visit statistics — we count visits to locastar.se with Cloudflare Web Analytics, which uses no cookies and does not store your IP address. We see only totals, such as which pages are read and which countries visitors come from. Cloudflare handles this for us as our data processor.",
+            "Place statistics — when a place’s page is opened in the app or on the website, or someone taps its directions, website or phone number, we add one to that day’s total for that place. Nothing about who did it is kept: not your account, your device or your IP address. The place’s verified owner and our administrators can see these totals.",
           ],
         },
         {
@@ -77,6 +78,7 @@ export const PRIVACY_POLICY: LegalDocument = {
             "To keep LocaStar safe — reviewing reports, moderating content, and restricting accounts that break the rules. Legal basis: our legitimate interest in a safe, trustworthy service.",
             "To use your device location. Legal basis: your consent, given through your device’s location permission. You can withdraw it at any time in your device settings; nearby search will then stop working, but the rest of the app will not.",
             "To understand which parts of the website are used, from the visit totals described above. Legal basis: our legitimate interest in improving the website. Nothing is stored on your device for this.",
+            "To show the people who look after a place how it is used, from the daily place totals described above. Legal basis: our legitimate interest in helping places listed on LocaStar stay accurate and useful. Nothing that identifies you is part of those totals.",
           ],
         },
       ],

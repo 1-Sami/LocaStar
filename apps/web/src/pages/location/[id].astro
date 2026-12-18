@@ -17,6 +17,9 @@ import {
   fetchLists,
   fetchSavedLocationIds,
   fetchMyClaimForLocation,
+  fetchPlaceStats,
+  totalPlaceStats,
+  type PlaceStatsTotals,
   fetchProfile,
   submitBusinessClaim,
   type BusinessClaim,
@@ -379,6 +382,8 @@ let canSetCover = false;
 let canEditThis = false;
 /** The viewer's latest ownership claim on this place, so a pending one is said rather than re-offered. */
 let myClaim: BusinessClaim | null = null;
+/** Last 30 days of counts (0180), for the verified owner and admins only. */
+let placeStats: PlaceStatsTotals | null = null;
 let modPhotos: GalleryPhoto[] = [];
 let modError: string | null = null;
 /*
@@ -491,6 +496,21 @@ if (hasSession) {
 
     if (location.visibility !== 'private' && !location.is_verified) {
       myClaim = await fetchMyClaimForLocation(authed, user.id, location.id).catch(() => null);
+    }
+
+    /*
+     * Asked only when the database would answer: it refuses everyone else
+     * (may_see_location_stats), and a refused call is still a request and a
+     * log line. A failure shows no panel rather than a row of zeros, which
+     * would read as "nobody came".
+     */
+    if (
+      location.visibility !== 'private' &&
+      (isAdmin || (location.is_verified && location.claimed_by === user.id))
+    ) {
+      placeStats = await fetchPlaceStats(authed, location.id, 30)
+        .then(totalPlaceStats)
+        .catch(() => null);
     }
 
     const [favIds, bucketIds, lists, inLists] = await Promise.all([
@@ -935,6 +955,7 @@ const seasonLabel =
           {website && (
             <a
               class="card site"
+              data-stat="website"
               href={website.href}
               target="_blank"
               rel={location.created_by ? 'ugc nofollow noopener' : 'noopener'}
@@ -1306,7 +1327,7 @@ const seasonLabel =
           */}
           <p class="map-soon">{t('loc.mapSoon')}</p>
           <div class="panel-actions">
-            <a class="cta" href={mapsHref} rel="noopener noreferrer" target="_blank">{t('common.directions')}</a>
+            <a class="cta" href={mapsHref} rel="noopener noreferrer" target="_blank" data-stat="directions">{t('common.directions')}</a>
             <div class="secondary">
               {!isPrivateEvent && (
               <form method="post" action="/api/save">
@@ -1418,6 +1439,23 @@ const seasonLabel =
                 )}
               </details>
             )}
+          </div>
+        )}
+
+        {placeStats && (
+          <div class="panel quiet stats">
+            <strong>{t('stats.heading')}</strong>
+            <dl class="stats-grid">
+              <div>
+                <dt>{t('stats.views')}</dt>
+                <dd>{placeStats.views}</dd>
+                <span>{t('stats.viewsSplit', { app: String(placeStats.app_views), web: String(placeStats.web_views) })}</span>
+              </div>
+              <div><dt>{t('stats.directions')}</dt><dd>{placeStats.directions}</dd></div>
+              <div><dt>{t('stats.website')}</dt><dd>{placeStats.website_taps}</dd></div>
+              <div><dt>{t('stats.phone')}</dt><dd>{placeStats.phone_taps}</dd></div>
+            </dl>
+            <span>{t('stats.note')}</span>
           </div>
         )}
 
@@ -1567,6 +1605,35 @@ const seasonLabel =
       </script>
     )
   }
+
+{
+  /*
+   * Place statistics (migration 0180, api/stat.ts): one view per page load, and
+   * the directions and website taps. Public places only — the database ignores
+   * the rest anyway, and a private event's page should not call home about it.
+   *
+   * Nothing is kept in the browser to count a visitor once per day, as the app
+   * does: the privacy policy promises the website stores nothing on the device
+   * for statistics, so a reload counts again. The numbers are indicative.
+   */
+  location.visibility !== 'private' && (
+    <script is:inline data-place-stats={location.id}>
+      (function () {
+        var el = document.currentScript;
+        var id = el && el.getAttribute('data-place-stats');
+        if (!id || !navigator.sendBeacon) return;
+        function send(e) {
+          try { navigator.sendBeacon('/api/stat', new URLSearchParams({ id: id, e: e })); } catch (_) {}
+        }
+        send('web_view');
+        document.addEventListener('click', function (ev) {
+          var a = ev.target.closest && ev.target.closest('[data-stat]');
+          if (a) send(a.getAttribute('data-stat'));
+        });
+      })();
+    </script>
+  )
+}
 
 <script is:inline>
   /*
@@ -2956,6 +3023,29 @@ const seasonLabel =
     font-weight: 500;
     font-size: 14.5px;
     color: var(--text);
+  }
+
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 12px 16px;
+    margin: 6px 0 4px;
+  }
+
+  .stats-grid dt {
+    font-size: 12px;
+  }
+
+  .stats-grid dd {
+    margin: 0;
+    font-size: 22px;
+    font-weight: 600;
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .stats-grid span {
+    font-size: 12px;
   }
 
   .claim summary {

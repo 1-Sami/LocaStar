@@ -14,6 +14,7 @@ import {
   fetchLevelsFor,
   fetchReviews,
   reportLocation,
+  recordPlaceEvent,
   reportReview,
   setLocationCreatorVisible,
   setReviewLiked,
@@ -163,6 +164,23 @@ function websiteText(href: string): string {
   return href.replace(/^https?:\/\//i, '').replace(/\/$/, '');
 }
 
+/*
+ * Places already counted as viewed today in this app session (migration 0180).
+ *
+ * The screen reloads on every focus — back from the photo viewer, from writing
+ * a review — and each of those is one visit, not several. Kept per app session
+ * rather than stored: the numbers are indicative, and remembering on disk which
+ * places someone opened is exactly what the counter was designed not to know.
+ */
+const viewedToday = new Set<string>();
+
+function countView(locationId: string): void {
+  const key = `${locationId}|${new Date().toDateString()}`;
+  if (viewedToday.has(key)) return;
+  viewedToday.add(key);
+  void recordPlaceEvent(supabase, locationId, 'app_view');
+}
+
 function openUrl(url: string): void {
   // Nothing to tell the user if this fails: they tapped a link, and a device
   // with no browser or dialler for it is not something the screen can fix.
@@ -307,6 +325,7 @@ export default function LocationDetailScreen() {
         .then(([locationResult, reviewsResult, photosResult]) => {
           if (cancelled) return;
           setLocation(locationResult);
+          if (locationResult) countView(locationResult.id);
           setReviews(reviewsResult);
           setAllPhotos(photosResult);
 
@@ -1096,7 +1115,10 @@ export default function LocationDetailScreen() {
             {/* Both were collected when a place was added and then shown
                 nowhere, so a website someone had typed in was simply lost. */}
             {websiteUrl && (
-              <Pressable style={styles.infoRow} onPress={() => openUrl(websiteUrl)}>
+              <Pressable style={styles.infoRow} onPress={() => {
+                  void recordPlaceEvent(supabase, location.id, 'website');
+                  openUrl(websiteUrl);
+                }}>
                 <Ionicons name="globe-outline" size={16} color={theme.textSecondary} />
                 <ThemedText type="default" style={[styles.addressText, styles.linkUnderline]} numberOfLines={1}>
                   {websiteLabel}
@@ -1105,7 +1127,10 @@ export default function LocationDetailScreen() {
             )}
 
             {location.phone && (
-              <Pressable style={styles.infoRow} onPress={() => openUrl(`tel:${location.phone}`)}>
+              <Pressable style={styles.infoRow} onPress={() => {
+                  void recordPlaceEvent(supabase, location.id, 'phone');
+                  openUrl(`tel:${location.phone}`);
+                }}>
                 <Ionicons name="call-outline" size={16} color={theme.textSecondary} />
                 <ThemedText type="default" style={[styles.addressText, styles.linkUnderline]}>
                   {location.phone}
@@ -1161,7 +1186,10 @@ export default function LocationDetailScreen() {
             <View style={styles.actionButtonsRow}>
               <Pressable
                 style={styles.directionsButton}
-                onPress={() => openDirections({ lat: location.lat, lng: location.lng }, location.name)}>
+                onPress={() => {
+                  void recordPlaceEvent(supabase, location.id, 'directions');
+                  openDirections({ lat: location.lat, lng: location.lng }, location.name);
+                }}>
                 <Ionicons name="navigate-outline" size={18} color={DIRECTIONS_TEXT} />
                 <ThemedText type="smallBold" style={styles.directionsButtonText}>
                   {t('components.directions')}

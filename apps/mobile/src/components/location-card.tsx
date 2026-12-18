@@ -1,3 +1,4 @@
+import { recordPlaceEvent } from '@locastar/shared';
 import { Ionicons } from '@expo/vector-icons';
 import { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -10,6 +11,7 @@ import { useSearchPalette } from '@/hooks/use-search-palette';
 import { categoryLabel } from '@/lib/categories';
 import { openDirections } from '@/lib/directions';
 import { formatDistance } from '@/lib/distance';
+import { supabase } from '@/lib/supabase';
 import type { CardLocation } from '@/types/location';
 
 const IMAGE_WIDTH = 116;
@@ -177,7 +179,10 @@ export function LocationCard({
             </View>
             <Pressable
               style={styles.directionsButton}
-              onPress={() => openDirections(location.coords, location.name)}
+              onPress={() => {
+                void recordPlaceEvent(supabase, location.id, 'directions');
+                openDirections(location.coords, location.name);
+              }}
               hitSlop={8}>
               <ThemedText type="smallBold" style={styles.directionsText}>
                 {t('components.directions')}

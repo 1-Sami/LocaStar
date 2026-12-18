@@ -331,3 +331,6 @@ export {
   fetchPendingFriendRequestCount,
 } from "./api/friends";
 export type { Friend, FriendStatus, FriendDirection } from "./api/friends";
+
+export { recordPlaceEvent, fetchPlaceStats, totalPlaceStats } from "./api/placeStats";
+export type { PlaceEvent, PlaceStatsDay, PlaceStatsTotals } from "./api/placeStats";
