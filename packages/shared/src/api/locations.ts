@@ -228,6 +228,13 @@ export type LocationDetail = {
   is_verified: boolean;
   claimed_by: string | null;
   owner_username: string | null;
+  /**
+   * The organisation that manages this place (0182), if any. When set it is
+   * the verified owner shown to people, in place of owner_username.
+   */
+  organisation_id: string | null;
+  organisation_name: string | null;
+  organisation_slug: string | null;
   available_summer: boolean;
   available_winter: boolean;
   /** true free, false costs money, null nobody has said. */
@@ -272,6 +279,8 @@ type LocationDetailRow = {
   is_verified: boolean;
   claimed_by: string | null;
   owner: { username: string | null } | null;
+  organisation_id: string | null;
+  organisation: { slug: string; name: string } | null;
   location_categories: { categories: { slug: string; name: string } | null }[];
   available_summer: boolean;
   available_winter: boolean;
@@ -602,7 +611,7 @@ export async function fetchLocationById(client: SupabaseClient, id: string): Pro
   const { data, error } = await client
     .from("locations")
     .select(
-      "id, kind, name, description, address, city, country, phone, email, website, hours, hours_not_applicable, temporarily_closed, closed_until, avg_rating, review_count, created_by, creator_visible, visibility, status, starts_at, publish_at, created_at, expires_at, is_boosted, is_verified, claimed_by, available_summer, available_winter, is_free, other_category_detail, lat, lng, creator:profiles!locations_created_by_fkey(username), owner:profiles!locations_claimed_by_fkey(username), location_categories(categories(slug, name))"
+      "id, kind, name, description, address, city, country, phone, email, website, hours, hours_not_applicable, temporarily_closed, closed_until, avg_rating, review_count, created_by, creator_visible, visibility, status, starts_at, publish_at, created_at, expires_at, is_boosted, is_verified, claimed_by, available_summer, available_winter, is_free, other_category_detail, lat, lng, organisation_id, creator:profiles!locations_created_by_fkey(username), owner:profiles!locations_claimed_by_fkey(username), organisation:organisations!locations_organisation_id_fkey(slug, name), location_categories(categories(slug, name))"
     )
     .eq("id", id)
     .maybeSingle();
@@ -641,6 +650,9 @@ export async function fetchLocationById(client: SupabaseClient, id: string): Pro
     expires_at: row.expires_at,
     is_boosted: row.is_boosted,
     owner_username: row.is_verified ? (row.owner?.username ?? null) : null,
+    organisation_id: row.organisation_id ?? null,
+    organisation_name: row.organisation?.name ?? null,
+    organisation_slug: row.organisation?.slug ?? null,
     category_slug: primaryCategory?.slug ?? null,
     category_label: primaryCategory?.name ?? null,
     available_summer: row.available_summer,

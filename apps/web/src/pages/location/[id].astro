@@ -1,5 +1,6 @@
 ---
 import {
+  canManageOrganisation,
   CITY_PAGE_MIN_PLACES,
   fetchEventGuests,
   type EventGuests,
@@ -379,6 +380,8 @@ let isAdmin = false;
  */
 let canDeleteOwn = false;
 let canSetCover = false;
+/** The viewer manages this place for its organisation (0182). */
+let orgManages = false;
 let canEditThis = false;
 /** The viewer's latest ownership claim on this place, so a pending one is said rather than re-offered. */
 let myClaim: BusinessClaim | null = null;
@@ -414,9 +417,19 @@ if (hasSession) {
     // Public places only: someone else's private event is not theirs even when
     // they are invited to it (0178).
     canSetCover = canEditAnyLocation(profile?.role ?? 'user') && location.visibility !== 'private';
+    /*
+     * A member of the organisation that manages this place (0182) looks after
+     * its facts and its cover photo. The person who added it no longer edits
+     * it — the database reverts them — so they are not offered the link.
+     */
+    orgManages =
+      location.organisation_id && location.visibility !== 'private'
+        ? await canManageOrganisation(authed, location.organisation_id).catch(() => false)
+        : false;
+    if (orgManages) canSetCover = true;
     canEditThis =
       canSetCover ||
-      location.created_by === user.id ||
+      (location.created_by === user.id && !location.organisation_id) ||
       Boolean(location.is_verified && location.claimed_by === user.id);
 
     if (postForm) {
@@ -505,7 +518,7 @@ if (hasSession) {
      */
     if (
       location.visibility !== 'private' &&
-      (isAdmin || (location.is_verified && location.claimed_by === user.id))
+      (isAdmin || orgManages || (location.is_verified && location.claimed_by === user.id))
     ) {
       placeStats = await fetchPlaceStats(authed, location.id, 30)
         .then(totalPlaceStats)
@@ -943,7 +956,14 @@ const seasonLabel =
           {verifiedOwner && (
             <div class="card owner">
               <span class="mono label">{t('loc.verifiedOwner')}</span>
-              <div class="value">✓ {location.owner_username ?? t('loc.someone')}</div>
+              {/* An organisation, when one manages it, links to its own page with
+                  all its places (owner, 2026-12-18); otherwise the person whose
+                  claim was approved. */}
+              {location.organisation_slug ? (
+                <a class="value" href={p(`/org/${location.organisation_slug}`)}>✓ {location.organisation_name}</a>
+              ) : (
+                <div class="value">✓ {location.owner_username ?? t('loc.someone')}</div>
+              )}
             </div>
           )}
           {/*
@@ -2207,6 +2227,13 @@ const seasonLabel =
 
   .card.site:hover {
     border-color: var(--accent);
+  }
+
+  /* The organisation that manages the place, as a link to its page. */
+  .card.owner a.value {
+    display: block;
+    color: var(--accent);
+    font-weight: 500;
   }
 
   .hairline {

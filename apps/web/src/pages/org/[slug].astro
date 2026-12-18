@@ -1,0 +1,267 @@
+---
+import {
+  canManageOrganisation,
+  categoryName,
+  fetchOrganisationBySlug,
+  fetchOrganisationPlaces,
+  type OrganisationPlace,
+} from '@locastar/shared';
+import PlaceRow from '../../components/PlaceRow.astro';
+import SiteFooter from '../../components/SiteFooter.astro';
+import SiteHeader from '../../components/SiteHeader.astro';
+import Base from '../../layouts/Base.astro';
+import { localePath } from '../../i18n/ui';
+import { sessionClient } from '../../lib/auth';
+import { longDate } from '../../lib/format';
+import { anonClient } from '../../lib/supabase';
+
+/*
+ * An organisation's public page (owner, 2026-12-17/18): verified badge, name,
+ * a short description, and only the places and events it manages. Tapping
+ * "Verified owner" on any of its places lands here.
+ *
+ * Deliberately not the kommun page. /sv/kommun/huddinge is the AREA — every
+ * place in it, whoever added it, built automatically and editable by nobody.
+ * This is the ORGANISATION — what Huddinge kommun itself looks after. The two
+ * link to each other and their titles keep them apart.
+ *
+ * Read with the anonymous client like every public page, so the five-minute
+ * page cache can share it. The one signed-in extra — a "Manage" link for the
+ * organisation's own members — is asked only when a session cookie exists,
+ * which already takes the page out of the shared cache.
+ */
+export const prerender = false;
+
+const lang = Astro.locals.lang ?? 'en';
+const p = (href: string) => localePath(href, lang);
+const slug = (Astro.params.slug ?? '').toLowerCase();
+
+const COPY = {
+  en: {
+    verified: 'Verified organisation',
+    kinds: { kommun: 'Kommun', association: 'Club or association', company: 'Company', other: 'Organisation' },
+    events: 'Upcoming events',
+    places: 'Places',
+    none: 'No places listed yet.',
+    website: 'Website',
+    manage: 'You manage this organisation',
+    about: 'Organisations on LocaStar',
+    metaPlaces: (n: number) => `${n} ${n === 1 ? 'place' : 'places'} on LocaStar, managed by the organisation itself.`,
+  },
+  sv: {
+    verified: 'Verifierad organisation',
+    kinds: { kommun: 'Kommun', association: 'Förening', company: 'Företag', other: 'Organisation' },
+    events: 'Kommande evenemang',
+    places: 'Platser',
+    none: 'Inga platser än.',
+    website: 'Webbplats',
+    manage: 'Du förvaltar den här organisationen',
+    about: 'Organisationer på LocaStar',
+    metaPlaces: (n: number) => `${n} ${n === 1 ? 'plats' : 'platser'} på LocaStar, förvaltade av organisationen själv.`,
+  },
+} as const;
+const c = COPY[lang === 'sv' ? 'sv' : 'en'];
+
+const db = anonClient();
+const org = await fetchOrganisationBySlug(db, slug).catch(() => undefined);
+// undefined = the lookup failed; null = there is no such organisation. A
+// failure must not read as "does not exist" (empty_is_not_a_failure_state).
+if (org === undefined) return new Response('Something went wrong. Please try again.', { status: 503 });
+if (org === null) return new Response(null, { status: 404 });
+
+const places: OrganisationPlace[] | null = await fetchOrganisationPlaces(db, org.id).catch(() => null);
+if (places === null) return new Response('Something went wrong. Please try again.', { status: 503 });
+
+const now = Date.now();
+const events = places
+  .filter((pl) => pl.kind === 'activity' && pl.status === 'active')
+  .sort((a, b) => (a.starts_at ?? '').localeCompare(b.starts_at ?? ''));
+const fixed = places.filter((pl) => pl.kind !== 'activity' && pl.status === 'active');
+
+const signedIn = (Astro.request.headers.get('cookie') ?? '').includes('sb-');
+const manages = signedIn
+  ? await canManageOrganisation(sessionClient(Astro.cookies, Astro.request.headers), org.id).catch(() => false)
+  : false;
+
+const websiteHref = org.website
+  ? /^https?:\/\//i.test(org.website)
+    ? org.website
+    : `https://${org.website}`
+  : null;
+
+const origin = Astro.site?.origin ?? Astro.url.origin;
+const title = `${org.name} | LocaStar`;
+const description = org.description?.slice(0, 155) ?? c.metaPlaces(fixed.length + events.length);
+const locale = lang === 'sv' ? 'sv-SE' : 'en-GB';
+const catLabel = (pl: OrganisationPlace) =>
+  pl.category_slug ? (categoryName(pl.category_slug, lang === 'sv' ? 'sv' : 'en') ?? pl.category_name) : pl.category_name;
+
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': org.kind === 'kommun' ? 'GovernmentOrganization' : 'Organization',
+    name: org.name,
+    url: `${origin}${p(`/org/${org.slug}`)}`,
+    ...(websiteHref ? { sameAs: websiteHref } : {}),
+  },
+];
+---
+
+<Base
+  title={title}
+  description={description}
+  canonical={`${origin}/org/${org.slug}`}
+  noindex={places.length === 0}
+  jsonLd={jsonLd}
+>
+  <SiteHeader />
+
+  <main id="main" class="wrap">
+    <header class="head">
+      <span class="mono kicker">{c.kinds[org.kind]}</span>
+      <h1>{org.name}</h1>
+      <span class="badge">✓ {c.verified}</span>
+      {org.description && <p class="lead">{org.description}</p>}
+      <div class="links">
+        {websiteHref && (
+          <a href={websiteHref} rel="noopener" target="_blank">{c.website} ↗</a>
+        )}
+      </div>
+      {manages && <p class="manage">{c.manage}</p>}
+    </header>
+
+    {events.length > 0 && (
+      <section class="block">
+        <h2>{c.events} <span class="mono n">{events.length}</span></h2>
+        <div class="rows">
+          {events.map((pl) => (
+            <PlaceRow
+              href={p(`/location/${pl.id}`)}
+              name={pl.name}
+              categorySlug={pl.category_slug}
+              categoryName={catLabel(pl)}
+              avgRating={pl.avg_rating ?? 0}
+              reviewCount={pl.review_count}
+              where={pl.city}
+              aside={pl.starts_at && Date.parse(pl.starts_at) > now ? longDate(pl.starts_at, locale) : null}
+            />
+          ))}
+        </div>
+      </section>
+    )}
+
+    <section class="block">
+      <h2>{c.places} <span class="mono n">{fixed.length}</span></h2>
+      {fixed.length === 0 ? (
+        <p class="empty">{c.none}</p>
+      ) : (
+        <div class="rows">
+          {fixed.map((pl) => (
+            <PlaceRow
+              href={p(`/location/${pl.id}`)}
+              name={pl.name}
+              categorySlug={pl.category_slug}
+              categoryName={catLabel(pl)}
+              avgRating={pl.avg_rating ?? 0}
+              reviewCount={pl.review_count}
+              where={pl.city}
+            />
+          ))}
+        </div>
+      )}
+    </section>
+
+    <p class="foot"><a href={p('/for-organisations')}>{c.about} →</a></p>
+  </main>
+
+  <SiteFooter />
+</Base>
+
+<style>
+  main {
+    padding-block: 48px 72px;
+    display: flex;
+    flex-direction: column;
+    gap: 40px;
+  }
+
+  .head {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  .kicker {
+    font-size: 12px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+
+  h1 {
+    font-size: clamp(32px, 5vw, 50px);
+    line-height: 1.05;
+    letter-spacing: -0.035em;
+  }
+
+  .badge {
+    font-size: 13px;
+    font-weight: 600;
+    padding: 4px 12px;
+    border-radius: 999px;
+    background: rgba(76, 211, 122, 0.14);
+    color: var(--ok);
+  }
+
+  .lead {
+    margin: 0;
+    font-size: 17px;
+    line-height: 1.6;
+    color: var(--text-70);
+    max-width: 62ch;
+    white-space: pre-line;
+  }
+
+  .links {
+    display: flex;
+    gap: 18px;
+    font-size: 15px;
+  }
+
+  .manage {
+    margin: 0;
+    font-size: 13.5px;
+    color: var(--text-55);
+  }
+
+  .block {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  h2 {
+    font-size: 21px;
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+  }
+
+  .n {
+    font-size: 12px;
+    color: var(--text-42);
+  }
+
+  .rows {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .empty,
+  .foot {
+    margin: 0;
+    color: var(--text-55);
+  }
+</style>

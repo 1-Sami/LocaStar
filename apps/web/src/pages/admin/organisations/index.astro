@@ -1,0 +1,153 @@
+---
+import {
+  adminCreateOrganisation,
+  adminListOrganisations,
+  fetchKommunSummaries,
+  fetchProfile,
+  findAccountByUsername,
+  organisationSlug,
+  type AdminOrganisation,
+  type OrganisationKind,
+} from '@locastar/shared';
+import AdminNav from '../../../components/AdminNav.astro';
+import OrgAdminStyles from '../../../components/OrgAdminStyles.astro';
+import SiteFooter from '../../../components/SiteFooter.astro';
+import SiteHeader from '../../../components/SiteHeader.astro';
+import Base from '../../../layouts/Base.astro';
+import { localePath } from '../../../i18n/ui';
+import { currentUser } from '../../../lib/auth';
+import { ORG_ADMIN_COPY } from '../../../i18n/orgAdmin';
+
+/*
+ * Organisations, for LocaStar admins: the list, and creating one.
+ *
+ * Creating comes last in the real process, after the organisation has emailed
+ * from its own domain and the owner has called its switchboard (2026-12-18).
+ * The organisation signs up its shared mailbox as an ordinary LocaStar account
+ * first; here that account is named as the organisation's admin. We never
+ * create the login and never know its password.
+ *
+ * Admin only, like the database functions behind it. A superuser is sent back
+ * to the account page rather than shown a list the database would refuse.
+ */
+export const prerender = false;
+
+const lang = Astro.locals.lang ?? 'en';
+const c = ORG_ADMIN_COPY[lang === 'sv' ? 'sv' : 'en'];
+const p = (href: string) => localePath(href, lang);
+
+const { user, supabase } = await currentUser(Astro.cookies, Astro.request.headers);
+if (!user) return Astro.redirect(p('/auth/sign-in'));
+const profile = await fetchProfile(supabase, user.id).catch(() => null);
+if (profile?.role !== 'admin') return Astro.redirect(p('/account'));
+
+const KINDS: OrganisationKind[] = ['kommun', 'association', 'company', 'other'];
+let actionError: string | null = null;
+let draft = { name: '', slug: '', kind: 'kommun', kommun: '', admin: '' };
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  draft = {
+    name: String(form.get('name') ?? '').trim(),
+    slug: String(form.get('slug') ?? '').trim(),
+    kind: String(form.get('kind') ?? 'other'),
+    kommun: String(form.get('kommun') ?? ''),
+    admin: String(form.get('admin') ?? '').trim(),
+  };
+  const slug = draft.slug || organisationSlug(draft.name);
+  try {
+    const account = await findAccountByUsername(supabase, draft.admin);
+    if (draft.name.length < 2) {
+      actionError = c.errName;
+    } else if (!account) {
+      actionError = c.errNoAccount;
+    } else {
+      const id = await adminCreateOrganisation(supabase, {
+        name: draft.name,
+        slug,
+        kind: (KINDS as string[]).includes(draft.kind) ? (draft.kind as OrganisationKind) : 'other',
+        kommunCode: draft.kommun || null,
+        adminUserId: account.id,
+      });
+      return Astro.redirect(`${p(`/admin/organisations/${id}`)}?done=created`);
+    }
+  } catch (err) {
+    console.error('Creating an organisation failed', err);
+    // The one failure worth naming: two organisations cannot share an address.
+    actionError = String((err as { code?: string }).code) === '23505' ? c.errSlugTaken : c.errFailed;
+  }
+}
+
+const [orgs, kommuner] = await Promise.all([
+  adminListOrganisations(supabase).catch(() => null as AdminOrganisation[] | null),
+  fetchKommunSummaries(supabase).catch(() => []),
+]);
+const sortedKommuner = [...kommuner].sort((a, b) => a.name.localeCompare(b.name, 'sv'));
+const origin = Astro.site?.origin ?? Astro.url.origin;
+---
+
+<Base title={`${c.listTitle} | LocaStar`} description={c.listSub} canonical={`${origin}/admin/organisations`} noindex>
+  <SiteHeader />
+  <OrgAdminStyles />
+
+  <main class="org-admin">
+    <AdminNav current="organisations" isAdmin={true} />
+
+    <header class="head">
+      <p class="mono kicker">{c.kicker}</p>
+      <h1>{c.listTitle}</h1>
+      <p class="sub">{c.listSub}</p>
+    </header>
+
+    {actionError && <p class="flash bad">{actionError}</p>}
+
+    <section class="block">
+      <h2>{c.all} {orgs && <span class="mono n">{orgs.length}</span>}</h2>
+      {orgs === null ? (
+        <p class="flash bad">{c.loadFailed}</p>
+      ) : orgs.length === 0 ? (
+        <p class="empty">{c.none}</p>
+      ) : (
+        <ul class="rows">
+          {orgs.map((o) => (
+            <li class="row">
+              <div>
+                <a class="name" href={p(`/admin/organisations/${o.id}`)}>{o.name}</a>
+                <p class="meta">{c.kinds[o.kind]} · {o.place_count} {c.places} · {o.member_count} {c.members}</p>
+              </div>
+              <span class:list={['mono tag', { ok: o.plan === 'paid', warn: o.plan === 'pilot', bad: o.plan === 'ended' }]}>
+                {c.plans[o.plan]}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+
+    <section class="block">
+      <h2>{c.createTitle}</h2>
+      <p class="note-line">{c.createNote}</p>
+      <form method="POST" class="card">
+        <div class="grid">
+          <label class="field">{c.name}<input type="text" name="name" required minlength={2} maxlength={120} value={draft.name} placeholder="Huddinge kommun" /></label>
+          <label class="field">{c.slug}<input type="text" name="slug" maxlength={80} pattern="[a-z0-9]+(-[a-z0-9]+)*" value={draft.slug} placeholder="huddinge-kommun" /></label>
+          <label class="field">{c.kind}
+            <select name="kind">
+              {KINDS.map((k) => <option value={k} selected={draft.kind === k}>{c.kinds[k]}</option>)}
+            </select>
+          </label>
+          <label class="field">{c.kommun}
+            <select name="kommun">
+              <option value="">—</option>
+              {sortedKommuner.map((k) => <option value={k.code} selected={draft.kommun === k.code}>{k.name}</option>)}
+            </select>
+          </label>
+          <label class="field">{c.adminAccount}<input type="text" name="admin" required value={draft.admin} placeholder="Locastar" /></label>
+        </div>
+        <button class="btn accent" type="submit">{c.create}</button>
+      </form>
+    </section>
+  </main>
+
+  <SiteFooter />
+</Base>

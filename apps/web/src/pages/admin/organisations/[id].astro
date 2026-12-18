@@ -1,0 +1,300 @@
+---
+import {
+  adminAssignOrganisationPlaces,
+  adminEndOrganisationMembership,
+  adminListOrganisations,
+  adminReleaseOrganisationPlaces,
+  adminSetOrganisationMember,
+  adminSetOrganisationPlan,
+  fetchKommunPlacesForOnboarding,
+  fetchKommunSummaries,
+  fetchOrganisationById,
+  fetchOrganisationMembers,
+  fetchOrganisationPlaces,
+  fetchProfile,
+  findAccountByUsername,
+  type OrganisationPlan,
+  type OrganisationRole,
+} from '@locastar/shared';
+import AdminNav from '../../../components/AdminNav.astro';
+import OrgAdminStyles from '../../../components/OrgAdminStyles.astro';
+import SiteFooter from '../../../components/SiteFooter.astro';
+import SiteHeader from '../../../components/SiteHeader.astro';
+import Base from '../../../layouts/Base.astro';
+import { localePath } from '../../../i18n/ui';
+import { currentUser } from '../../../lib/auth';
+import { ORG_ADMIN_COPY } from '../../../i18n/orgAdmin';
+
+/*
+ * One organisation, for LocaStar admins: its plan, its members, its places,
+ * and the onboarding step the owner described on 2026-12-18 — "send them a
+ * list of everything in their kommun to tick, and move them all at once".
+ *
+ * The list goes out as a CSV and comes back however the organisation likes;
+ * the paste box picks every place id out of whatever text is pasted, so a
+ * spreadsheet column, an email full of links or a list of ids all work.
+ *
+ * A place another organisation already manages is shown but cannot be ticked,
+ * and the database skips it anyway: two organisations wanting one place is
+ * the owner's to research, never something a tick settles.
+ */
+export const prerender = false;
+
+const lang = Astro.locals.lang ?? 'en';
+const c = ORG_ADMIN_COPY[lang === 'sv' ? 'sv' : 'en'];
+const p = (href: string) => localePath(href, lang);
+const id = Astro.params.id ?? '';
+
+const { user, supabase } = await currentUser(Astro.cookies, Astro.request.headers);
+if (!user) return Astro.redirect(p('/auth/sign-in'));
+const profile = await fetchProfile(supabase, user.id).catch(() => null);
+if (profile?.role !== 'admin') return Astro.redirect(p('/account'));
+
+const org = await fetchOrganisationById(supabase, id).catch(() => null);
+if (!org) return Astro.redirect(p('/admin/organisations'));
+
+const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi;
+const here = p(`/admin/organisations/${id}`);
+let actionError: string | null = null;
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const intent = String(form.get('intent') ?? '');
+  const kommunBack = String(form.get('kommun') ?? '');
+  const keep = kommunBack ? `&kommun=${encodeURIComponent(kommunBack)}` : '';
+  try {
+    if (intent === 'plan') {
+      const plan = String(form.get('plan') ?? 'pilot') as OrganisationPlan;
+      const until = String(form.get('until') ?? '') || null;
+      await adminSetOrganisationPlan(supabase, id, plan, until);
+      return Astro.redirect(`${here}?done=saved`);
+    }
+    if (intent === 'member') {
+      const account = await findAccountByUsername(supabase, String(form.get('username') ?? ''));
+      if (!account) {
+        actionError = c.errNoAccount;
+      } else {
+        const role = String(form.get('role') ?? 'staff') === 'admin' ? 'admin' : 'staff';
+        await adminSetOrganisationMember(supabase, id, account.id, role as OrganisationRole);
+        return Astro.redirect(`${here}?done=saved`);
+      }
+    }
+    if (intent === 'end-member') {
+      await adminEndOrganisationMembership(supabase, id, String(form.get('userId') ?? ''));
+      return Astro.redirect(`${here}?done=saved`);
+    }
+    if (intent === 'assign' || intent === 'assign-pasted') {
+      const ids =
+        intent === 'assign'
+          ? form.getAll('ids').map(String)
+          : [...new Set((String(form.get('pasted') ?? '').match(UUID) ?? []).map((s) => s.toLowerCase()))];
+      const moved = await adminAssignOrganisationPlaces(supabase, id, ids);
+      return Astro.redirect(`${here}?done=moved&n=${moved}&of=${ids.length}${keep}`);
+    }
+    if (intent === 'release') {
+      const ids = form.getAll('ids').map(String);
+      const released = await adminReleaseOrganisationPlaces(supabase, id, ids);
+      return Astro.redirect(`${here}?done=released&n=${released}${keep}`);
+    }
+  } catch (err) {
+    console.error('Organisation admin action failed', intent, err);
+    actionError = c.errFailed;
+  }
+}
+
+const kommunCode = Astro.url.searchParams.get('kommun') ?? org.kommun_code ?? '';
+const [summary, members, managed, kommuner, kommunPlaces] = await Promise.all([
+  adminListOrganisations(supabase)
+    .then((all) => all.find((o) => o.id === id) ?? null)
+    .catch(() => null),
+  fetchOrganisationMembers(supabase, id).catch(() => []),
+  fetchOrganisationPlaces(supabase, id).catch(() => null),
+  fetchKommunSummaries(supabase).catch(() => []),
+  kommunCode ? fetchKommunPlacesForOnboarding(supabase, kommunCode).catch(() => null) : Promise.resolve([]),
+]);
+const sortedKommuner = [...kommuner].sort((a, b) => a.name.localeCompare(b.name, 'sv'));
+
+const done = Astro.url.searchParams.get('done');
+const n = Number(Astro.url.searchParams.get('n') ?? 0);
+const of = Number(Astro.url.searchParams.get('of') ?? n);
+const flash =
+  done === 'created'
+    ? c.created
+    : done === 'saved'
+      ? c.saved
+      : done === 'moved'
+        ? `${n} ${c.movedN}${of > n ? ` ${of - n} ${c.skippedN}` : ''}`
+        : done === 'released'
+          ? `${n} ${c.releasedN}`
+          : null;
+
+const origin = Astro.site?.origin ?? Astro.url.origin;
+---
+
+<Base title={`${org.name} | ${c.listTitle} | LocaStar`} description={c.listSub} canonical={`${origin}/admin/organisations/${id}`} noindex>
+  <SiteHeader />
+  <OrgAdminStyles />
+
+  <main class="org-admin">
+    <AdminNav current="organisations" isAdmin={true} />
+
+    <header class="head">
+      <a href={p('/admin/organisations')}>{c.back}</a>
+      <p class="mono kicker">{c.kinds[org.kind]}</p>
+      <h1>{org.name}</h1>
+      <p class="meta">
+        <a href={p(`/org/${org.slug}`)}>{c.publicPage}: /org/{org.slug}</a>
+      </p>
+    </header>
+
+    {flash && <p class="flash ok">{flash}</p>}
+    {actionError && <p class="flash bad">{actionError}</p>}
+
+    <section class="block">
+      <h2>{c.planTitle}</h2>
+      <form method="POST" class="card">
+        <input type="hidden" name="intent" value="plan" />
+        <div class="grid">
+          <label class="field">{c.planTitle}
+            <select name="plan">
+              {(['pilot', 'paid', 'ended'] as const).map((pl) => (
+                <option value={pl} selected={summary?.plan === pl}>{c.plans[pl]}</option>
+              ))}
+            </select>
+          </label>
+          <label class="field">{c.planUntil}<input type="date" name="until" value={summary?.plan_until ?? ''} /></label>
+        </div>
+        <p class="note-line">{c.planNote}</p>
+        <button class="btn" type="submit">{c.savePlan}</button>
+      </form>
+    </section>
+
+    <section class="block">
+      <h2>{c.membersTitle} <span class="mono n">{members.filter((m) => !m.removed_at).length}</span></h2>
+      <p class="note-line">{c.membersNote}</p>
+      {members.length > 0 && (
+        <ul class="rows">
+          {members.map((m) => (
+            <li class="row">
+              <div>
+                <strong>{m.username ?? '—'}</strong>
+                <p class="meta">{c.roles[m.role]} · {c.since} {m.created_at.slice(0, 10)}</p>
+              </div>
+              {m.removed_at ? (
+                <span class="mono tag bad">{c.ended} {m.removed_at.slice(0, 10)}</span>
+              ) : (
+                <form method="POST" class="inline">
+                  <input type="hidden" name="intent" value="end-member" />
+                  <input type="hidden" name="userId" value={m.user_id} />
+                  <button class="btn danger" type="submit">{c.end}</button>
+                </form>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+      <form method="POST" class="card">
+        <input type="hidden" name="intent" value="member" />
+        <strong>{c.addMember}</strong>
+        <div class="grid">
+          <label class="field">{c.username}<input type="text" name="username" required /></label>
+          <label class="field">{c.role}
+            <select name="role">
+              <option value="staff">{c.roles.staff}</option>
+              <option value="admin">{c.roles.admin}</option>
+            </select>
+          </label>
+        </div>
+        <button class="btn" type="submit">{c.add}</button>
+      </form>
+    </section>
+
+    <section class="block">
+      <h2>{c.managedTitle} {managed && <span class="mono n">{managed.length}</span>}</h2>
+      {managed === null ? (
+        <p class="flash bad">{c.loadFailed}</p>
+      ) : managed.length === 0 ? (
+        <p class="empty">{c.managedNone}</p>
+      ) : (
+        <form method="POST" class="block">
+          <input type="hidden" name="intent" value="release" />
+          <input type="hidden" name="kommun" value={kommunCode} />
+          <ul class="ticks">
+            {managed.map((pl) => (
+              <li>
+                <label>
+                  <input type="checkbox" name="ids" value={pl.id} />
+                  <a href={p(`/location/${pl.id}`)}>{pl.name}</a>
+                  <span class="where">{pl.city ?? ''}</span>
+                </label>
+              </li>
+            ))}
+          </ul>
+          <button class="btn danger" type="submit" data-confirm={c.releaseConfirm}>{c.release}</button>
+        </form>
+      )}
+    </section>
+
+    <section class="block">
+      <h2>{c.assignTitle}</h2>
+      <p class="note-line">{c.assignNote}</p>
+      <form method="GET" class="inline">
+        <select name="kommun" aria-label={c.kommun}>
+          <option value="">—</option>
+          {sortedKommuner.map((k) => <option value={k.code} selected={kommunCode === k.code}>{k.name} ({k.places})</option>)}
+        </select>
+        <button class="btn" type="submit">{c.show}</button>
+        {kommunCode && (
+          <a class="btn" href={`${p(`/admin/organisations/${id}/kommun-places.csv`)}?kommun=${encodeURIComponent(kommunCode)}`}>{c.csv}</a>
+        )}
+      </form>
+
+      {!kommunCode ? (
+        <p class="empty">{c.kommunNone}</p>
+      ) : kommunPlaces === null ? (
+        <p class="flash bad">{c.loadFailed}</p>
+      ) : (
+        <form method="POST" class="block">
+          <input type="hidden" name="intent" value="assign" />
+          <input type="hidden" name="kommun" value={kommunCode} />
+          <ul class="ticks">
+            {kommunPlaces.map((pl) => {
+              const ours = pl.organisation_id === id;
+              const other = Boolean(pl.organisation_id) && !ours;
+              return (
+                <li>
+                  <label class:list={{ taken: ours || other }}>
+                    <input type="checkbox" name="ids" value={pl.id} disabled={ours || other} checked={ours} />
+                    <a href={p(`/location/${pl.id}`)}>{pl.name}</a>
+                    {ours && <span class="mono tag ok">{c.alreadyOurs}</span>}
+                    {other && <span class="mono tag bad">{c.takenByOther}</span>}
+                    <span class="where">{pl.city ?? ''}</span>
+                  </label>
+                </li>
+              );
+            })}
+          </ul>
+          <button class="btn accent" type="submit">{c.assign}</button>
+        </form>
+      )}
+
+      <form method="POST" class="card">
+        <input type="hidden" name="intent" value="assign-pasted" />
+        <input type="hidden" name="kommun" value={kommunCode} />
+        <strong>{c.pasteTitle}</strong>
+        <p class="note-line">{c.pasteNote}</p>
+        <textarea name="pasted" aria-label={c.pasteTitle}></textarea>
+        <button class="btn accent" type="submit">{c.assignPasted}</button>
+      </form>
+    </section>
+  </main>
+
+  <SiteFooter />
+</Base>
+
+<script is:inline>
+  document.addEventListener('click', function (event) {
+    var el = event.target.closest('[data-confirm]');
+    if (el && !window.confirm(el.getAttribute('data-confirm'))) event.preventDefault();
+  });
+</script>

@@ -1,5 +1,6 @@
 ---
 import {
+  canManageOrganisation,
   canEditAnyLocation,
   fetchEventGuests,
   categoryName,
@@ -59,11 +60,21 @@ const role = profile?.role ?? 'user';
  * draw. A moderator may correct any public place; the person who added it may correct
  * their own; a verified owner may correct the place they proved is theirs.
  */
+/*
+ * An organisation's places (0182): its members may edit, and the person who
+ * added the place may not any more — the database reverts their changes, so
+ * offering the form would be offering a save that silently does nothing.
+ */
+const orgManages =
+  location.organisation_id && location.visibility !== 'private'
+    ? await canManageOrganisation(supabase, location.organisation_id).catch(() => false)
+    : false;
 const canEdit =
+  orgManages ||
   // Any *public* place: someone else's private event is not a
   // moderator's to edit, even when they are invited to it (0178).
   (canEditAnyLocation(role) && location.visibility !== 'private') ||
-  location.created_by === user.id ||
+  (location.created_by === user.id && !location.organisation_id) ||
   (location.is_verified && location.claimed_by === user.id) ||
   // A co-host of a private event edits it like its host (0176).
   Boolean(guestInfo?.isCohost);
