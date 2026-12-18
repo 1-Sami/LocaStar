@@ -12,12 +12,13 @@ import type { CategoryPlace } from "./categoryPages";
  */
 
 /**
- * False while the pages are being checked: every kommun page tells Google not
- * to index it, none is in the sitemap and nothing on the site links to them.
- * The owner looks at a handful first (Stockholm, Huddinge or Botkyrka, a small
- * rural kommun, Gotland) and then this goes true.
+ * Live since 2026-12-18, once the owner had checked them ("looks good and
+ * works fine"). Until then every kommun page told Google not to index it, none
+ * was in the sitemap and nothing on the site linked to them. Setting this back
+ * to false restores all three: the sitemaps and the footer and /categories
+ * links read it too.
  */
-export const KOMMUN_PAGES_LIVE = false;
+export const KOMMUN_PAGES_LIVE = true;
 
 /** Below this many public places a kommun page exists but asks not to be indexed. */
 export const KOMMUN_PAGE_MIN_PLACES = 10;

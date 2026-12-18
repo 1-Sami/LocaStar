@@ -2,6 +2,8 @@
 import StoreBadge from './StoreBadge.astro';
 import { appStoreReady, googlePlayReady, STORE_LINKS } from '../lib/site';
 import { localePath, useTranslations } from '../i18n/ui';
+import { KOMMUN_PAGES_LIVE } from '@locastar/shared';
+import { kommunBase } from '../lib/kommunPage';
 
 const lang = Astro.locals.lang ?? 'en';
 const t = useTranslations(lang);
@@ -58,6 +60,8 @@ const p = (href: string) => localePath(href, lang);
       <span class="mono col-head">{t('footer.locastar')}</span>
       <a href={p('/about')}>{t('footer.about')}</a>
       <a href={p('/features')}>{t('footer.features')}</a>
+      {/* kommunBase, not p(): the Swedish address is /sv/kommun, not /sv/municipality. */}
+      {KOMMUN_PAGES_LIVE && <a href={kommunBase(lang)}>{t('kom.indexHeading')}</a>}
       <a href={p('/contact')}>{t('footer.contact')}</a>
     </div>
 

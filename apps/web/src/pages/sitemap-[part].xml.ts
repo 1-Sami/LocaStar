@@ -1,7 +1,7 @@
-import { fetchSitemapEntries } from '@locastar/shared';
+import { fetchKommunSummaries, fetchSitemapEntries } from '@locastar/shared';
 import type { APIRoute } from 'astro';
 
-import { cachedXml, isSitemapPart, partUrls, renderUrlset } from '../lib/sitemap';
+import { cachedXml, isKommunPart, isSitemapPart, kommunUrls, partUrls, renderUrlset } from '../lib/sitemap';
 import { anonClient } from '../lib/supabase';
 
 export const prerender = false;
@@ -32,6 +32,11 @@ export const GET: APIRoute = async ({ params, site, url, request, locals }) => {
 
   return cachedXml(request, locals, async () => {
     try {
+      // The kommun children need only the per-kommun counts, not the whole
+      // location table the others read for their lastmods.
+      if (isKommunPart(part)) {
+        return renderUrlset(origin, kommunUrls(part, await fetchKommunSummaries(anonClient())));
+      }
       const entries = await fetchSitemapEntries(anonClient());
       return renderUrlset(origin, partUrls(part, entries));
     } catch (error) {

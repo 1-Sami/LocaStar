@@ -1,9 +1,10 @@
 ---
-import { categoryName } from '@locastar/shared';
+import { KOMMUN_PAGES_LIVE, categoryName } from '@locastar/shared';
 import SiteFooter from '../components/SiteFooter.astro';
 import SiteHeader from '../components/SiteHeader.astro';
 import Base from '../layouts/Base.astro';
 import { categoryColor } from '../lib/format';
+import { kommunBase } from '../lib/kommunPage';
 import { useTranslations, localePath } from '../i18n/ui';
 import { anonClient } from '../lib/supabase';
 import { sharedCategoryCounts, sharedLocationTotal } from '../lib/sharedData';
@@ -93,6 +94,12 @@ const jsonLd = [
       <p class="lead">
         {t('cats.lead', { count: withPlaces.length, total })}
       </p>
+      {/* The kommun pages hang off this one, as the header says (current="categories"). */}
+      {KOMMUN_PAGES_LIVE && (
+        <p class="by-kommun">
+          <a href={kommunBase(lang)}>{t('cats.byKommun')}</a>
+        </p>
+      )}
     </header>
 
     <div class="grid">
@@ -148,6 +155,11 @@ const jsonLd = [
     letter-spacing: -0.035em;
   }
 
+  .by-kommun {
+    margin: 12px 0 0;
+    font-size: 16px;
+    font-weight: 600;
+  }
   .lead {
     margin: 0;
     font-size: 18px;

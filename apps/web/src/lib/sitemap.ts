@@ -1,4 +1,6 @@
-import type { SitemapEntry } from '@locastar/shared';
+import { KOMMUN_PAGES_LIVE, KOMMUN_PAGE_MIN_PLACES, type KommunSummary, type SitemapEntry } from '@locastar/shared';
+
+import { kommunBase } from './kommunPage';
 
 /*
  * One sitemap became eight, because Search Console reports coverage per
@@ -21,6 +23,8 @@ export const SITEMAP_PARTS = [
   'towns-sv',
   'places',
   'lists',
+  'kommuner',
+  'kommuner-sv',
 ] as const;
 
 export type SitemapPart = (typeof SITEMAP_PARTS)[number];
@@ -93,7 +97,7 @@ type Entries = {
  *
  * `places` has no Swedish twin on purpose — see the sitemap index route.
  */
-export function partUrls(part: SitemapPart, entries: Entries): SitemapEntry[] {
+export function partUrls(part: Exclude<SitemapPart, KommunPart>, entries: Entries): SitemapEntry[] {
   switch (part) {
     case 'static': {
       const english: SitemapEntry[] = STATIC_PATHS.map((path) => ({ path, lastmod: null }));
@@ -112,6 +116,32 @@ export function partUrls(part: SitemapPart, entries: Entries): SitemapEntry[] {
     case 'lists':
       return [...entries.lists, ...entries.lists.map(sv)];
   }
+}
+
+export type KommunPart = 'kommuner' | 'kommuner-sv';
+
+export const isKommunPart = (part: SitemapPart): part is KommunPart =>
+  part === 'kommuner' || part === 'kommuner-sv';
+
+/**
+ * The kommun index and every kommun page that asks to be indexed (0177).
+ *
+ * Their own pair of children, because the Swedish address is not the English
+ * one with /sv in front — /municipality/<slug> against /sv/kommun/<slug> — and
+ * because "are the kommun pages indexing?" deserves its own line in Search
+ * Console, as the towns got. The kommun + category pages are left to be found
+ * through links from these: listing them would mean a count query per kommun.
+ * Thin kommuner (under KOMMUN_PAGE_MIN_PLACES) are noindex, so not listed.
+ */
+export function kommunUrls(part: KommunPart, kommuner: KommunSummary[]): SitemapEntry[] {
+  if (!KOMMUN_PAGES_LIVE) return [];
+  const base = kommunBase(part === 'kommuner-sv' ? 'sv' : 'en');
+  return [
+    { path: base, lastmod: null },
+    ...kommuner
+      .filter((k) => k.places >= KOMMUN_PAGE_MIN_PLACES)
+      .map((k) => ({ path: `${base}/${k.slug}`, lastmod: null })),
+  ];
 }
 
 /*
