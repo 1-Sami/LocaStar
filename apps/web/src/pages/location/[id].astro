@@ -16,7 +16,10 @@ import {
   fetchListMembershipForLocation,
   fetchLists,
   fetchSavedLocationIds,
+  fetchMyClaimForLocation,
   fetchProfile,
+  submitBusinessClaim,
+  type BusinessClaim,
   isAlwaysOpen,
   isModeratorRole,
   isTemporarilyClosed,
@@ -44,6 +47,9 @@ import { sharedCategoryCityCounts } from '../../lib/sharedData';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 export const prerender = false;
+
+/** The same floor as the app's claim form (claim-business-modal.tsx). */
+const CLAIM_MIN_WORDS = 10;
 
 const { id } = Astro.params;
 // A string that cannot be an id is a page that does not exist, not an outage.
@@ -371,6 +377,8 @@ let isAdmin = false;
 let canDeleteOwn = false;
 let canSetCover = false;
 let canEditThis = false;
+/** The viewer's latest ownership claim on this place, so a pending one is said rather than re-offered. */
+let myClaim: BusinessClaim | null = null;
 let modPhotos: GalleryPhoto[] = [];
 let modError: string | null = null;
 /*
@@ -410,6 +418,28 @@ if (hasSession) {
     if (postForm) {
       const form = postForm;
       const intent = String(form.get('intent') ?? '');
+      /*
+       * A claim is anybody's to file on a public, unverified place — the same
+       * offer the app makes from its ⋯ menu. The database only checks that it
+       * is your own claim and you are not banned; an admin decides it in the
+       * Claims queue, exactly as for claims sent from the app.
+       */
+      if (intent === 'claim') {
+        if (location.visibility === 'private' || location.is_verified) return new Response(null, { status: 403 });
+        const notes = String(form.get('notes') ?? '').trim();
+        // The app's rule: enough words to tell a moderator something checkable.
+        if (notes.split(/\s+/).filter(Boolean).length < CLAIM_MIN_WORDS) {
+          return Astro.redirect(`${p(`/location/${location.id}`)}?claim=short#claim`);
+        }
+        try {
+          await submitBusinessClaim(authed, location.id, user.id, notes);
+          return Astro.redirect(`${p(`/location/${location.id}`)}?claim=sent#claim`);
+        } catch (err) {
+          console.error('Claim failed', err);
+          return Astro.redirect(`${p(`/location/${location.id}`)}?claim=error#claim`);
+        }
+      }
+
       const allowed =
         intent === 'cover' ? canSetCover : intent === 'delete-location' ? isAdmin || canDeleteOwn : isModerator;
       if (!allowed) return new Response(null, { status: 403 });
@@ -457,6 +487,10 @@ if (hasSession) {
        * already works, in the report queue.
        */
       modPhotos = await fetchLocationPhotos(authed, location.id, true).catch(() => []);
+    }
+
+    if (location.visibility !== 'private' && !location.is_verified) {
+      myClaim = await fetchMyClaimForLocation(authed, user.id, location.id).catch(() => null);
     }
 
     const [favIds, bucketIds, lists, inLists] = await Promise.all([
@@ -538,6 +572,9 @@ const reportByUrl = Object.fromEntries(
 
 const backHere = p(`/location/${location.id}`);
 const saved = Astro.url.searchParams.get('saved');
+// sent | short | error, from the claim form above. ('failed' belongs to the add form.)
+const claimState = Astro.url.searchParams.get('claim');
+const verifiedOwner = location.visibility !== 'private' && location.is_verified;
 
 /*
  * A private event is its own kind of page (owner, 2026-12-16), as in the app:
@@ -843,7 +880,7 @@ const seasonLabel =
 
         {location.description && <p class="description">{location.description}</p>}
 
-        <div class="info">
+        <div class:list={['info', { owned: verifiedOwner }]}>
           {/*
             For an event this box carries the dates, not the hours. "Opening
             hours: varies by day" is true and useless on a festival page — the
@@ -878,6 +915,18 @@ const seasonLabel =
             </div>
             <span class="sub">{longDate(location.created_at, dateLocale)}</span>
           </div>
+          {/*
+            Its own box beside "Added by" (owner, 2026-12-18): who added a place
+            and who runs it are different facts, and the creator keeps their
+            credit after an owner is verified. When organisation accounts come,
+            this is where the organisation's name and link will go.
+          */}
+          {verifiedOwner && (
+            <div class="card owner">
+              <span class="mono label">{t('loc.verifiedOwner')}</span>
+              <div class="value">✓ {location.owner_username ?? t('loc.someone')}</div>
+            </div>
+          )}
           {/*
             Nofollow when a person typed it rather than OpenStreetMap: a new
             account can add a place, and a followed link from a page on a site
@@ -1339,9 +1388,38 @@ const seasonLabel =
           </div>
         </div>
 
-        <div class="panel quiet">
-          {t('loc.getApp')} <a href={p('/')}>{t('loc.getAppLink')}</a>
-        </div>
+        {/*
+          Where "Get the LocaStar app" used to be (owner, 2026-12-18: the app
+          is offered in enough places already). Claiming was app-only until
+          then — the website offered it only while adding a place — so the
+          owner of an existing place had no way to ask from here.
+        */}
+        {!isPrivateEvent && !location.is_verified && (
+          <div class="panel quiet claim" id="claim">
+            {claimState === 'sent' || myClaim?.status === 'pending' ? (
+              <span>{t('claim.pending')}</span>
+            ) : (
+              <details open={claimState === 'short' || claimState === 'error' ? true : undefined}>
+                <summary>
+                  {t(location.kind === 'activity' ? 'claim.askEvent' : 'claim.askPlace')}{' '}
+                  <span class="claim-open">{t('claim.open')}</span>
+                </summary>
+                {viewerId ? (
+                  <form class="claim-form" method="POST">
+                    <input type="hidden" name="intent" value="claim" />
+                    <span>{t('claim.explain', { min: String(CLAIM_MIN_WORDS) })}</span>
+                    <textarea class="field" name="notes" rows="4" required aria-label={t('claim.notesLabel')} placeholder={t('claim.notesLabel')}></textarea>
+                    {claimState === 'short' && <span class="claim-error">{t('claim.tooShort', { min: String(CLAIM_MIN_WORDS) })}</span>}
+                    {claimState === 'error' && <span class="claim-error">{t('claim.failed')}</span>}
+                    <button class="cta claim-send" type="submit">{t('claim.send')}</button>
+                  </form>
+                ) : (
+                  <a href={`${p('/auth/sign-in')}?next=${encodeURIComponent(backHere + '#claim')}`}>{t('claim.signIn')} →</a>
+                )}
+              </details>
+            )}
+          </div>
+        )}
 
         {canEditThis && (
           <div class="panel quiet">
@@ -2011,6 +2089,11 @@ const seasonLabel =
     display: grid;
     grid-template-columns: repeat(3, 1fr);
     gap: 16px;
+  }
+
+  /* A verified owner is a fourth fact, kept on the same row as "Added by". */
+  .info.owned {
+    grid-template-columns: repeat(4, 1fr);
   }
 
   .card {
@@ -2875,6 +2958,29 @@ const seasonLabel =
     color: var(--text);
   }
 
+  .claim summary {
+    cursor: pointer;
+  }
+
+  .claim-open {
+    color: var(--accent);
+  }
+
+  .claim-form {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    margin-top: 12px;
+  }
+
+  .claim-error {
+    color: #e05252;
+  }
+
+  .claim-send {
+    align-self: flex-start;
+  }
+
   /* ---- breadcrumbs ---- */
   .crumbs {
     display: flex;
@@ -3045,6 +3151,15 @@ const seasonLabel =
     .info {
       grid-template-columns: repeat(3, 1fr);
       gap: 8px;
+    }
+
+    /* Four across is too narrow on a phone: the owner gets a row of its own. */
+    .info.owned {
+      grid-template-columns: repeat(3, 1fr);
+    }
+
+    .info.owned .owner {
+      grid-column: 1 / -1;
     }
 
     .card {
