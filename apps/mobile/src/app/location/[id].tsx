@@ -465,7 +465,15 @@ export default function LocationDetailScreen() {
   const ownsPastActivity = Boolean(
     session && location.created_by === session.user.id && location.status === 'past'
   );
-  const canDeleteLocation = isAdmin || ownsPrivateActivity || ownsPastActivity;
+  /*
+   * Staff take-down powers on a private event exist only once it is reported
+   * (0178, 0179). A moderator with no part in the event can only be looking
+   * at it because of a report, so eventRole being null is that case; invited
+   * as a guest or co-host, they are a guest like any other, and the database
+   * refuses the moderator buttons — showing them would only produce an error.
+   */
+  const staffActsHere = location.visibility !== 'private' || eventRole === null;
+  const canDeleteLocation = (isAdmin && staffActsHere) || ownsPrivateActivity || ownsPastActivity;
 
   const websiteUrl = websiteHref(location.website);
   const websiteLabel = websiteUrl ? websiteText(websiteUrl) : null;
@@ -508,7 +516,7 @@ export default function LocationDetailScreen() {
   // its review, so taking it down means acting on the review itself — deleting
   // the image alone would leave the words it illustrated sitting there.
   const canDeleteCurrentPhoto =
-    isModerator && Boolean(viewerPhoto?.photoId || viewerPhoto?.reviewPhotoId);
+    isModerator && staffActsHere && Boolean(viewerPhoto?.photoId || viewerPhoto?.reviewPhotoId);
 
   /** Whichever kind of photo the viewer is on, shaped for the RPC. */
   const currentPhotoRef = {
@@ -1370,7 +1378,7 @@ export default function LocationDetailScreen() {
                         </Pressable>
                       ) : (
                         <>
-                          {isModerator && (
+                          {isModerator && staffActsHere && (
                             <Pressable onPress={() => handleRemoveReview(review.id)} hitSlop={8}>
                               <Ionicons name="eye-off-outline" size={15} color="#E05252" />
                             </Pressable>

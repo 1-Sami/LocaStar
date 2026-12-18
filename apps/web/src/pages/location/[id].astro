@@ -553,6 +553,17 @@ const guests: EventGuests | null =
 // A co-host edits the event like its host (0176); the guest list is where
 // the page learns who the viewer is to it.
 if (guests?.isCohost) canEditThis = true;
+/*
+ * Staff take-down powers on a private event exist only once it is reported
+ * (0178, 0179), and a moderator with no part in the event can only be here
+ * because of a report — that is the null-guests case. Invited, they are a
+ * guest like anyone else and the database refuses the moderator buttons, so
+ * don't draw them. The host keeps their own Delete through canDeleteOwn.
+ */
+if (guests) {
+  isModerator = false;
+  isAdmin = false;
+}
 const guestDone = Astro.url.searchParams.get('guestDone');
 const guestError = Astro.url.searchParams.get('guestError');
 const guestDate = (iso: string | null) =>
