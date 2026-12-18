@@ -23,8 +23,8 @@ import { dateInput, hoursToFields } from '../../../lib/locationForm';
  *
  * Editing existed only in the app until now, which was survivable while the
  * only person who could edit a place was whoever added it from their phone. A
- * kommun with two hundred places to fix will not do it on a phone, so the
- * partner account (0143) would have been a login with nowhere to go.
+ * kommun with two hundred places to fix will not do it on a phone, so an
+ * organisation account would have been a login with nowhere to go.
  *
  * The fields are the add form's, minus the ones that are not an edit: what kind
  * of thing it is, who added it, and whether it is public. The pin is the only
@@ -56,11 +56,11 @@ const guestInfo =
 const role = profile?.role ?? 'user';
 /*
  * The same question the database asks, asked again here only to decide what to
- * draw. A partner may correct anything; the person who added it may correct
+ * draw. A moderator may correct any public place; the person who added it may correct
  * their own; a verified owner may correct the place they proved is theirs.
  */
 const canEdit =
-  // Any *public* place: someone else's private event is not a partner's or a
+  // Any *public* place: someone else's private event is not a
   // moderator's to edit, even when they are invited to it (0178).
   (canEditAnyLocation(role) && location.visibility !== 'private') ||
   location.created_by === user.id ||
@@ -144,7 +144,7 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
               <a href={p(`/location/${location.id}`)}>{location.name}</a>
             </p>
             <h1>{isEvent ? editCopy.titleEvent : editCopy.titlePlace}</h1>
-            <p class="lead">{role === 'partner' ? editCopy.leadPartner : editCopy.lead}</p>
+            <p class="lead">{editCopy.lead}</p>
             <p class:list={['kind-note', { private: isPrivate }]}>
               {isPrivate ? t('add.notePrivateEdit') : isEvent ? t('add.noteActivityEdit') : t('add.notePlaceEdit')}
             </p>

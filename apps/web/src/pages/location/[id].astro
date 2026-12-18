@@ -410,8 +410,7 @@ if (hasSession) {
     isAdmin = profile?.role === 'admin';
     canDeleteOwn =
       location.created_by === user.id && (location.visibility === 'private' || location.status === 'past');
-    // A partner looks after a place's facts, which includes which photo leads
-    // it — but not taking anybody's photo or review down. That stays moderation.
+    // Whoever may correct any public place may choose which photo leads it.
     // Public places only: someone else's private event is not theirs even when
     // they are invited to it (0178).
     canSetCover = canEditAnyLocation(profile?.role ?? 'user') && location.visibility !== 'private';
@@ -1717,7 +1716,7 @@ const seasonLabel =
         var reviewPhotoId = bar.querySelector('[data-mod-review-photo-id]');
         var removed = bar.querySelector('[data-mod-removed]');
         var toggle = bar.querySelector('[data-mod-toggle]');
-        /* A partner's bar carries Make cover and nothing to remove with. */
+        /* A bar may carry Make cover and nothing to remove with. */
         var removeLabel = toggle ? toggle.textContent.trim() : '';
         var restoreLabel = bar.getAttribute('data-restore-label') || removeLabel;
 

@@ -188,11 +188,13 @@ export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferences = {
  * content). "admin" is the company tier and keeps every superuser power plus
  * role management, hard deletes and claim decisions.
  *
- * "partner" is not a rung on that ladder but a different axis: a kommun or a
- * company the company vouched for, which corrects facts on any place and has
- * no power at all over what people wrote. See migration 0143.
+ * There used to be a "partner" role (0143) that could correct any place. It
+ * was retired in 0181 before anyone held it: organisations will edit only the
+ * places they are verified to own, never a place for being in their kommun.
+ * The label still exists in the database enum, but a constraint stops anyone
+ * holding it, so it is not part of this type.
  */
-export type UserRole = "user" | "partner" | "superuser" | "admin";
+export type UserRole = "user" | "superuser" | "admin";
 
 /** Roles allowed to handle reports and moderate content. */
 export function isModeratorRole(role: UserRole): boolean {
@@ -200,13 +202,14 @@ export function isModeratorRole(role: UserRole): boolean {
 }
 
 /**
- * Allowed to correct any place's facts, photos and categories.
+ * Allowed to correct any public place's facts, photos and categories.
  *
- * Moderators included: everything a partner may do, they may do too, and every
- * screen that asks this question means "may this person fix this place".
+ * Only moderators since the partner role was retired (0181). Kept as its own
+ * question because every screen that asks it means "may this person fix this
+ * place", which is not the same thing as "may this person moderate".
  */
 export function canEditAnyLocation(role: UserRole): boolean {
-  return role === "partner" || isModeratorRole(role);
+  return isModeratorRole(role);
 }
 
 export type Profile = {

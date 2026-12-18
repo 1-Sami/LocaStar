@@ -145,7 +145,7 @@ const isModerator = isModeratorRole(profile?.role ?? 'user');
  * Achievements, for the accounts that have them.
  *
  * A second round trip after the batch above, deliberately: it depends on the
- * role, and a partner or admin should not be asked for at all. The words come
+ * role, and an admin should not be asked for at all. The words come
  * from packages/shared, the same ones the app's screen renders, so a badge
  * cannot be called one thing here and another on a phone.
  */
@@ -241,7 +241,7 @@ const NAV = [
   { key: 'friends', label: t('acct.friends'), count: incoming.length },
   { key: 'notifications', label: t('acct.notifications'), count: unread },
   /* Badges earned of badges there are, which is the number the screen itself
-     leads with. Absent entirely for a partner or an admin. */
+     leads with. Absent entirely for an admin. */
   ...(achievements
     ? [{ key: 'achievements', label: ach.title, count: achievements.earnedCount }]
     : []),

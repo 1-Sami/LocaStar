@@ -334,7 +334,6 @@ export interface EditFormCopy {
   titlePlace: string;
   titleEvent: string;
   lead: string;
-  leadPartner: string;
   addressLine: string;
   addressHint: string;
   pin: string;
@@ -366,8 +365,6 @@ export const EDIT_FORM: Record<'en' | 'sv', EditFormCopy> = {
     titlePlace: 'Edit this place',
     titleEvent: 'Edit this event',
     lead: 'Corrections go live straight away. What you change is recorded.',
-    leadPartner:
-      'You are signed in as a partner, so you can correct any place on the map. Every change is recorded with what it said before.',
     addressLine: 'Address',
     addressHint: 'As you would write it on an envelope. This is what people read on the page.',
     pin: 'Coordinates',
@@ -399,8 +396,6 @@ export const EDIT_FORM: Record<'en' | 'sv', EditFormCopy> = {
     titlePlace: 'Redigera platsen',
     titleEvent: 'Redigera evenemanget',
     lead: 'Rättelser syns direkt. Det du ändrar registreras.',
-    leadPartner:
-      'Du är inloggad som partner och kan rätta vilken plats som helst på kartan. Varje ändring registreras tillsammans med vad det stod innan.',
     addressLine: 'Adress',
     addressHint: 'Som du skulle skriva den på ett kuvert. Det är den som visas på sidan.',
     pin: 'Koordinater',

@@ -111,8 +111,8 @@ const STAT_SECTIONS: Partial<Record<StatId, string>> = {
 // profile and the things only the profile has.
 //
 // Achievements joins this group for the accounts that have it — under Friends,
-// which is where the owner put it. Partners and admins do not get the row: an
-// organisation correcting four hundred of its own places would hold every badge
+// which is where the owner put it. Admins do not get the row, and organisation
+// accounts will not: correcting four hundred of its own places would hold every badge
 // on the shelf, which is their job rather than a contribution. See
 // hasAchievements in packages/shared.
 const PRIMARY_MENU_ITEMS: MenuId[] = ['myLists', 'friends'];

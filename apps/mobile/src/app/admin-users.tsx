@@ -43,7 +43,6 @@ const DURATIONS: { days: number | null }[] = [
 function roleLabel(role: UserRole, t: TFunction): string {
   if (role === 'admin') return t('admin.roleAdmin');
   if (role === 'superuser') return t('admin.roleSuperuser');
-  if (role === 'partner') return t('admin.rolePartner');
   return t('admin.roleUser');
 }
 
@@ -219,7 +218,7 @@ export default function AdminUsersScreen() {
   /*
    * Becoming a Superuser is an invitation now (0169): they are asked in the app
    * and by email, and the role changes only when they accept. Removing the
-   * role, and anything for a Partner, is still the direct change above.
+   * role is still the direct change above.
    */
   const handleInvite = async (user: ManagedUser) => {
     const confirmed = await confirmAsync(

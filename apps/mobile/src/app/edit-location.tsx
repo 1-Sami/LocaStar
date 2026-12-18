@@ -331,7 +331,7 @@ export default function EditLocationScreen() {
    * ends now (migration 0132); what is left is the honest question of whether
    * this row is yours at all.
    */
-  // A superuser, admin or partner may edit any *public* place. Someone else's
+  // A superuser or admin may edit any *public* place. Someone else's
   // private event is not theirs even when they are invited to it (0178).
   const staffMayEdit = canEditAnyPlace && !isPrivate;
   const cannotEdit = Boolean(

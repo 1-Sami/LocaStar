@@ -28,7 +28,7 @@ import {
  *
  * Same shape as addLocation.ts, and for the same reason: the writes go through
  * the shared functions as the signed-in person, so RLS, the ban check and the
- * guard trigger apply exactly as they do to the app. What a partner, a verified
+ * guard trigger apply exactly as they do to the app. What a moderator, a verified
  * owner or a creator may actually change is decided in the database (0144) —
  * this form offers the fields, the trigger has the last word, and migration
  * 0142 records what changed on somebody else's place.

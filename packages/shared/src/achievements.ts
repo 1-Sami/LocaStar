@@ -431,10 +431,10 @@ export function summarise(counts: AchievementCounts): Achievements {
 /**
  * Who sees any of this.
  *
- * Partners and admins do not. A kommun correcting four hundred of its own
- * places would hold every badge on the shelf by Tuesday — it is their job, not
- * a contribution, and it would make the shelf worthless for the people this
- * exists to encourage. Superusers do: they are ordinary members who volunteered
+ * Admins do not, and organisation accounts will not either. A kommun
+ * correcting four hundred of its own places would hold every badge on the
+ * shelf by Tuesday — it is their job, not a contribution, and it would make
+ * the shelf worthless for the people this exists to encourage. Superusers do: they are ordinary members who volunteered
  * to moderate, and their photos and reviews are the same contributions as
  * anyone else's. Moderating itself scores nothing, so there is nothing to farm.
  *

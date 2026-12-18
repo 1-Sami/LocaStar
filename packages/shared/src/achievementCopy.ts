@@ -65,7 +65,7 @@ export const ACHIEVEMENT_COPY: Record<"en" | "sv", AchievementCopy> = {
     loadFailed: "Could not load your achievements just now. Go back and try again.",
     signedOut: "Log in to see what you have collected.",
     notForThisAccount:
-      "Achievements are for the people contributing to the map, so partner and admin accounts do not collect them.",
+      "Achievements are for the people contributing to the map, so admin accounts do not collect them.",
     group: {
       coverage: "Coverage — what the map lacks",
       range: "Range — where you have been",
@@ -129,7 +129,7 @@ export const ACHIEVEMENT_COPY: Record<"en" | "sv", AchievementCopy> = {
     loadFailed: "Kunde inte hämta dina utmärkelser just nu. Gå tillbaka och försök igen.",
     signedOut: "Logga in för att se vad du har samlat på dig.",
     notForThisAccount:
-      "Utmärkelser är till för dem som bidrar till kartan, så partner- och adminkonton samlar inte på dem.",
+      "Utmärkelser är till för dem som bidrar till kartan, så adminkonton samlar inte på dem.",
     group: {
       coverage: "Täckning — det kartan saknar",
       range: "Räckvidd — var du har varit",

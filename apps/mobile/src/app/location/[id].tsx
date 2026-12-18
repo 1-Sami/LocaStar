@@ -213,8 +213,6 @@ export default function LocationDetailScreen() {
   const { session } = useAuth();
   const { favoriteIds, bucketListIds, toggleFavorite, toggleBucketList } = useSaves();
   const { isModerator, role } = useSharedProfile();
-  // A partner (0143) may correct any place, so every "can this person fix this
-  // place" question below asks this rather than isModerator alone.
   const canEditAnyPlace = canEditAnyLocation(role);
   const { coords: userCoords, usingFallback } = useUserLocation();
 
@@ -435,7 +433,7 @@ export default function LocationDetailScreen() {
 
   // Reordering is limited to moderators and the verified owner. RLS enforces
   // the same rule (0072), so this only decides whether the control is shown.
-  // A superuser, admin or partner may edit any *public* place. Someone else's
+  // A superuser or admin may edit any *public* place. Someone else's
   // private event is not theirs even when they are invited to it (0178).
   const staffMayEdit = canEditAnyPlace && location.visibility !== 'private';
 

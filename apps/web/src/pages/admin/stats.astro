@@ -55,7 +55,7 @@ const weeks = stats ? [...stats.weekly].reverse() : [];
 const maxNewUsers = Math.max(1, ...weeks.map((w) => w.newUsers));
 
 const roleLabel = (role: string) =>
-  role === 'admin' ? 'Admin' : role === 'superuser' ? 'Superuser' : role === 'partner' ? 'Partner' : '';
+  role === 'admin' ? 'Admin' : role === 'superuser' ? 'Superuser' : '';
 
 const origin = Astro.site?.origin ?? Astro.url.origin;
 

@@ -59,8 +59,8 @@ if (user) {
   ]);
   categories = cats;
   isModerator = isModeratorRole(profile?.role ?? 'user');
-  // A partner may add without a photo, as a moderator may: their lists come
-  // from the organisation's own records, not from somebody standing there.
+  // A moderator may add without a photo: they often add from a list or a
+  // report, not while standing there.
   photoOptional = canEditAnyLocation(profile?.role ?? 'user');
 
   if (Astro.request.method === 'POST') {
