@@ -1,5 +1,6 @@
 import {
   canEditAnyLocation,
+  canManageOrganisation,
   deleteLocation,
   setPhotoRemoved,
   deleteReview,
@@ -256,6 +257,33 @@ export default function LocationDetailScreen() {
   // Who the viewer is to a private event, as the Guests section learns it.
   // Only used to offer a co-host Edit and Invite; the database decides.
   const [eventRole, setEventRole] = useState<EventRole | null>(null);
+  /*
+   * The viewer looks after this place for the organisation that manages it
+   * (0182): they edit its facts and photos, choose its cover and may take any
+   * of its photos down. Asked only when an organisation manages the place, so
+   * nearly every screen costs nothing extra. False until the answer arrives.
+   */
+  const orgId = location?.organisation_id ?? null;
+  const signedInId = session?.user.id ?? null;
+  // The answer is kept with the question it answers, so a different place or
+  // account never reads a stale yes — and nothing has to reset it.
+  const [orgAnswer, setOrgAnswer] = useState<{ org: string; user: string; yes: boolean } | null>(null);
+  const orgManages = Boolean(
+    orgId && signedInId && orgAnswer?.org === orgId && orgAnswer.user === signedInId && orgAnswer.yes
+  );
+  useEffect(() => {
+    if (!orgId || !signedInId) return;
+    let cancelled = false;
+    canManageOrganisation(supabase, orgId)
+      // No edit buttons is the safe failure: the database decides anyway.
+      .catch(() => false)
+      .then((yes) => {
+        if (!cancelled) setOrgAnswer({ org: orgId, user: signedInId, yes });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [orgId, signedInId]);
   // Up here with the rest of the state on purpose: this screen returns early
   // while loading and when the place is missing, so a hook declared beside the
   // logic that uses it further down would be called conditionally.
@@ -437,8 +465,12 @@ export default function LocationDetailScreen() {
   // private event is not theirs even when they are invited to it (0178).
   const staffMayEdit = canEditAnyPlace && location.visibility !== 'private';
 
+  const orgPowers = orgManages && location.visibility !== 'private';
+
   const canReorderPhotos =
-    staffMayEdit || Boolean(session && location.claimed_by === session.user.id && location.is_verified);
+    staffMayEdit ||
+    orgPowers ||
+    Boolean(session && location.claimed_by === session.user.id && location.is_verified);
 
   // Suppressed when useUserLocation is on its Stockholm fallback: that is a
   // stand-in so search has somewhere to look from, and quoting a distance
@@ -460,8 +492,11 @@ export default function LocationDetailScreen() {
   const isCreator = Boolean(session && location.created_by === session.user.id);
   const canEditLocation =
     staffMayEdit ||
+    orgPowers ||
     Boolean(session && location.is_verified && location.claimed_by === session.user.id) ||
-    isCreator ||
+    // Once an organisation manages a place, whoever added it keeps their credit
+    // but no longer edits it — the database reverts them, so no button (0182).
+    (isCreator && !location.organisation_id) ||
     // A co-host edits details and photos, never deletes (0176).
     (location.visibility === 'private' && eventRole === 'cohost');
 
@@ -532,8 +567,12 @@ export default function LocationDetailScreen() {
   // Only location photos can be removed from here. A review's photo belongs to
   // its review, so taking it down means acting on the review itself — deleting
   // the image alone would leave the words it illustrated sitting there.
+  // An organisation's people may take down any place photo on their own
+  // places, whoever took it (owner, 2026-12-17) — never a review's photo.
+  // Logged, and a moderator can put it back.
   const canDeleteCurrentPhoto =
-    isModerator && staffActsHere && Boolean(viewerPhoto?.photoId || viewerPhoto?.reviewPhotoId);
+    (isModerator && staffActsHere && Boolean(viewerPhoto?.photoId || viewerPhoto?.reviewPhotoId)) ||
+    (orgPowers && Boolean(viewerPhoto?.photoId));
 
   /** Whichever kind of photo the viewer is on, shaped for the RPC. */
   const currentPhotoRef = {
@@ -1169,7 +1208,17 @@ export default function LocationDetailScreen() {
               </ThemedText>
             )}
 
-            {isPrivateEvent ? null : location.is_verified ? (
+            {isPrivateEvent ? null : location.organisation_name && location.organisation_slug ? (
+              // The organisation's page lives on the website; the app has no
+              // screen for it yet, so the line opens it there.
+              <Pressable
+                onPress={() => openUrl(`https://locastar.se/org/${location.organisation_slug}`)}
+                accessibilityRole="link">
+                <ThemedText type="small" themeColor="textSecondary" style={[styles.statusLine, styles.linkUnderline]}>
+                  {t('location.managedBy', { name: location.organisation_name })}
+                </ThemedText>
+              </Pressable>
+            ) : location.is_verified ? (
               <ThemedText type="small" themeColor="textSecondary" style={styles.statusLine}>
                 ✓ Verified{location.owner_username ? ` · Owned by @${location.owner_username}` : ''}
               </ThemedText>
@@ -1326,11 +1375,14 @@ export default function LocationDetailScreen() {
               <ThemedText type="subtitle" style={styles.sectionTitle}>
                 {t('location.reviews')}
               </ThemedText>
+              {/* People who manage a place do not review it (0182). */}
+              {!orgPowers && (
               <Pressable style={styles.writeReviewButton} onPress={handleWriteReview}>
                 <ThemedText type="smallBold" style={styles.writeReviewButtonText}>
                   {myReview ? t('location.editReview') : t('location.writeReview')}
                 </ThemedText>
               </Pressable>
+              )}
             </View>
 
             {reviews.length > 0 && (

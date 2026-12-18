@@ -5,6 +5,7 @@ import {
   setGuestListVisible,
   setGuestsCanInvite,
   canEditAnyLocation,
+  canManageOrganisation,
   fetchCategories,
   fetchLocationById,
   fetchLocationCategoryIds,
@@ -108,6 +109,10 @@ export default function EditLocationScreen() {
     isVerified: boolean;
     /** Co-hosts a private event (0176): may edit it, like the host. */
     isCohost: boolean;
+    /** An organisation manages it (0182): its creator no longer edits it. */
+    organisationId: string | null;
+    /** The viewer is one of that organisation's people. */
+    orgManages: boolean;
   } | null>(null);
   const [hours, setHours] = useState<OpeningHours>({});
   const [availableSummer, setAvailableSummer] = useState(false);
@@ -169,6 +174,10 @@ export default function EditLocationScreen() {
           const guestInfo =
             location?.visibility === 'private' ? await fetchEventGuests(supabase, id).catch(() => null) : null;
           const cohost = Boolean(guestInfo?.isCohost);
+          const orgManages =
+            location?.organisation_id && location.visibility !== 'private'
+              ? await canManageOrganisation(supabase, location.organisation_id).catch(() => false)
+              : false;
           if (cancelled) return;
           setCategories(categoriesResult);
           if (location) {
@@ -192,6 +201,8 @@ export default function EditLocationScreen() {
               claimedBy: location.claimed_by,
               isVerified: location.is_verified,
               isCohost: cohost,
+              organisationId: location.organisation_id,
+              orgManages,
             });
             // "This place has no set opening hours" is gone — Open 24/7 says the
             // same thing and says it better. Rows that still carry the old flag
@@ -338,7 +349,8 @@ export default function EditLocationScreen() {
     permissions &&
       !staffMayEdit &&
       !(session && permissions.isVerified && permissions.claimedBy === session.user.id) &&
-      !(session && permissions.createdBy === session.user.id) &&
+      !(session && permissions.createdBy === session.user.id && !permissions.organisationId) &&
+      !permissions.orgManages &&
       !permissions.isCohost
   );
 

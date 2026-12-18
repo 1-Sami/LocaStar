@@ -326,6 +326,7 @@
     "deleteLocationBody": "Detta raderar ”{{name}}” permanent, tillsammans med allt som hör till den — recensioner, foton, sparningar och delningar, inklusive det personerna du bjudit in har lagt till. Det går inte att ångra.",
     "notFound": "Platsen kunde inte hittas.",
     "claimPending": "Anspråket granskas",
+    "managedBy": "✓ Verifierad · Förvaltas av {{name}}",
     "hoursNotSpecified": "Öppettider saknas",
     "reviews": "Recensioner",
     "noReviews": "Inga recensioner än — bli först med att skriva en!",

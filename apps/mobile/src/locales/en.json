@@ -326,6 +326,7 @@
     "deleteLocationBody": "This permanently deletes “{{name}}” and everything tied to it — reviews, photos, saves, and shares, including anything the people you invited added. This can’t be undone.",
     "notFound": "This location couldn’t be found.",
     "claimPending": "Claim pending review",
+    "managedBy": "✓ Verified · Managed by {{name}}",
     "hoursNotSpecified": "Hours not specified",
     "reviews": "Reviews",
     "noReviews": "No reviews yet — be the first to write one!",
