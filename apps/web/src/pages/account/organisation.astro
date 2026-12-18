@@ -1,0 +1,439 @@
+---
+import {
+  endOrganisationMembership,
+  fetchMyOrganisations,
+  fetchOrganisationActivity,
+  fetchOrganisationById,
+  fetchOrganisationMembers,
+  fetchOrganisationPlaceStats,
+  fetchOrganisationStaffReports,
+  fetchRecentReviewsFor,
+  findAccountByUsername,
+  inviteToOrganisation,
+  updateOrganisationProfile,
+  type OrganisationActivity,
+  type OrganisationMember,
+  type OrganisationPlaceStats,
+  type OrganisationReview,
+  type OrganisationStaffReport,
+} from '@locastar/shared';
+import OrgAdminStyles from '../../components/OrgAdminStyles.astro';
+import SiteFooter from '../../components/SiteFooter.astro';
+import SiteHeader from '../../components/SiteHeader.astro';
+import Base from '../../layouts/Base.astro';
+import { localePath } from '../../i18n/ui';
+import { ORG_DASH_COPY } from '../../i18n/orgDashboard';
+import { currentUser } from '../../lib/auth';
+import { longDate } from '../../lib/format';
+
+/*
+ * The organisation's own dashboard — the part that is meant to be paid for one
+ * day (owner, 2026-12-18), free while it is built.
+ *
+ * Everyone in the organisation sees its places, their numbers and the newest
+ * reviews. Only its admin — the shared mailbox — sees the activity log, the
+ * staff's reports, the people and the settings: staff answer to the admin, and
+ * the database refuses those reads for staff anyway (0183).
+ *
+ * Deliberately no messaging between staff and admin. An organisation already
+ * has email and Teams; what it lacks is a record, so the log shows what staff
+ * changed and the reports list shows what they flagged.
+ *
+ * Under /account, so it is never cached or indexed.
+ */
+export const prerender = false;
+
+const lang = Astro.locals.lang ?? 'en';
+const c = ORG_DASH_COPY[lang === 'sv' ? 'sv' : 'en'];
+const p = (href: string) => localePath(href, lang);
+const locale = lang === 'sv' ? 'sv-SE' : 'en-GB';
+
+const { user, supabase } = await currentUser(Astro.cookies, Astro.request.headers);
+if (!user) return Astro.redirect(`${p('/auth/sign-in')}?next=${encodeURIComponent(p('/account/organisation'))}`);
+
+const mine = await fetchMyOrganisations(supabase).catch(() => null);
+if (mine === null) return new Response(c.loadFailed, { status: 503 });
+if (mine.length === 0) return Astro.redirect(p('/account'));
+
+const wanted = Astro.url.searchParams.get('org');
+const membership = mine.find((o) => o.id === wanted) ?? mine[0];
+const orgId = membership.id;
+const isOrgAdmin = membership.role === 'admin';
+const here = `${p('/account/organisation')}?org=${orgId}`;
+
+let actionError: string | null = null;
+
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const intent = String(form.get('intent') ?? '');
+  try {
+    if (intent === 'invite' && isOrgAdmin) {
+      const account = await findAccountByUsername(supabase, String(form.get('username') ?? ''));
+      if (!account) {
+        actionError = c.errNoAccount;
+      } else {
+        const result = await inviteToOrganisation(supabase, orgId, account.id);
+        return Astro.redirect(`${here}&done=${result}#people`);
+      }
+    } else if (intent === 'end' && isOrgAdmin) {
+      await endOrganisationMembership(supabase, orgId, String(form.get('userId') ?? ''));
+      return Astro.redirect(`${here}&done=saved#people`);
+    } else if (intent === 'leave' && !isOrgAdmin) {
+      await endOrganisationMembership(supabase, orgId, user.id);
+      return Astro.redirect(p('/account'));
+    } else if (intent === 'profile' && isOrgAdmin) {
+      await updateOrganisationProfile(
+        supabase,
+        orgId,
+        String(form.get('description') ?? '').slice(0, 2000),
+        String(form.get('website') ?? '').slice(0, 300)
+      );
+      return Astro.redirect(`${here}&done=saved#settings`);
+    }
+  } catch (err) {
+    console.error('Organisation dashboard action failed', intent, err);
+    actionError = c.errFailed;
+  }
+}
+
+const statsOpen = membership.plan !== 'ended';
+const [org, stats, activity, reports, members] = await Promise.all([
+  fetchOrganisationById(supabase, orgId).catch(() => null),
+  statsOpen
+    ? fetchOrganisationPlaceStats(supabase, orgId, 30).catch(() => null)
+    : Promise.resolve([] as OrganisationPlaceStats[]),
+  isOrgAdmin ? fetchOrganisationActivity(supabase, orgId, 50).catch(() => null) : Promise.resolve([] as OrganisationActivity[]),
+  isOrgAdmin ? fetchOrganisationStaffReports(supabase, orgId, 50).catch(() => null) : Promise.resolve([] as OrganisationStaffReport[]),
+  isOrgAdmin ? fetchOrganisationMembers(supabase, orgId).catch(() => null) : Promise.resolve([] as OrganisationMember[]),
+]);
+const reviews: OrganisationReview[] | null =
+  stats && stats.length > 0
+    ? await fetchRecentReviewsFor(supabase, stats.map((s) => s.location_id), 8).catch(() => null)
+    : [];
+
+const totals = (stats ?? []).reduce(
+  (t, s) => ({
+    views: t.views + s.views,
+    directions: t.directions + s.directions,
+    website: t.website + s.website_taps,
+    phone: t.phone + s.phone_taps,
+  }),
+  { views: 0, directions: 0, website: 0, phone: 0 }
+);
+
+/** One line per change: which fields, and short values shown from → to. */
+function describeChanges(detail: Record<string, unknown> | null): string {
+  const changes = (detail?.changes ?? {}) as Record<string, { from: unknown; to: unknown }>;
+  return Object.entries(changes)
+    .map(([col, v]) => {
+      const show = (x: unknown) => {
+        const s = x == null ? '—' : typeof x === 'string' ? x : JSON.stringify(x);
+        return s.length > 40 ? `${s.slice(0, 40)}…` : s;
+      };
+      return `${col}: ${show(v.from)} → ${show(v.to)}`;
+    })
+    .join(' · ');
+}
+
+const done = Astro.url.searchParams.get('done');
+const flash = done === 'invited' ? c.doneInvited : done === 'already' ? c.doneAlready : done ? c.done : null;
+const origin = Astro.site?.origin ?? Astro.url.origin;
+---
+
+<Base title={`${membership.name} | LocaStar`} description={c.title} canonical={`${origin}/account/organisation`} noindex>
+  <SiteHeader />
+  <OrgAdminStyles />
+
+  <main class="org-admin">
+    <header class="head">
+      <a href={p('/account')}>← {lang === 'sv' ? 'Konto' : 'Account'}</a>
+      <p class="mono kicker">{c.title}</p>
+      <h1>{membership.name}</h1>
+      <p class="inline">
+        <span class="mono tag">{isOrgAdmin ? c.roleAdmin : c.roleStaff}</span>
+        <span class:list={['mono tag', { warn: membership.plan === 'pilot', ok: membership.plan === 'paid', bad: membership.plan === 'ended' }]}>
+          {c.plans[membership.plan]}
+        </span>
+        <a href={p(`/org/${membership.slug}`)}>{c.publicPage} →</a>
+      </p>
+      {mine.length > 1 && (
+        <form method="GET" class="inline">
+          <select name="org" aria-label={c.pickOrg}>
+            {mine.map((o) => <option value={o.id} selected={o.id === orgId}>{o.name}</option>)}
+          </select>
+          <button class="btn" type="submit">→</button>
+        </form>
+      )}
+    </header>
+
+    {flash && <p class="flash ok">{flash}</p>}
+    {actionError && <p class="flash bad">{actionError}</p>}
+    {!statsOpen && <p class="flash bad">{c.endedNote}</p>}
+
+    {statsOpen && (
+      <section class="block">
+        <h2>{c.statsTitle}</h2>
+        {stats === null ? (
+          <p class="flash bad">{c.loadFailed}</p>
+        ) : (
+          <div class="card">
+            <div class="totals">
+              <div><span class="meta">{c.views}</span><strong>{totals.views}</strong></div>
+              <div><span class="meta">{c.directions}</span><strong>{totals.directions}</strong></div>
+              <div><span class="meta">{c.website}</span><strong>{totals.website}</strong></div>
+              <div><span class="meta">{c.phone}</span><strong>{totals.phone}</strong></div>
+            </div>
+            <p class="note-line">{c.statsNote}</p>
+          </div>
+        )}
+      </section>
+    )}
+
+    <section class="block">
+      <h2>{c.placesTitle} <span class="mono n">{membership.place_count}</span></h2>
+      {stats === null ? (
+        <p class="flash bad">{c.loadFailed}</p>
+      ) : membership.place_count === 0 ? (
+        <p class="empty">{c.placesNone}</p>
+      ) : (
+        <div class="table-wrap">
+          <table class="places">
+            <thead>
+              <tr>
+                <th>{c.colPlace}</th>
+                {statsOpen && <th class="num">{c.colViews}</th>}
+                {statsOpen && <th class="num">{c.colDirections}</th>}
+                <th class="num">{c.colRating}</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {stats.map((s) => (
+                <tr>
+                  <td><a href={p(`/location/${s.location_id}`)}>{s.name}</a></td>
+                  {statsOpen && <td class="num">{s.views}</td>}
+                  {statsOpen && <td class="num">{s.directions}</td>}
+                  <td class="num">{s.review_count > 0 && s.avg_rating != null ? `★ ${s.avg_rating.toFixed(1)} (${s.review_count})` : c.notRated}</td>
+                  <td class="num"><a href={p(`/location/${s.location_id}/edit`)}>{c.edit}</a></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+
+    <section class="block">
+      <h2>{c.reviewsTitle}</h2>
+      <p class="note-line">{c.reviewsNote}</p>
+      {reviews === null ? (
+        <p class="flash bad">{c.loadFailed}</p>
+      ) : reviews.length === 0 ? (
+        <p class="empty">{c.reviewsNone}</p>
+      ) : (
+        <ul class="rows">
+          {reviews.map((r) => (
+            <li class="row review">
+              <div>
+                <p class="meta">
+                  <strong class="stars">{'★'.repeat(r.rating)}</strong> · <a href={p(`/location/${r.location_id}`)}>{r.location_name}</a> · {r.author ?? c.someone} · {longDate(r.created_at, locale)}
+                </p>
+                {r.title && <strong>{r.title}</strong>}
+                {r.body && <p class="body">{r.body}</p>}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+
+    {isOrgAdmin && (
+      <section class="block" id="activity">
+        <h2>{c.activityTitle}</h2>
+        <p class="note-line">{c.activityNote}</p>
+        {activity === null ? (
+          <p class="flash bad">{c.loadFailed}</p>
+        ) : activity.length === 0 ? (
+          <p class="empty">{c.activityNone}</p>
+        ) : (
+          <ul class="rows">
+            {activity.map((a) => (
+              <li class="row">
+                <div>
+                  <p>
+                    <strong>{a.actor_username ?? c.someone}</strong>{' '}
+                    {a.action === 'location_edited'
+                      ? c.changed
+                      : (a.detail as { to?: string } | null)?.to === 'removed'
+                        ? c.photoRemoved
+                        : c.photoRestored}{' '}
+                    <a href={p(`/location/${a.location_id}`)}>{a.location_name}</a>
+                  </p>
+                  {a.action === 'location_edited' && <p class="meta change">{describeChanges(a.detail)}</p>}
+                </div>
+                <span class="meta">{longDate(a.created_at, locale)}</span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    )}
+
+    {isOrgAdmin && (
+      <section class="block" id="reports">
+        <h2>{c.reportsTitle}</h2>
+        <p class="note-line">{c.reportsNote}</p>
+        {reports === null ? (
+          <p class="flash bad">{c.loadFailed}</p>
+        ) : reports.length === 0 ? (
+          <p class="empty">{c.reportsNone}</p>
+        ) : (
+          <ul class="rows">
+            {reports.map((r) => (
+              <li class="row">
+                <div>
+                  <p><strong>{r.reporter_username ?? c.someone}</strong> · <a href={p(`/location/${r.location_id}`)}>{r.location_name}</a></p>
+                  <p class="meta">{r.reason}{r.details ? ` — ${r.details}` : ''}</p>
+                </div>
+                <span class:list={['mono tag', { warn: r.status === 'open', ok: r.status === 'actioned' }]}>
+                  {c.statuses[r.status] ?? r.status}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    )}
+
+    {isOrgAdmin && (
+      <section class="block" id="people">
+        <h2>{c.membersTitle}</h2>
+        <p class="note-line">{c.membersNote}</p>
+        {members === null ? (
+          <p class="flash bad">{c.loadFailed}</p>
+        ) : (
+          <ul class="rows">
+            {members.map((m) => (
+              <li class="row">
+                <div>
+                  <strong>{m.username ?? '—'}</strong>
+                  <p class="meta">{m.role === 'admin' ? c.roleAdmin : c.roleStaff}</p>
+                </div>
+                {m.removed_at ? (
+                  <span class="mono tag bad">{c.ended}</span>
+                ) : m.role === 'admin' ? null : (
+                  <form method="POST" class="inline">
+                    {!m.accepted_at && <span class="mono tag warn">{c.invited}</span>}
+                    <input type="hidden" name="intent" value="end" />
+                    <input type="hidden" name="userId" value={m.user_id} />
+                    <button class="btn danger" type="submit" data-confirm={c.removeConfirm}>
+                      {m.accepted_at ? c.remove : c.withdraw}
+                    </button>
+                  </form>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+        <form method="POST" class="inline">
+          <input type="hidden" name="intent" value="invite" />
+          <input type="text" name="username" required placeholder={c.username} aria-label={c.username} />
+          <button class="btn accent" type="submit">{c.invite}</button>
+        </form>
+      </section>
+    )}
+
+    {isOrgAdmin && (
+      <section class="block" id="settings">
+        <h2>{c.settingsTitle}</h2>
+        <p class="note-line">{c.settingsNote}</p>
+        <form method="POST" class="card">
+          <input type="hidden" name="intent" value="profile" />
+          <label class="field">{c.description}<textarea name="description" maxlength={2000}>{org?.description ?? ''}</textarea></label>
+          <label class="field">{c.websiteField}<input type="text" name="website" maxlength={300} value={org?.website ?? ''} /></label>
+          <button class="btn accent" type="submit">{c.save}</button>
+        </form>
+      </section>
+    )}
+
+    {!isOrgAdmin && (
+      <form method="POST">
+        <input type="hidden" name="intent" value="leave" />
+        <button class="btn danger" type="submit" data-confirm={c.leaveConfirm}>{c.leave}</button>
+      </form>
+    )}
+  </main>
+
+  <SiteFooter />
+</Base>
+
+<script is:inline>
+  document.addEventListener('click', function (event) {
+    var el = event.target.closest('[data-confirm]');
+    if (el && !window.confirm(el.getAttribute('data-confirm'))) event.preventDefault();
+  });
+</script>
+
+<style>
+  .totals {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 16px;
+  }
+  .totals div {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .totals strong {
+    font-size: 26px;
+    font-variant-numeric: tabular-nums;
+  }
+  .table-wrap {
+    overflow-x: auto;
+    border: 1px solid var(--hairline);
+    border-radius: 11px;
+  }
+  table.places {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 14px;
+  }
+  .places th,
+  .places td {
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--hairline);
+    text-align: left;
+  }
+  .places tr:last-child td {
+    border-bottom: 0;
+  }
+  .places th {
+    font-size: 12px;
+    color: var(--text-55);
+    font-weight: 500;
+  }
+  .places .num {
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .review .body {
+    margin: 6px 0 0;
+    color: var(--text-70);
+    font-size: 14.5px;
+    white-space: pre-line;
+  }
+  .stars {
+    color: var(--accent);
+  }
+  .change {
+    margin-top: 4px;
+    overflow-wrap: anywhere;
+  }
+  @media (max-width: 640px) {
+    .totals {
+      grid-template-columns: repeat(2, 1fr);
+    }
+  }
+</style>

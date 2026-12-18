@@ -1,4 +1,5 @@
 import {
+  respondToOrgInvitation,
   acceptFriendRequest,
   deleteNotification,
   isValidUsername,
@@ -115,6 +116,19 @@ export const POST: APIRoute = async ({ request, cookies, redirect }) => {
           supabase,
           String(form.get('invitationId') ?? ''),
           action === 'role-invite-accept'
+        );
+        break;
+
+      /*
+       * Answering an invitation to join an organisation as staff (0183).
+       * The database checks it is the caller's own and still open.
+       */
+      case 'org-invite-accept':
+      case 'org-invite-decline':
+        await respondToOrgInvitation(
+          supabase,
+          String(form.get('organisationId') ?? ''),
+          action === 'org-invite-accept'
         );
         break;
 

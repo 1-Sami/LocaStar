@@ -1,5 +1,7 @@
 ---
 import {
+  fetchMyOrgInvitations,
+  fetchMyOrganisations,
   LEVELS,
   achievementCopy,
   categoryName,
@@ -33,6 +35,7 @@ import { useTranslations, localePath } from '../../i18n/ui';
 import { longDate } from '../../lib/format';
 import { currentUser } from '../../lib/auth';
 import { addFormCopy } from '../../i18n/addForm';
+import { ORG_DASH_COPY } from '../../i18n/orgDashboard';
 
 export const prerender = false;
 const lang = Astro.locals.lang ?? 'en';
@@ -130,6 +133,18 @@ const [profile, stats, favourites, bookmarks, shares, lists, savedLists, reviews
    * whoever arrives from it should not have to hunt for the question.
    */
   fetchMyPendingRoleInvitation(supabase, user.id).catch(() => null),
+]);
+
+/*
+ * Organisations (0182/0183): the ones this person belongs to get a button in
+ * the rail, and an invitation to join one waits above the open section, the
+ * same as a Superuser invitation — nothing changes for them until they answer.
+ * Empty on failure: a missing button is not worth breaking the account page.
+ */
+const orgCopy = ORG_DASH_COPY[lang === 'sv' ? 'sv' : 'en'];
+const [myOrgs, orgInvites] = await Promise.all([
+  fetchMyOrganisations(supabase).catch(() => []),
+  fetchMyOrgInvitations(supabase).catch(() => []),
 ]);
 
 /* Who asked, from the invitation's own notification. */
@@ -385,6 +400,14 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
 
         Its own form, because a form cannot be nested inside the avatar's.
       */}
+      {
+        myOrgs.map((o) => (
+          <a class="mod-button" href={`${p('/account/organisation')}?org=${o.id}`}>
+            {orgCopy.dashboardLink}: {o.name}
+          </a>
+        ))
+      }
+
       <form method="post" action={p('/auth/sign-out')} class="signout-form">
         <button class="signout" type="submit">{t('acct.logOut')}</button>
       </form>
@@ -418,6 +441,22 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
           </form>
         </div>
       )}
+      {orgInvites.map((inv) => (
+        <div class="invite-card">
+          <p class="invite-title">{orgCopy.invitationTitle}</p>
+          <p class="invite-body">{orgCopy.invitationBody(inv.name)}</p>
+          <form method="post" action="/api/account" class="invite-actions">
+            <input type="hidden" name="back" value={p(`/account?show=${section}`)} />
+            <input type="hidden" name="organisationId" value={inv.organisation_id} />
+            <button class="invite-accept" type="submit" name="action" value="org-invite-accept">
+              {orgCopy.accept}
+            </button>
+            <button class="mini" type="submit" name="action" value="org-invite-decline">
+              {orgCopy.decline}
+            </button>
+          </form>
+        </div>
+      ))}
       {addedNotes.map((line) => <p class="ok-line">{line}</p>)}
       {
         section === 'saved' && (

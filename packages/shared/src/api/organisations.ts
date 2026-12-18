@@ -59,6 +59,8 @@ export type OrganisationMember = {
   role: OrganisationRole;
   created_at: string;
   removed_at: string | null;
+  /** Null while an invitation waits for an answer (0183). */
+  accepted_at: string | null;
 };
 
 /** A place, as an organisation page or the admin tick list shows it. */
@@ -163,7 +165,7 @@ export async function fetchOrganisationMembers(
 ): Promise<OrganisationMember[]> {
   const { data, error } = await client
     .from("organisation_members")
-    .select("user_id, role, created_at, removed_at, profile:profiles!organisation_members_user_id_fkey(username)")
+    .select("user_id, role, created_at, removed_at, accepted_at, profile:profiles!organisation_members_user_id_fkey(username)")
     .eq("organisation_id", organisationId)
     .order("created_at", { ascending: true });
   if (error) throw error;
@@ -172,6 +174,7 @@ export async function fetchOrganisationMembers(
     role: OrganisationRole;
     created_at: string;
     removed_at: string | null;
+    accepted_at: string | null;
     profile: { username: string | null } | null;
   }[]).map((m) => ({
     user_id: m.user_id,
@@ -179,6 +182,7 @@ export async function fetchOrganisationMembers(
     role: m.role,
     created_at: m.created_at,
     removed_at: m.removed_at,
+    accepted_at: m.accepted_at,
   }));
 }
 
@@ -330,4 +334,192 @@ export async function canManageOrganisation(
   const { data, error } = await client.rpc("org_may_manage", { p_org: organisationId });
   if (error) throw error;
   return data === true;
+}
+
+// ---------------------------------------------------------------------------
+// The organisation's own dashboard (migration 0183). Each function is refused
+// by the database for anyone it is not meant for — staff cannot read the
+// activity log, nobody outside sees statistics, and so on.
+// ---------------------------------------------------------------------------
+
+export type OrganisationInvitation = {
+  organisation_id: string;
+  name: string;
+  slug: string;
+  invited_at: string;
+};
+
+export async function fetchMyOrgInvitations(client: SupabaseClient): Promise<OrganisationInvitation[]> {
+  const { data, error } = await client.rpc("my_org_invitations");
+  if (error) throw error;
+  return (data ?? []) as OrganisationInvitation[];
+}
+
+export async function respondToOrgInvitation(
+  client: SupabaseClient,
+  organisationId: string,
+  accept: boolean
+): Promise<void> {
+  const { error } = await client.rpc("org_respond_invitation", { p_org: organisationId, p_accept: accept });
+  if (error) throw error;
+}
+
+/** "already" when they are a member; otherwise an invitation now waits for them. */
+export async function inviteToOrganisation(
+  client: SupabaseClient,
+  organisationId: string,
+  userId: string
+): Promise<"invited" | "already"> {
+  const { data, error } = await client.rpc("org_invite_member", { p_org: organisationId, p_user_id: userId });
+  if (error) throw error;
+  return data === "already" ? "already" : "invited";
+}
+
+/** Ends a staff membership or withdraws an invitation; staff may also leave. */
+export async function endOrganisationMembership(
+  client: SupabaseClient,
+  organisationId: string,
+  userId: string
+): Promise<void> {
+  const { error } = await client.rpc("org_end_membership", { p_org: organisationId, p_user_id: userId });
+  if (error) throw error;
+}
+
+export async function updateOrganisationProfile(
+  client: SupabaseClient,
+  organisationId: string,
+  description: string,
+  website: string
+): Promise<void> {
+  const { error } = await client.rpc("org_update_profile", {
+    p_org: organisationId,
+    p_description: description,
+    p_website: website,
+  });
+  if (error) throw error;
+}
+
+export type OrganisationPlaceStats = {
+  location_id: string;
+  name: string;
+  kind: string;
+  avg_rating: number | null;
+  review_count: number;
+  views: number;
+  app_views: number;
+  web_views: number;
+  directions: number;
+  website_taps: number;
+  phone_taps: number;
+};
+
+/** Every place's totals over the last `days`, busiest first. */
+export async function fetchOrganisationPlaceStats(
+  client: SupabaseClient,
+  organisationId: string,
+  days = 30
+): Promise<OrganisationPlaceStats[]> {
+  const { data, error } = await client.rpc("organisation_place_stats", { p_org: organisationId, p_days: days });
+  if (error) throw error;
+  return ((data ?? []) as Record<string, unknown>[]).map((r) => ({
+    location_id: String(r.location_id),
+    name: String(r.name),
+    kind: String(r.kind),
+    avg_rating: r.avg_rating == null ? null : Number(r.avg_rating),
+    review_count: Number(r.review_count ?? 0),
+    views: Number(r.views ?? 0),
+    app_views: Number(r.app_views ?? 0),
+    web_views: Number(r.web_views ?? 0),
+    directions: Number(r.directions ?? 0),
+    website_taps: Number(r.website_taps ?? 0),
+    phone_taps: Number(r.phone_taps ?? 0),
+  }));
+}
+
+export type OrganisationActivity = {
+  created_at: string;
+  actor_username: string | null;
+  action: "location_edited" | "photo_removal_changed";
+  location_id: string;
+  location_name: string;
+  /** location_edited: { changes: { column: { from, to } } }; photo: { from, to } */
+  detail: Record<string, unknown> | null;
+};
+
+export async function fetchOrganisationActivity(
+  client: SupabaseClient,
+  organisationId: string,
+  limit = 50
+): Promise<OrganisationActivity[]> {
+  const { data, error } = await client.rpc("organisation_activity", { p_org: organisationId, p_limit: limit });
+  if (error) throw error;
+  return (data ?? []) as OrganisationActivity[];
+}
+
+export type OrganisationStaffReport = {
+  created_at: string;
+  reporter_username: string | null;
+  kind: "place" | "review";
+  reason: string;
+  details: string | null;
+  status: string;
+  location_id: string;
+  location_name: string;
+};
+
+export async function fetchOrganisationStaffReports(
+  client: SupabaseClient,
+  organisationId: string,
+  limit = 50
+): Promise<OrganisationStaffReport[]> {
+  const { data, error } = await client.rpc("organisation_staff_reports", { p_org: organisationId, p_limit: limit });
+  if (error) throw error;
+  return (data ?? []) as OrganisationStaffReport[];
+}
+
+export type OrganisationReview = {
+  id: string;
+  rating: number;
+  title: string | null;
+  body: string | null;
+  created_at: string;
+  location_id: string;
+  location_name: string;
+  author: string | null;
+};
+
+/** The newest visible reviews across the given places — "what people think". */
+export async function fetchRecentReviewsFor(
+  client: SupabaseClient,
+  locationIds: string[],
+  limit = 10
+): Promise<OrganisationReview[]> {
+  if (locationIds.length === 0) return [];
+  const { data, error } = await client
+    .from("reviews")
+    .select("id, rating, title, body, created_at, location_id, locations(name), profiles(username)")
+    .in("location_id", locationIds.slice(0, 500))
+    .eq("status", "visible")
+    .order("created_at", { ascending: false })
+    .limit(limit);
+  if (error) throw error;
+  return ((data ?? []) as unknown as {
+    id: string;
+    rating: number;
+    title: string | null;
+    body: string | null;
+    created_at: string;
+    location_id: string;
+    locations: { name: string } | null;
+    profiles: { username: string | null } | null;
+  }[]).map((r) => ({
+    id: r.id,
+    rating: r.rating,
+    title: r.title,
+    body: r.body,
+    created_at: r.created_at,
+    location_id: r.location_id,
+    location_name: r.locations?.name ?? "",
+    author: r.profiles?.username ?? null,
+  }));
 }

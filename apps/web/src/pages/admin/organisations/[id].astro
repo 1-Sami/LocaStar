@@ -178,7 +178,7 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
             <li class="row">
               <div>
                 <strong>{m.username ?? '—'}</strong>
-                <p class="meta">{c.roles[m.role]} · {c.since} {m.created_at.slice(0, 10)}</p>
+                <p class="meta">{c.roles[m.role]} · {c.since} {m.created_at.slice(0, 10)}{!m.accepted_at && !m.removed_at ? ` · ${lang === 'sv' ? 'inbjuden, inte svarat' : 'invited, not answered'}` : ''}</p>
               </div>
               {m.removed_at ? (
                 <span class="mono tag bad">{c.ended} {m.removed_at.slice(0, 10)}</span>
