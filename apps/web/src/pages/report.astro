@@ -28,12 +28,15 @@ const REASON_OTHER = 'Other';
  * the app does it. A moderator queue holding two spellings of "Spam" is a
  * queue nobody can filter, and the rows already there are English.
  */
+/*
+ * Spam and Duplicate were taken off for places on 2026-12-19: rare enough that
+ * Other, which makes the reporter say what they mean, covers them. Reports
+ * already filed with either value keep it. Same list as the app.
+ */
 const LOCATION_REASONS = [
-  { value: 'Spam', key: 'reason.spam' },
   { value: 'Inappropriate content', key: 'reason.inappropriate' },
   { value: "Doesn't exist / permanently closed", key: 'reason.closed' },
   { value: 'Incorrect information', key: 'reason.incorrect' },
-  { value: 'Duplicate of another listing', key: 'reason.duplicate' },
   { value: REASON_OTHER, key: 'reason.other' },
 ] as const;
 
@@ -89,6 +92,10 @@ const context = locationId
 
 let error: string | null = null;
 let done = false;
+// Nothing is ticked in advance, as in the app: with Spam gone the first option
+// would be "Inappropriate content", an accusation nobody should file by default.
+// After a refused submit the reporter's own choice is kept.
+let postedReason = '';
 
 if (Astro.request.method === 'POST') {
   if (!user) {
@@ -96,6 +103,7 @@ if (Astro.request.method === 'POST') {
   } else {
     const form = await Astro.request.formData();
     const reason = String(form.get('reason') ?? '');
+    postedReason = reason;
     const details = String(form.get('details') ?? '').trim();
 
     const allowed = isReview ? REVIEW_REASONS : LOCATION_REASONS;
@@ -192,9 +200,9 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
 
                 <fieldset class="reasons">
                   <legend class="mono label">{t('report.whatIsWrong')}</legend>
-                  {reasons.map((reason, index) => (
+                  {reasons.map((reason) => (
                     <label class="radio">
-                      <input type="radio" name="reason" value={reason.value} required checked={index === 0} />
+                      <input type="radio" name="reason" value={reason.value} required checked={reason.value === postedReason} />
                       <span>{t(reason.key)}</span>
                     </label>
                   ))}

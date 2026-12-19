@@ -411,7 +411,6 @@ export const ui = {
     'reason.inappropriate': 'Inappropriate content',
     'reason.closed': 'Doesn’t exist / permanently closed',
     'reason.incorrect': 'Incorrect information',
-    'reason.duplicate': 'Duplicate of another listing',
     'reason.other': 'Other',
 
     // Auth
@@ -1283,7 +1282,6 @@ export const ui = {
     'reason.inappropriate': 'Olämpligt innehåll',
     'reason.closed': 'Finns inte / permanent stängt',
     'reason.incorrect': 'Felaktig information',
-    'reason.duplicate': 'Dubblett av en annan listning',
     'reason.other': 'Övrigt',
 
     // Inloggning

@@ -20,12 +20,15 @@ import { writeFailureMessage } from '@/lib/restriction';
  */
 const REASON_OTHER = 'Other';
 
+/*
+ * Spam and Duplicate were taken off for places on 2026-12-19: rare enough that
+ * Other, which makes the reporter say what they mean, covers them. Reports
+ * already filed with either value keep it. Same list as the website.
+ */
 const LOCATION_REASONS: { value: string; labelKey: string }[] = [
-  { value: 'Spam', labelKey: 'components.reasonSpam' },
   { value: 'Inappropriate content', labelKey: 'components.reasonInappropriate' },
   { value: "Doesn't exist / permanently closed", labelKey: 'components.reasonClosed' },
   { value: 'Incorrect information', labelKey: 'components.reasonIncorrect' },
-  { value: 'Duplicate of another listing', labelKey: 'components.reasonDuplicate' },
   { value: REASON_OTHER, labelKey: 'components.reasonOther' },
 ];
 
