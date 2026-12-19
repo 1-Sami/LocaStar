@@ -1657,8 +1657,15 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
     border-radius: 14px;
     background: var(--surface);
     color: var(--text);
-    display: grid;
     gap: 12px;
+  }
+
+  /* display only while open. A bare `display: grid` above outranks the
+     browser's own `[popover]:not(:popover-open) { display: none }`, which drew
+     every card at once, stacked in the middle of the page with the last one
+     on top. */
+  .badge-pop:popover-open {
+    display: grid;
   }
 
   .badge-pop::backdrop {
