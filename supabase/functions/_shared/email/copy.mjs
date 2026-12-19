@@ -173,4 +173,38 @@ export const COPY = {
     cta: { label: 'Svara på inbjudan', href: '{siteUrl}/sv/account' },
     footnote: 'Inget ändras om du inte tackar ja. Vill du inte kan du tacka nej eller helt enkelt strunta i det här mejlet.',
   },
+  // Sent by create-organisation-account when LocaStar opens an organisation's
+  // account for it. The organisation asked for this by email first, so the
+  // mail confirms a conversation rather than starting one — but it still says
+  // what to do if nobody there asked, because the address could be mistyped.
+  organisation_welcome: {
+    subject: 'Welcome to LocaStar, {organisation}: activate your account',
+    preheader: 'Choose a password to finish setting up your organisation account.',
+    heading: 'Thank you for joining LocaStar',
+    body: [
+      'We have opened an organisation account for <strong>{organisation}</strong>, as agreed. It lets you keep your places on LocaStar up to date, add events, answer reviews and see how your places are doing.',
+      'To finish, activate the account and choose a password. The account signs in with this email address, so keep it somewhere everyone who needs it can reach.',
+    ],
+    panel: {
+      tone: 'neutral',
+      html: 'Did nobody at {organisation} ask for this? Do not click the button. Email <a href="mailto:{supportEmail}">{supportEmail}</a> and we will close the account.',
+    },
+    cta: { label: 'Activate and choose a password', href: '{actionUrl}' },
+    footnote: 'The link only works for a short while. If it has expired, email {supportEmail} and we will send a new one.',
+  },
+  organisation_welcome_sv: {
+    subject: 'Välkommen till LocaStar, {organisation}: aktivera ert konto',
+    preheader: 'Välj ett lösenord för att bli klara med organisationskontot.',
+    heading: 'Tack för att ni går med i LocaStar',
+    body: [
+      'Vi har öppnat ett organisationskonto för <strong>{organisation}</strong>, som vi kom överens om. Med det kan ni hålla era platser på LocaStar uppdaterade, lägga till evenemang, svara på omdömen och se hur det går för era platser.',
+      'Aktivera kontot och välj ett lösenord för att bli klara. Kontot loggar in med den här e-postadressen, så spara den där alla som behöver den kommer åt den.',
+    ],
+    panel: {
+      tone: 'neutral',
+      html: 'Har ingen på {organisation} bett om det här? Klicka inte på knappen. Mejla <a href="mailto:{supportEmail}">{supportEmail}</a> så stänger vi kontot.',
+    },
+    cta: { label: 'Aktivera och välj lösenord', href: '{actionUrl}' },
+    footnote: 'Länken fungerar bara en kort stund. Har den gått ut, mejla {supportEmail} så skickar vi en ny.',
+  },
 };

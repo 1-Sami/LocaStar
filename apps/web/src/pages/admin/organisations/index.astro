@@ -4,6 +4,7 @@ import {
   adminDecidePlaceRequest,
   adminListOrganisations,
   adminListPlaceRequests,
+  createOrganisationWithAccount,
   fetchKommunSummaries,
   fetchProfile,
   findAccountByUsername,
@@ -47,7 +48,7 @@ if (profile?.role !== 'admin') return Astro.redirect(p('/account'));
 
 const KINDS: OrganisationKind[] = ['kommun', 'association', 'company', 'other'];
 let actionError: string | null = null;
-let draft = { name: '', slug: '', kind: 'kommun', kommun: '', admin: '' };
+let draft = { name: '', slug: '', kind: 'kommun', kommun: '', admin: '', email: '', mailLang: 'sv' };
 
 const form = Astro.request.method === 'POST' ? await Astro.request.formData() : null;
 
@@ -73,19 +74,54 @@ if (form && String(form.get('intent')) === 'decide') {
     kind: String(form.get('kind') ?? 'other'),
     kommun: String(form.get('kommun') ?? ''),
     admin: String(form.get('admin') ?? '').trim(),
+    email: String(form.get('email') ?? '').trim(),
+    mailLang: String(form.get('mailLang') ?? 'sv') === 'en' ? 'en' : 'sv',
   };
   const slug = draft.slug || organisationSlug(draft.name);
+  const kind = (KINDS as string[]).includes(draft.kind) ? (draft.kind as OrganisationKind) : 'other';
   try {
-    const account = await findAccountByUsername(supabase, draft.admin);
+    /*
+     * Two ways in (owner, 2026-12-19). The usual one: their shared mailbox's
+     * address, and LocaStar creates the account and emails the activation
+     * link (create-organisation-account). The other: an account they already
+     * have, by username — kept for an organisation that signed up first.
+     */
+    const account = draft.admin ? await findAccountByUsername(supabase, draft.admin) : null;
     if (draft.name.length < 2) {
       actionError = c.errName;
+    } else if (!draft.admin && !draft.email) {
+      actionError = c.errNeedEmail;
+    } else if (!draft.admin) {
+      const made = await createOrganisationWithAccount(supabase, {
+        name: draft.name,
+        slug,
+        kind,
+        kommunCode: draft.kommun || null,
+        email: draft.email,
+        locale: draft.mailLang === 'en' ? 'en' : 'sv',
+      });
+      if (made.ok) {
+        return Astro.redirect(`${p(`/admin/organisations/${made.organisationId}`)}?done=${made.emailed ? 'created-emailed' : 'created-not-emailed'}`);
+      }
+      actionError =
+        made.error === 'email-exists'
+          ? c.errEmailExists
+          : made.error === 'slug-taken'
+            ? c.errSlugTaken
+            : made.error === 'email'
+              ? c.errEmailInvalid
+              : made.error === 'slug'
+                ? c.errSlugInvalid
+                : made.error === 'name'
+                  ? c.errName
+                  : c.errFailed;
     } else if (!account) {
       actionError = c.errNoAccount;
     } else {
       const id = await adminCreateOrganisation(supabase, {
         name: draft.name,
         slug,
-        kind: (KINDS as string[]).includes(draft.kind) ? (draft.kind as OrganisationKind) : 'other',
+        kind,
         kommunCode: draft.kommun || null,
         adminUserId: account.id,
       });
@@ -206,8 +242,21 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
               {sortedKommuner.map((k) => <option value={k.code} selected={draft.kommun === k.code}>{k.name}</option>)}
             </select>
           </label>
-          <label class="field">{c.adminAccount}<input type="text" name="admin" required value={draft.admin} placeholder="Locastar" /></label>
+          <label class="field">{c.email}<input type="email" name="email" maxlength={254} value={draft.email} placeholder="info@huddinge.se" /></label>
+          <label class="field">{c.mailLang}
+            <select name="mailLang">
+              <option value="sv" selected={draft.mailLang === 'sv'}>{c.mailLangs.sv}</option>
+              <option value="en" selected={draft.mailLang === 'en'}>{c.mailLangs.en}</option>
+            </select>
+          </label>
         </div>
+        <p class="note-line">{c.emailHint}</p>
+        <details open={Boolean(draft.admin)}>
+          <summary class="note-line">{c.orExisting}</summary>
+          <div class="grid">
+            <label class="field">{c.adminAccount}<input type="text" name="admin" value={draft.admin} placeholder="Locastar" /></label>
+          </div>
+        </details>
         <button class="btn accent" type="submit">{c.create}</button>
       </form>
     </section>

@@ -3,6 +3,9 @@ import {
   adminAssignOrganisationPlaces,
   adminEndOrganisationMembership,
   adminListOrganisations,
+  adminOrganisationAccounts,
+  adminUpdateOrganisation,
+  resendOrganisationWelcome,
   adminReleaseOrganisationPlaces,
   adminSetOrganisationMember,
   adminSetOrganisationPlan,
@@ -13,6 +16,7 @@ import {
   fetchOrganisationPlaces,
   fetchProfile,
   findAccountByUsername,
+  type OrganisationKind,
   type OrganisationPlan,
   type OrganisationRole,
 } from '@locastar/shared';
@@ -63,6 +67,37 @@ if (Astro.request.method === 'POST') {
   const kommunBack = String(form.get('kommun') ?? '');
   const keep = kommunBack ? `&kommun=${encodeURIComponent(kommunBack)}` : '';
   try {
+    if (intent === 'details') {
+      const KINDS = ['kommun', 'association', 'company', 'other'];
+      const name = String(form.get('name') ?? '').trim();
+      const slug = String(form.get('slug') ?? '').trim().toLowerCase();
+      const kind = String(form.get('kind') ?? org.kind);
+      if (name.length < 2) {
+        actionError = c.errName;
+      } else if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug) || slug.length > 80) {
+        actionError = c.errSlugInvalid;
+      } else {
+        try {
+          await adminUpdateOrganisation(supabase, id, {
+            name,
+            slug,
+            kind: (KINDS.includes(kind) ? kind : org.kind) as OrganisationKind,
+            kommunCode: String(form.get('kommunCode') ?? '') || null,
+            description: String(form.get('description') ?? '').slice(0, 2000),
+            website: String(form.get('website') ?? '').slice(0, 300),
+          });
+          return Astro.redirect(`${here}?done=saved`);
+        } catch (err) {
+          console.error('Updating an organisation failed', err);
+          actionError = String((err as { code?: string }).code) === '23505' ? c.errSlugTaken : c.errFailed;
+        }
+      }
+    }
+    if (intent === 'resend') {
+      const sent = await resendOrganisationWelcome(supabase, id, lang === 'sv' ? 'sv' : 'en');
+      if (sent) return Astro.redirect(`${here}?done=resent`);
+      actionError = c.errResend;
+    }
     if (intent === 'plan') {
       const plan = String(form.get('plan') ?? 'pilot') as OrganisationPlan;
       const until = String(form.get('until') ?? '') || null;
@@ -103,7 +138,7 @@ if (Astro.request.method === 'POST') {
 }
 
 const kommunCode = Astro.url.searchParams.get('kommun') ?? org.kommun_code ?? '';
-const [summary, members, managed, kommuner, kommunPlaces] = await Promise.all([
+const [summary, members, managed, kommuner, kommunPlaces, accounts] = await Promise.all([
   adminListOrganisations(supabase)
     .then((all) => all.find((o) => o.id === id) ?? null)
     .catch(() => null),
@@ -111,6 +146,7 @@ const [summary, members, managed, kommuner, kommunPlaces] = await Promise.all([
   fetchOrganisationPlaces(supabase, id).catch(() => null),
   fetchKommunSummaries(supabase).catch(() => []),
   kommunCode ? fetchKommunPlacesForOnboarding(supabase, kommunCode).catch(() => null) : Promise.resolve([]),
+  adminOrganisationAccounts(supabase, id).catch(() => null),
 ]);
 const sortedKommuner = [...kommuner].sort((a, b) => a.name.localeCompare(b.name, 'sv'));
 
@@ -120,6 +156,10 @@ const of = Number(Astro.url.searchParams.get('of') ?? n);
 const flash =
   done === 'created'
     ? c.created
+    : done === 'created-emailed'
+      ? c.createdEmailed
+      : done === 'resent'
+        ? c.doneResent
     : done === 'saved'
       ? c.saved
       : done === 'moved'
@@ -148,7 +188,62 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
     </header>
 
     {flash && <p class="flash ok">{flash}</p>}
+    {done === 'created-not-emailed' && <p class="flash warn">{c.createdNotEmailed}</p>}
     {actionError && <p class="flash bad">{actionError}</p>}
+
+    <section class="block" id="details">
+      <h2>{c.detailsTitle}</h2>
+      <form method="POST" class="card">
+        <input type="hidden" name="intent" value="details" />
+        <div class="grid">
+          <label class="field">{c.name}<input type="text" name="name" required minlength={2} maxlength={120} value={org.name} /></label>
+          <label class="field">{c.slug}<input type="text" name="slug" required maxlength={80} pattern="[a-z0-9]+(-[a-z0-9]+)*" value={org.slug} /></label>
+          <label class="field">{c.kind}
+            <select name="kind">
+              {(['kommun', 'association', 'company', 'other'] as const).map((k) => <option value={k} selected={org.kind === k}>{c.kinds[k]}</option>)}
+            </select>
+          </label>
+          <label class="field">{c.kommun}
+            <select name="kommunCode">
+              <option value="">—</option>
+              {sortedKommuner.map((k) => <option value={k.code} selected={org.kommun_code === k.code}>{k.name}</option>)}
+            </select>
+          </label>
+          <label class="field">{c.website}<input type="text" name="website" maxlength={300} value={org.website ?? ''} placeholder="https://" /></label>
+        </div>
+        <label class="field">{c.description}<textarea name="description" maxlength={2000}>{org.description ?? ''}</textarea></label>
+        <p class="note-line">{c.detailsNote}</p>
+        <button class="btn accent" type="submit">{c.saveDetails}</button>
+      </form>
+    </section>
+
+    <section class="block" id="sign-in">
+      <h2>{c.accountsTitle}</h2>
+      <p class="note-line">{c.accountsNote}</p>
+      {accounts === null ? (
+        <p class="flash bad">{c.loadFailed}</p>
+      ) : (
+        <ul class="rows">
+          {accounts.map((a) => (
+            <li class="row">
+              <div>
+                <strong>{a.email ?? '—'}</strong>
+                <p class="meta">
+                  {a.username ?? '—'} · {c.roles[a.role]} · {a.email_confirmed ? c.activated : c.notActivated} · {c.lastSignIn}{' '}
+                  {a.last_sign_in_at ? a.last_sign_in_at.slice(0, 10) : c.never}
+                </p>
+              </div>
+              {a.role === 'admin' && (
+                <form method="POST" class="inline">
+                  <input type="hidden" name="intent" value="resend" />
+                  <button class="btn" type="submit">{c.resend}</button>
+                </form>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
 
     <section class="block">
       <h2>{c.planTitle}</h2>

@@ -147,3 +147,16 @@ export function renderAccountDeleted() {
 export function renderRoleInvitation({ inviter, locale }) {
   return build(locale === 'sv' ? COPY.role_invitation_sv : COPY.role_invitation, { inviter });
 }
+
+/**
+ * The welcome for an organisation account LocaStar has just opened.
+ * organisation must already be HTML-escaped by the caller; actionUrl is the
+ * activation link and is escaped here, because it carries & in its query.
+ */
+export function renderOrganisationWelcome({ organisation, actionUrl, locale }) {
+  const href = String(actionUrl).replace(/&/g, '&amp;');
+  return build(locale === 'sv' ? COPY.organisation_welcome_sv : COPY.organisation_welcome, {
+    organisation,
+    actionUrl: href,
+  });
+}

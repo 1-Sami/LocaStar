@@ -14,6 +14,8 @@ import {
   fetchNearbyLocationsBrief,
   fetchReviewPhotos,
   fetchReviews,
+  fetchReviewReplies,
+  removeReviewReply,
   fetchListMembershipForLocation,
   fetchLists,
   fetchSavedLocationIds,
@@ -127,6 +129,11 @@ const [photos, reviews] = await Promise.all([
   fetchLocationPhotos(readClient, location.id).catch(() => []),
   fetchReviews(readClient, location.id).catch(() => []),
 ]);
+/* An organisation's public answers to reviews of its place (0185). A failed
+   read shows the reviews without them rather than failing the page. */
+const replies = location.organisation_slug
+  ? await fetchReviewReplies(readClient, reviews.map((r) => r.id)).catch(() => new Map())
+  : new Map();
 
 /*
  * Visible only because of who is looking. Such a page says why it is not
@@ -484,6 +491,8 @@ if (hasSession) {
           );
         } else if (intent === 'review') {
           await updateReviewStatus(authed, String(form.get('reviewId') ?? ''), 'removed');
+        } else if (intent === 'review-reply') {
+          await removeReviewReply(authed, String(form.get('reviewId') ?? ''));
         }
         return Astro.redirect(`${p(`/location/${location.id}`)}?moderated=1`);
       } catch (err) {
@@ -957,7 +966,11 @@ const seasonLabel =
             <div class="card owner">
               {/* An organisation's event says who arranges it (2026-12-17). */}
               <span class="mono label">
-                {location.organisation_slug && location.kind === 'activity' ? t('loc.arrangedBy') : t('loc.verifiedOwner')}
+                {location.organisation_slug
+                  ? location.kind === 'activity'
+                    ? t('loc.arrangedBy')
+                    : t('loc.managedBy')
+                  : t('loc.verifiedOwner')}
               </span>
               {/* An organisation, when one manages it, links to its own page with
                   all its places (owner, 2026-12-18); otherwise the person whose
@@ -1304,6 +1317,23 @@ const seasonLabel =
                       </div>
                       {review.title && <strong class="review-title">{review.title}</strong>}
                       {review.body && <p class="review-text">{review.body}</p>}
+                      {replies.get(review.id) && (
+                        <div class="org-reply">
+                          <p class="mono org-reply-who">
+                            ✓ {t('loc.replyFrom', { org: replies.get(review.id)!.organisation?.name ?? location.organisation_name ?? '' })}
+                            {isModerator && (
+                              <form class="mod-inline" method="POST">
+                                <input type="hidden" name="intent" value="review-reply" />
+                                <input type="hidden" name="reviewId" value={review.id} />
+                                <button class="mono mod-remove" type="submit" data-confirm={t('loc.modRemoveReplyConfirm')}>
+                                  {t('loc.modRemoveReply')}
+                                </button>
+                              </form>
+                            )}
+                          </p>
+                          <p class="org-reply-text">{replies.get(review.id)!.body}</p>
+                        </div>
+                      )}
                       {review.photos.length > 0 && (
                         <div class="review-photos">
                           {review.photos.map((url, index) => (
@@ -2646,6 +2676,32 @@ const seasonLabel =
     flex: none;
     background-size: cover;
     background-position: center;
+  }
+
+  .org-reply {
+    margin-top: 4px;
+    padding: 10px 14px;
+    border-left: 3px solid var(--accent);
+    background: rgba(var(--ink-rgb), 0.03);
+    border-radius: 0 8px 8px 0;
+  }
+
+  .org-reply-who {
+    margin: 0 0 4px;
+    font-size: 11px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--accent);
+    display: flex;
+    gap: 12px;
+    align-items: baseline;
+  }
+
+  .org-reply-text {
+    margin: 0;
+    color: var(--text-70);
+    line-height: 1.55;
+    white-space: pre-line;
   }
 
   .review-body {

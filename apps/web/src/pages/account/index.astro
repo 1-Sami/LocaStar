@@ -2,6 +2,9 @@
 import {
   fetchMyOrgInvitations,
   fetchMyOrganisations,
+  fetchOrganisationMembers,
+  fetchOrganisationPlaces,
+  fetchOrgRecentReviews,
   LEVELS,
   achievementCopy,
   categoryName,
@@ -30,6 +33,7 @@ import PlaceCard from '../../components/PlaceCard.astro';
 import PlaceRow from '../../components/PlaceRow.astro';
 import SiteFooter from '../../components/SiteFooter.astro';
 import SiteHeader from '../../components/SiteHeader.astro';
+import OrgReviewReplies from '../../components/OrgReviewReplies.astro';
 import Base from '../../layouts/Base.astro';
 import { useTranslations, localePath } from '../../i18n/ui';
 import { longDate } from '../../lib/format';
@@ -147,6 +151,25 @@ const [myOrgs, orgInvites] = await Promise.all([
   fetchMyOrgInvitations(supabase).catch(() => []),
 ]);
 
+/*
+ * An organisation's own account (owner, 2026-12-19): the shared mailbox that
+ * is its admin. It is not a person, so the rail is about the organisation —
+ * its places instead of "Added by me", reviews of its places instead of its
+ * own, its staff instead of friends, and no achievements, which reward a
+ * person's contributions and would make an organisation compete with the
+ * people reviewing it. Staff keep ordinary accounts and see none of this.
+ */
+const orgAccount = myOrgs.find((o) => o.role === 'admin') ?? null;
+const [orgPlaces, orgReviews, orgMembers] = orgAccount
+  ? await Promise.all([
+      fetchOrganisationPlaces(supabase, orgAccount.id).catch(() => null),
+      fetchOrgRecentReviews(supabase, orgAccount.id, 30).catch(() => null),
+      fetchOrganisationMembers(supabase, orgAccount.id).catch(() => null),
+    ])
+  : [null, null, null];
+const activeStaff = (orgMembers ?? []).filter((m) => m.removed_at === null);
+const unanswered = (orgReviews ?? []).filter((r) => r.reply_body === null).length;
+
 /* Who asked, from the invitation's own notification. */
 let inviterName = 'LocaStar';
 for (const n of notifications) {
@@ -165,7 +188,7 @@ const isModerator = isModeratorRole(profile?.role ?? 'user');
  * cannot be called one thing here and another on a phone.
  */
 const ach = achievementCopy(lang);
-const showAchievements = hasAchievements(profile?.role ?? 'user');
+const showAchievements = hasAchievements(profile?.role ?? 'user') && orgAccount === null;
 const achievements = showAchievements
   ? await fetchMyAchievementCounts(supabase)
       .then(summarise)
@@ -245,15 +268,25 @@ const publicUrl = (path: string | null) =>
 const NAV = [
   { key: 'saved', label: t('acct.saved'), count: favourites.length + bookmarks.length + shares.length },
   { key: 'lists', label: t('acct.myLists'), count: lists.length + savedLists.length },
-  { key: 'added', label: t('acct.addedByMe'), count: added.length },
-  { key: 'reviews', label: t('acct.myReviews'), count: reviews.length },
+  ...(orgAccount
+    ? [
+        { key: 'added', label: t('acct.ourPlaces'), count: orgPlaces?.length ?? 0 },
+        /* What still has no answer, the number that wants something done. */
+        { key: 'reviews', label: t('acct.orgReviews'), count: unanswered },
+      ]
+    : [
+        { key: 'added', label: t('acct.addedByMe'), count: added.length },
+        { key: 'reviews', label: t('acct.myReviews'), count: reviews.length },
+      ]),
   /*
    * Friends and notifications count what is waiting on you, not how many rows
    * there are. A badge reading 40 beside Notifications when all forty have
    * been read is noise; the number people look for is the one that means
    * something needs them.
    */
-  { key: 'friends', label: t('acct.friends'), count: incoming.length },
+  orgAccount
+    ? { key: 'staff', label: t('acct.staff'), count: activeStaff.length }
+    : { key: 'friends', label: t('acct.friends'), count: incoming.length },
   { key: 'notifications', label: t('acct.notifications'), count: unread },
   /* Badges earned of badges there are, which is the number the screen itself
      leads with. Absent entirely for an admin. */
@@ -607,7 +640,39 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
       }
 
       {
-        section === 'added' && (
+        section === 'added' && orgAccount && (
+          <>
+            <h1>{t('acct.ourPlaces')}</h1>
+            <p class="lead-line">{t('acct.ourPlacesSub', { org: orgAccount.name })}</p>
+            {orgPlaces === null ? (
+              <p class="err-line">{t('acct.loadFailed')}</p>
+            ) : orgPlaces.length === 0 ? (
+              <div class="empty">
+                <p class="empty-lead">{t('acct.noOurPlaces')}</p>
+                <a class="ghost" href={`${p('/account/organisation')}?org=${orgAccount.id}#request`}>{t('acct.askForPlaces')}</a>
+              </div>
+            ) : (
+              <div class="rows">
+                {orgPlaces.map((place) => (
+                  <PlaceRow
+                    href={p(`/location/${place.id}`)}
+                    name={place.name}
+                    categorySlug={place.category_slug}
+                    categoryName={categoryName(place.category_slug, lang) ?? place.category_name ?? ''}
+                    avgRating={place.avg_rating ?? undefined}
+                    reviewCount={place.review_count}
+                    imageUrl={null}
+                    aside={place.kind === 'activity' ? t('loc.activity').toUpperCase() : (place.city ?? '')}
+                  />
+                ))}
+              </div>
+            )}
+          </>
+        )
+      }
+
+      {
+        section === 'added' && !orgAccount && (
           <>
             <h1>{t('acct.addedByMe')}</h1>
             {added.length === 0 ? (
@@ -637,7 +702,57 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
       }
 
       {
-        section === 'reviews' && (
+        section === 'reviews' && orgAccount && (
+          <>
+            <h1>{t('acct.orgReviews')}</h1>
+            <p class="lead-line">{t('acct.orgReviewsSub')}</p>
+            {orgReviews === null ? (
+              <p class="err-line">{t('acct.loadFailed')}</p>
+            ) : orgReviews.length === 0 ? (
+              <div class="empty">
+                <p class="empty-lead">{t('acct.noOrgReviews')}</p>
+              </div>
+            ) : (
+              <OrgReviewReplies
+                reviews={orgReviews}
+                lang={lang === 'sv' ? 'sv' : 'en'}
+                orgName={orgAccount.name}
+                canReply={true}
+                action="/api/account"
+                intentField="action"
+                hidden={{ back: p('/account?show=reviews') }}
+              />
+            )}
+          </>
+        )
+      }
+
+      {
+        section === 'staff' && orgAccount && (
+          <>
+            <h1>{t('acct.staff')}</h1>
+            <p class="lead-line">{t('acct.staffSub')}</p>
+            {orgMembers === null ? (
+              <p class="err-line">{t('acct.loadFailed')}</p>
+            ) : (
+              <div class="people">
+                {activeStaff.map((m) => (
+                  <div class="person">
+                    <span class="person-name">{m.username ?? t('acct.someone')}</span>
+                    <span class="mono group-count">
+                      {m.role === 'admin' ? t('acct.staffAdmin') : m.accepted_at ? t('acct.staffStaff') : t('acct.staffInvited')}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+            <a class="ghost" href={`${p('/account/organisation')}?org=${orgAccount.id}#people`}>{t('acct.manageStaff')}</a>
+          </>
+        )
+      }
+
+      {
+        section === 'reviews' && !orgAccount && (
           <>
             <h1>{t('acct.myReviews')}</h1>
             {reviews.length === 0 ? (
@@ -2021,6 +2136,13 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
     font-size: 14.5px;
     line-height: 1.6;
     color: var(--text-42);
+  }
+
+  .lead-line {
+    margin: -6px 0 18px;
+    font-size: 14.5px;
+    color: var(--text-55);
+    max-width: 64ch;
   }
 
   .ok-line {

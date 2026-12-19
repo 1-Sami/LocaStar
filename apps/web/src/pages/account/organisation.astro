@@ -8,9 +8,12 @@ import {
   fetchOrganisationPlaceRequests,
   fetchOrganisationPlaceStats,
   fetchOrganisationStaffReports,
-  fetchRecentReviewsFor,
+  fetchNamesForIds,
+  fetchOrgRecentReviews,
   findAccountByUsername,
   inviteToOrganisation,
+  removeReviewReply,
+  replyToReview,
   requestOrganisationPlaces,
   searchPlacesToRequest,
   updateOrganisationProfile,
@@ -19,11 +22,12 @@ import {
   type OrganisationMember,
   type OrganisationPlaceRequest,
   type OrganisationPlaceStats,
-  type OrganisationReview,
+  type OrgRecentReview,
   type OrganisationStaffReport,
   type RequestablePlace,
 } from '@locastar/shared';
 import OrgAdminStyles from '../../components/OrgAdminStyles.astro';
+import OrgReviewReplies from '../../components/OrgReviewReplies.astro';
 import SiteFooter from '../../components/SiteFooter.astro';
 import SiteHeader from '../../components/SiteHeader.astro';
 import Base from '../../layouts/Base.astro';
@@ -97,7 +101,24 @@ if (Astro.request.method === 'POST') {
       }
     } else if (intent === 'withdraw-request' && isOrgAdmin) {
       await withdrawOrganisationPlaceRequest(supabase, String(form.get('requestId') ?? ''));
-      return Astro.redirect(`${here}&done=saved#request`);
+      return Astro.redirect(`${here}&done=withdrawn#request`);
+    } else if (intent === 'reply' || intent === 'remove-reply') {
+      /* Staff too: answering reviews is on-site work. The database checks the
+         review is of one of this organisation's places. */
+      const reviewId = String(form.get('reviewId') ?? '');
+      try {
+        if (intent === 'reply') {
+          await replyToReview(supabase, reviewId, String(form.get('reply') ?? '').slice(0, 1000));
+        } else {
+          await removeReviewReply(supabase, reviewId);
+        }
+      } catch (err) {
+        console.error('Review reply failed', err);
+        actionError = c.errReply;
+      }
+      if (!actionError) {
+        return Astro.redirect(`${here}&done=${intent === 'reply' ? 'replied' : 'reply-removed'}#review-${reviewId}`);
+      }
     } else if (intent === 'profile' && isOrgAdmin) {
       await updateOrganisationProfile(
         supabase,
@@ -138,10 +159,20 @@ const results: RequestablePlace[] | null =
     ? await searchPlacesToRequest(supabase, searchQuery, onlyKommun ? (org?.kommun_code ?? null) : null).catch(() => null)
     : [];
 const waitingIds = new Set((requests ?? []).filter((r) => r.status === 'pending').map((r) => r.location_id));
-const reviews: OrganisationReview[] | null =
-  stats && stats.length > 0
-    ? await fetchRecentReviewsFor(supabase, stats.map((s) => s.location_id), 8).catch(() => null)
-    : [];
+const reviews: OrgRecentReview[] | null = await fetchOrgRecentReviews(supabase, orgId, 30).catch(() => null);
+
+/*
+ * The activity log records ids — right for an audit trail, unreadable for
+ * a person. Names for every id the shown changes mention, in one round trip.
+ */
+const ID_FIELDS = ['organisation_id', 'claimed_by', 'created_by', 'category_id'];
+const mentionedIds = (activity ?? []).flatMap((a) =>
+  Object.entries(((a.detail as { changes?: Record<string, { from: unknown; to: unknown }> } | null)?.changes ?? {}))
+    .filter(([col]) => ID_FIELDS.includes(col))
+    .flatMap(([, v]) => [v.from, v.to])
+    .filter((x): x is string => typeof x === 'string')
+);
+const idNames = await fetchNamesForIds(supabase, mentionedIds).catch(() => new Map<string, string>());
 
 const totals = (stats ?? []).reduce(
   (t, s) => ({
@@ -159,10 +190,17 @@ function describeChanges(detail: Record<string, unknown> | null): string {
   return Object.entries(changes)
     .map(([col, v]) => {
       const show = (x: unknown) => {
-        const s = x == null ? '—' : typeof x === 'string' ? x : JSON.stringify(x);
+        const s =
+          x == null
+            ? '—'
+            : typeof x === 'boolean'
+              ? x ? c.yes : c.no
+              : typeof x === 'string'
+                ? (idNames.get(x) ?? x)
+                : JSON.stringify(x);
         return s.length > 40 ? `${s.slice(0, 40)}…` : s;
       };
-      return `${col}: ${show(v.from)} → ${show(v.to)}`;
+      return `${c.fieldNames[col] ?? col.replace(/_/g, ' ')}: ${show(v.from)} → ${show(v.to)}`;
     })
     .join(' · ');
 }
@@ -175,6 +213,12 @@ const flash =
       ? c.doneAlready
       : done === 'requested'
         ? c.doneRequested(Number(Astro.url.searchParams.get('n') ?? 0))
+        : done === 'withdrawn'
+          ? c.doneWithdrawn
+          : done === 'replied'
+            ? c.doneReplied
+            : done === 'reply-removed'
+              ? c.doneReplyRemoved
         : done
           ? c.done
           : null;
@@ -349,27 +393,20 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
       </section>
     )}
 
-    <section class="block">
-      <h2>{c.reviewsTitle}</h2>
+    <section class="block" id="reviews">
+      <h2>{c.reviewsTitle} {reviews && reviews.length > 0 && <span class="n">{reviews.length}</span>}</h2>
       <p class="note-line">{c.reviewsNote}</p>
       {reviews === null ? (
         <p class="flash bad">{c.loadFailed}</p>
       ) : reviews.length === 0 ? (
         <p class="empty">{c.reviewsNone}</p>
       ) : (
-        <ul class="rows">
-          {reviews.map((r) => (
-            <li class="row review">
-              <div>
-                <p class="meta">
-                  <strong class="stars">{'★'.repeat(r.rating)}</strong> · <a href={p(`/location/${r.location_id}`)}>{r.location_name}</a> · {r.author ?? c.someone} · {longDate(r.created_at, locale)}
-                </p>
-                {r.title && <strong>{r.title}</strong>}
-                {r.body && <p class="body">{r.body}</p>}
-              </div>
-            </li>
-          ))}
-        </ul>
+        <OrgReviewReplies
+          reviews={reviews}
+          lang={lang === 'sv' ? 'sv' : 'en'}
+          orgName={membership.name}
+          canReply={isOrgAdmin || statsOpen}
+        />
       )}
     </section>
 

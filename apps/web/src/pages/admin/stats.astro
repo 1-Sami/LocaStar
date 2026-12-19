@@ -59,11 +59,32 @@ const roleLabel = (role: string) =>
 
 const origin = Astro.site?.origin ?? Astro.url.origin;
 
-type MemberTable = { title: string; rows: ActiveMember[]; empty: string };
+/*
+ * One view at a time, picked from a menu (owner, 2026-12-19): the page had
+ * grown into one long scroll where the number you came for was always
+ * somewhere below the one you did not. A GET parameter rather than tabs in
+ * script, so a view can be bookmarked and the page still works without
+ * JavaScript (the button submits it).
+ */
+const VIEWS = ['users', 'content', 'weekly', 'members30', 'membersAll', 'interest', 'mostSaved'] as const;
+type View = (typeof VIEWS)[number];
+const requested = Astro.url.searchParams.get('view');
+const view: View = (VIEWS as readonly string[]).includes(requested ?? '') ? (requested as View) : 'users';
+const viewLabel: Record<View, string> = {
+  users: t('stats.users'),
+  content: t('stats.content'),
+  weekly: t('stats.weekly'),
+  members30: t('stats.members30'),
+  membersAll: t('stats.membersAll'),
+  interest: t('stats.interest'),
+  mostSaved: t('stats.mostSaved'),
+};
+
+type MemberTable = { key: string; title: string; rows: ActiveMember[]; empty: string };
 const memberTables: MemberTable[] = stats
   ? [
-      { title: t('stats.members30'), rows: stats.topMembers30, empty: t('stats.noMembers') },
-      { title: t('stats.membersAll'), rows: stats.topMembersAll, empty: t('stats.empty') },
+      { key: 'members30', title: t('stats.members30'), rows: stats.topMembers30, empty: t('stats.noMembers') },
+      { key: 'membersAll', title: t('stats.membersAll'), rows: stats.topMembersAll, empty: t('stats.empty') },
     ]
   : [];
 ---
@@ -78,12 +99,20 @@ const memberTables: MemberTable[] = stats
       <p class="mono kicker">{t('mod.kicker')}</p>
       <h1>{t('stats.title')}</h1>
       <p class="sub">{t('stats.subtitle')}</p>
+      <form method="GET" class="view-pick" id="view-pick">
+        <label class="mono" for="view">{t('stats.showView')}</label>
+        <select name="view" id="view">
+          {VIEWS.map((v) => <option value={v} selected={v === view}>{viewLabel[v]}</option>)}
+        </select>
+        <noscript><button type="submit">→</button></noscript>
+      </form>
     </header>
 
     {!stats ? (
       <p class="failed" role="alert">{t('stats.failed')}</p>
     ) : (
       <>
+        {view === 'users' && (
         <section class="block">
           <h2 class="mono legend">{t('stats.users')}</h2>
           <div class="tiles">
@@ -111,7 +140,9 @@ const memberTables: MemberTable[] = stats
             </div>
           </div>
         </section>
+        )}
 
+        {view === 'content' && (
         <section class="block">
           <h2 class="mono legend">{t('stats.content')}</h2>
           <div class="tiles">
@@ -132,7 +163,9 @@ const memberTables: MemberTable[] = stats
           </div>
           <p class="hint">{t('stats.importsNote')}</p>
         </section>
+        )}
 
+        {view === 'weekly' && (
         <section class="block">
           <h2 class="mono legend">{t('stats.weekly')}</h2>
           <div class="scroll">
@@ -169,8 +202,9 @@ const memberTables: MemberTable[] = stats
             </table>
           </div>
         </section>
+        )}
 
-        {memberTables.map((table) => (
+        {memberTables.filter((table) => table.key === view).map((table) => (
           <section class="block">
             <h2 class="mono legend">{table.title}</h2>
             {table.rows.length === 0 ? (
@@ -213,6 +247,7 @@ const memberTables: MemberTable[] = stats
         ))}
         <p class="hint">{t('stats.membersNote')}</p>
 
+        {view === 'interest' && (
         <section class="block">
           <h2 class="mono legend">{t('stats.interest')}</h2>
           <p class="hint">{t('stats.interestNote')}</p>
@@ -269,7 +304,9 @@ const memberTables: MemberTable[] = stats
             </div>
           </div>
         </section>
+        )}
 
+        {view === 'mostSaved' && (
         <section class="block">
           <h2 class="mono legend">{t('stats.mostSaved')}</h2>
           {stats.mostSaved.length === 0 ? (
@@ -286,6 +323,7 @@ const memberTables: MemberTable[] = stats
             </ol>
           )}
         </section>
+        )}
 
         <p class="mono updated">{t('stats.updated', { time: time(stats.generatedAt) })}</p>
       </>
@@ -295,7 +333,46 @@ const memberTables: MemberTable[] = stats
   <SiteFooter />
 </Base>
 
+<script>
+  // Choosing a view shows it at once; without script the noscript button does.
+  const pick = document.getElementById('view-pick') as HTMLFormElement | null;
+  pick?.querySelector('select')?.addEventListener('change', () => pick.submit());
+</script>
+
 <style>
+  .view-pick {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 14px;
+  }
+
+  .view-pick label {
+    font-size: 12px;
+    letter-spacing: 0.12em;
+    color: var(--text-55);
+  }
+
+  .view-pick select {
+    font: inherit;
+    font-size: 15px;
+    color: var(--text);
+    background: var(--page);
+    border: 1px solid var(--hairline);
+    border-radius: 9px;
+    padding: 9px 12px;
+    min-width: 260px;
+  }
+
+  .view-pick button {
+    font: inherit;
+    padding: 8px 14px;
+    border-radius: 9px;
+    border: 1px solid var(--hairline);
+    background: transparent;
+    color: var(--text);
+  }
+
   .wrap {
     max-width: 960px;
     margin: 0 auto;

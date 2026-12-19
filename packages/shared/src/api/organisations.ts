@@ -685,3 +685,187 @@ export async function fetchOrganisationSlugsWithPlaces(client: SupabaseClient): 
     .filter((o) => (o.locations?.[0]?.count ?? 0) > 0)
     .map((o) => o.slug);
 }
+
+/* ------------------------------------------------------------------------ */
+/* Round two (0185): editing, accounts, replies, the red dot                 */
+/* ------------------------------------------------------------------------ */
+
+/** Admin: change an organisation after it was created. */
+export async function adminUpdateOrganisation(
+  client: SupabaseClient,
+  orgId: string,
+  fields: {
+    name: string;
+    slug: string;
+    kind: OrganisationKind;
+    kommunCode: string | null;
+    description: string | null;
+    website: string | null;
+  }
+): Promise<void> {
+  const { error } = await client.rpc("admin_update_organisation", {
+    p_org: orgId,
+    p_name: fields.name,
+    p_slug: fields.slug,
+    p_kind: fields.kind,
+    p_kommun_code: fields.kommunCode ?? "",
+    p_description: fields.description ?? "",
+    p_website: fields.website ?? "",
+  });
+  if (error) throw error;
+}
+
+export type OrganisationAccount = {
+  user_id: string;
+  username: string | null;
+  role: OrganisationRole;
+  email: string | null;
+  email_confirmed: boolean;
+  last_sign_in_at: string | null;
+  accepted: boolean;
+};
+
+/** Admin: each member's sign-in address and whether it is activated. */
+export async function adminOrganisationAccounts(client: SupabaseClient, orgId: string): Promise<OrganisationAccount[]> {
+  const { data, error } = await client.rpc("admin_organisation_accounts", { p_org: orgId });
+  if (error) throw error;
+  return (data ?? []) as OrganisationAccount[];
+}
+
+export type CreateOrganisationAccountResult =
+  | { ok: true; organisationId: string; emailed: boolean }
+  | { ok: false; error: "email-exists" | "slug-taken" | "name" | "slug" | "email" | "failed"; detail?: string };
+
+/** What the edge function said, whether it answered 2xx or not. */
+async function functionAnswer(result: { data: unknown; error: unknown }): Promise<Record<string, unknown>> {
+  if (!result.error) return (result.data ?? {}) as Record<string, unknown>;
+  const context = (result.error as { context?: { json?: () => Promise<unknown> } }).context;
+  try {
+    return ((await context?.json?.()) ?? {}) as Record<string, unknown>;
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Admin: open an organisation together with a brand new account for its
+ * shared mailbox, and email that address the activation link
+ * (create-organisation-account). LocaStar never sets the password.
+ */
+export async function createOrganisationWithAccount(
+  client: SupabaseClient,
+  input: { name: string; slug: string; kind: OrganisationKind; kommunCode: string | null; email: string; locale: "sv" | "en" }
+): Promise<CreateOrganisationAccountResult> {
+  const result = await client.functions
+    .invoke("create-organisation-account", { body: { action: "create", ...input } })
+    .catch((error: unknown) => ({ data: null, error }));
+  const body = await functionAnswer(result);
+  if (!result.error && typeof body.organisationId === "string") {
+    return { ok: true, organisationId: body.organisationId, emailed: body.emailed === true };
+  }
+  const code = String(body.error ?? "");
+  const known = ["email-exists", "slug-taken", "name", "slug", "email"] as const;
+  const match = known.find((k) => k === code);
+  return { ok: false, error: match ?? "failed", detail: typeof body.detail === "string" ? body.detail : undefined };
+}
+
+/** Admin: a fresh activation (or password) link for the organisation's admin account. */
+export async function resendOrganisationWelcome(
+  client: SupabaseClient,
+  orgId: string,
+  locale: "sv" | "en"
+): Promise<boolean> {
+  const result = await client.functions
+    .invoke("create-organisation-account", { body: { action: "resend", organisationId: orgId, locale } })
+    .catch((error: unknown) => ({ data: null, error }));
+  const body = await functionAnswer(result);
+  return !result.error && body.emailed === true;
+}
+
+export type OrgRecentReview = {
+  review_id: string;
+  location_id: string;
+  location_name: string;
+  rating: number;
+  title: string | null;
+  body: string | null;
+  created_at: string;
+  reviewer_username: string | null;
+  reply_body: string | null;
+  reply_updated_at: string | null;
+};
+
+/** Reviews of the organisation's places from the last `days` days, newest first, with any reply. */
+export async function fetchOrgRecentReviews(
+  client: SupabaseClient,
+  orgId: string,
+  days = 30
+): Promise<OrgRecentReview[]> {
+  const { data, error } = await client.rpc("org_recent_reviews", { p_org: orgId, p_days: days });
+  if (error) throw error;
+  return (data ?? []) as OrgRecentReview[];
+}
+
+/** The organisation answers a review of one of its places, or rewrites its answer. */
+export async function replyToReview(client: SupabaseClient, reviewId: string, body: string): Promise<void> {
+  const { error } = await client.rpc("org_reply_to_review", { p_review: reviewId, p_body: body });
+  if (error) throw error;
+}
+
+/** Take a reply down: the organisation its own, a moderator anyone's. */
+export async function removeReviewReply(client: SupabaseClient, reviewId: string): Promise<void> {
+  const { error } = await client.rpc("remove_review_reply", { p_review: reviewId });
+  if (error) throw error;
+}
+
+export type ReviewReply = {
+  review_id: string;
+  body: string;
+  updated_at: string;
+  organisation: { name: string; slug: string } | null;
+};
+
+/** Public replies for a set of reviews, keyed by review id. */
+export async function fetchReviewReplies(
+  client: SupabaseClient,
+  reviewIds: string[]
+): Promise<Map<string, ReviewReply>> {
+  const replies = new Map<string, ReviewReply>();
+  if (reviewIds.length === 0) return replies;
+  const { data, error } = await client
+    .from("organisation_review_replies")
+    .select("review_id, body, updated_at, organisation:organisations(name, slug)")
+    .in("review_id", reviewIds.slice(0, 200));
+  if (error) throw error;
+  for (const row of (data ?? []) as unknown as ReviewReply[]) replies.set(row.review_id, row);
+  return replies;
+}
+
+/**
+ * The number behind the red dot on the profile button: unread notifications
+ * plus organisation invitations still waiting for an answer.
+ */
+export async function fetchAttentionCount(client: SupabaseClient): Promise<number> {
+  const { data, error } = await client.rpc("my_attention_count");
+  if (error) throw error;
+  return typeof data === "number" ? data : 0;
+}
+
+/**
+ * Names for the ids an activity log shows: organisations and accounts. The
+ * log records ids, which is right for an audit trail and useless to read.
+ */
+export async function fetchNamesForIds(client: SupabaseClient, ids: string[]): Promise<Map<string, string>> {
+  const names = new Map<string, string>();
+  const unique = [...new Set(ids)].slice(0, 200);
+  if (unique.length === 0) return names;
+  const [orgs, people] = await Promise.all([
+    client.from("organisations").select("id, name").in("id", unique),
+    client.from("profiles").select("id, username").in("id", unique),
+  ]);
+  for (const o of (orgs.data ?? []) as { id: string; name: string }[]) names.set(o.id, o.name);
+  for (const u of (people.data ?? []) as { id: string; username: string | null }[]) {
+    if (u.username) names.set(u.id, u.username);
+  }
+  return names;
+}

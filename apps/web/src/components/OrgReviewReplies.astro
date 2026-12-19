@@ -1,0 +1,124 @@
+---
+/*
+ * Recent reviews of an organisation's places, each with a box for the
+ * organisation's public reply (0185). Used on the organisation dashboard and
+ * in the Reviews section of an organisation's own account page, so the two
+ * cannot drift apart.
+ *
+ * Plain forms posting back to whichever page shows this, with intent "reply"
+ * or "remove-reply": that page handles them, and the database decides whether
+ * this person may (org_reply_to_review checks the place is the organisation's).
+ * The review itself has no controls here on purpose — answering is allowed,
+ * changing or removing what someone wrote is not.
+ */
+import type { OrgRecentReview } from '@locastar/shared';
+import { ORG_DASH_COPY } from '../i18n/orgDashboard';
+import { localePath } from '../i18n/ui';
+import { longDate } from '../lib/format';
+
+interface Props {
+  reviews: OrgRecentReview[];
+  lang: 'en' | 'sv';
+  orgName: string;
+  /** Hidden fields every form needs, e.g. which organisation or section. */
+  hidden?: Record<string, string>;
+  canReply: boolean;
+  /** Where the forms post; the page itself when absent. */
+  action?: string;
+  /** The field naming what to do: "intent" on the dashboard, "action" for /api/account. */
+  intentField?: string;
+}
+
+const { reviews, lang, orgName, hidden = {}, canReply, action, intentField = 'intent' } = Astro.props;
+const c = ORG_DASH_COPY[lang];
+const locale = lang === 'sv' ? 'sv-SE' : 'en-GB';
+const p = (href: string) => localePath(href, lang);
+---
+
+<ul class="replies">
+  {
+    reviews.map((r) => (
+      <li class="item" id={`review-${r.review_id}`}>
+        <p class="meta">
+          <strong class="stars" aria-label={`${r.rating}/5`}>{'★'.repeat(r.rating)}{'☆'.repeat(Math.max(0, 5 - r.rating))}</strong>
+          {' · '}
+          <a href={`${p(`/location/${r.location_id}`)}#reviews`}>{r.location_name}</a>
+          {' · '}
+          {r.reviewer_username ?? (lang === 'sv' ? 'Någon' : 'Someone')}
+          {' · '}
+          {longDate(r.created_at, locale)}
+        </p>
+        {r.title && <strong class="title">{r.title}</strong>}
+        {r.body && <p class="body">{r.body}</p>}
+
+        {r.reply_body && !canReply && (
+          <p class="reply"><span class="mono who">{c.replyLabel(orgName)}</span>{r.reply_body}</p>
+        )}
+
+        {canReply && (
+          <form method="POST" class="reply-form" action={action}>
+            {Object.entries(hidden).map(([k, v]) => <input type="hidden" name={k} value={v} />)}
+            <input type="hidden" name="reviewId" value={r.review_id} />
+            <label>
+              <span class="mono who">{r.reply_body ? c.replyLabel(orgName) : c.yourReply}</span>
+              <textarea name="reply" maxlength="1000" required placeholder={c.replyPlaceholder}>{r.reply_body ?? ''}</textarea>
+            </label>
+            <div class="actions">
+              <button class="btn accent" type="submit" name={intentField} value="reply">
+                {r.reply_body ? c.updateReply : c.publishReply}
+              </button>
+              {r.reply_body && (
+                <button class="btn" type="submit" name={intentField} value="remove-reply" formnovalidate>
+                  {c.removeReply}
+                </button>
+              )}
+            </div>
+          </form>
+        )}
+      </li>
+    ))
+  }
+</ul>
+
+<style>
+  .replies { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+  .item {
+    border: 1px solid var(--hairline);
+    border-radius: 11px;
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .meta { margin: 0; font-size: 12.5px; color: var(--text-55); }
+  .meta a { color: var(--text); font-weight: 600; }
+  .stars { color: var(--accent); letter-spacing: 1px; }
+  .title { font-size: 15px; }
+  .body { margin: 0; color: var(--text-70); line-height: 1.55; white-space: pre-line; }
+  .who { display: block; font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--accent); margin-bottom: 4px; }
+  .reply { margin: 6px 0 0; padding: 8px 12px; border-left: 3px solid var(--accent); color: var(--text-70); white-space: pre-line; }
+  .reply-form { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; }
+  .reply-form label { display: flex; flex-direction: column; }
+  .reply-form textarea {
+    min-height: 70px;
+    font: inherit;
+    font-size: 14px;
+    color: var(--text);
+    background: transparent;
+    border: 1px solid var(--hairline);
+    border-radius: 8px;
+    padding: 9px 11px;
+  }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .btn {
+    font: inherit;
+    font-size: 13px;
+    padding: 7px 14px;
+    border-radius: 999px;
+    border: 1px solid var(--hairline);
+    background: transparent;
+    color: var(--text);
+    cursor: pointer;
+  }
+  .btn.accent { border-color: var(--accent); color: var(--accent); }
+</style>

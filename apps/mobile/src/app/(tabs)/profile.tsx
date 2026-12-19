@@ -5,6 +5,7 @@ import {
   summarise,
   fetchMyAchievementCounts,
   fetchMyActiveBan,
+  fetchMyOrganisations,
   fetchPendingFriendRequestCount,
   fetchProfile,
   fetchProfileStats,
@@ -151,6 +152,9 @@ export default function ProfileScreen() {
   const [pendingFriendRequests, setPendingFriendRequests] = useState(0);
   const [newBadges, setNewBadges] = useState(0);
   const [myLevel, setMyLevel] = useState<LevelState | null>(null);
+  // The shared account an organisation signs in with (its admin): no badges
+  // or level, which reward a person's contributions (owner, 2026-12-19).
+  const [isOrgAccount, setIsOrgAccount] = useState(false);
   // Reports, crashes and new feedback in one number — see use-admin-alerts.
   const adminAlerts = useAdminAlerts(isModerator);
   const [myBan, setMyBan] = useState<UserBan | null>(null);
@@ -206,6 +210,15 @@ export default function ProfileScreen() {
           // badges this device has not shown yet. A badge earned on another
           // phone simply arrives as new here once.
           if (!hasAchievements(profile.role)) return;
+          const orgs = await fetchMyOrganisations(supabase).catch(() => []);
+          if (cancelled) return;
+          const orgAccount = orgs.some((o) => o.role === 'admin');
+          setIsOrgAccount(orgAccount);
+          if (orgAccount) {
+            setMyLevel(null);
+            setNewBadges(0);
+            return;
+          }
           const [counts, seen] = await Promise.all([
             fetchMyAchievementCounts(supabase),
             readSeenBadges(session.user.id),
@@ -442,7 +455,7 @@ export default function ProfileScreen() {
               onPress={() => handleMenuPress(item)}
             />
           ))}
-          {hasAchievements(myRole) && (
+          {hasAchievements(myRole) && !isOrgAccount && (
             <MenuRow
               item="achievements"
               badgeCount={newBadges}

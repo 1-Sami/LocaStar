@@ -24,6 +24,31 @@ type Copy = {
   kind: string;
   kommun: string;
   adminAccount: string;
+  email: string;
+  emailHint: string;
+  mailLang: string;
+  mailLangs: { sv: string; en: string };
+  orExisting: string;
+  errNeedEmail: string;
+  errEmailInvalid: string;
+  errEmailExists: string;
+  errSlugInvalid: string;
+  createdEmailed: string;
+  createdNotEmailed: string;
+  detailsTitle: string;
+  detailsNote: string;
+  description: string;
+  website: string;
+  saveDetails: string;
+  accountsTitle: string;
+  accountsNote: string;
+  activated: string;
+  notActivated: string;
+  lastSignIn: string;
+  never: string;
+  resend: string;
+  doneResent: string;
+  errResend: string;
   create: string;
   errName: string;
   errNoAccount: string;
@@ -110,12 +135,37 @@ export const ORG_ADMIN_COPY: Record<'en' | 'sv', Copy> = {
     plans: { pilot: 'Pilot (free)', paid: 'Paid', ended: 'Ended' },
     roles: { admin: 'Admin', staff: 'Staff' },
     createTitle: 'New organisation',
-    createNote: 'Only after they emailed from their own domain and you confirmed it through their switchboard. Their shared mailbox signs up as an ordinary LocaStar account first — enter that username as the admin.',
+    createNote: 'Only after they emailed from their own domain and you confirmed it through their switchboard. Enter their shared mailbox: LocaStar creates the account and emails it a thank-you with a link to activate it and choose a password, or to tell us if nobody there asked. You never see or set the password.',
     name: 'Name',
-    slug: 'Address (optional)',
+    slug: 'Web address (optional)',
     kind: 'Type',
     kommun: 'Kommun',
-    adminAccount: 'Admin account (username)',
+    adminAccount: 'Existing account (username)',
+    email: 'Their email (a shared mailbox)',
+    emailHint: 'e.g. info@ or fritid@ — not a person, so nobody leaving takes the login with them.',
+    mailLang: 'Email language',
+    mailLangs: { sv: 'Swedish', en: 'English' },
+    orExisting: 'They already have a LocaStar account? Enter its username instead of an email.',
+    errNeedEmail: 'Enter their email, or the username of an account they already have.',
+    errEmailInvalid: 'That email address does not look right.',
+    errEmailExists: 'That email already has a LocaStar account. Enter the account’s username instead.',
+    errSlugInvalid: 'The web address can only hold a–z, 0–9 and single dashes.',
+    createdEmailed: 'Organisation created. The activation email is on its way.',
+    createdNotEmailed: 'Organisation created, but the email did not send. Use "Send a new link" below.',
+    detailsTitle: 'Details',
+    detailsNote: 'Changing the web address breaks links to the old one, including any they have shared.',
+    description: 'Description',
+    website: 'Website',
+    saveDetails: 'Save details',
+    accountsTitle: 'Sign-in',
+    accountsNote: 'The address each member signs in with. Only LocaStar admins see this.',
+    activated: 'Activated',
+    notActivated: 'Not activated yet',
+    lastSignIn: 'Last signed in',
+    never: 'never',
+    resend: 'Send a new link',
+    doneResent: 'A new link is on its way.',
+    errResend: 'The link could not be sent. Try again in a moment.',
     create: 'Create organisation',
     errName: 'Give the organisation a name.',
     errNoAccount: 'No account has that username. They need to sign up first.',
@@ -185,12 +235,37 @@ export const ORG_ADMIN_COPY: Record<'en' | 'sv', Copy> = {
     plans: { pilot: 'Pilot (gratis)', paid: 'Betald', ended: 'Avslutad' },
     roles: { admin: 'Admin', staff: 'Personal' },
     createTitle: 'Ny organisation',
-    createNote: 'Först när de har mejlat från sin egen domän och du har bekräftat det via deras växel. Deras gemensamma brevlåda skapar först ett vanligt LocaStar-konto — ange det användarnamnet som admin.',
+    createNote: 'Först när de har mejlat från sin egen domän och du har bekräftat det via deras växel. Ange deras gemensamma brevlåda: LocaStar skapar kontot och mejlar ett tack med en länk för att aktivera kontot och välja lösenord, eller för att höra av sig om ingen där har bett om det. Du ser eller väljer aldrig lösenordet.',
     name: 'Namn',
-    slug: 'Adress (valfri)',
+    slug: 'Webbadress (valfri)',
     kind: 'Typ',
     kommun: 'Kommun',
-    adminAccount: 'Adminkonto (användarnamn)',
+    adminAccount: 'Befintligt konto (användarnamn)',
+    email: 'Deras e-post (en gemensam brevlåda)',
+    emailHint: 't.ex. info@ eller fritid@ — inte en person, så att ingen tar med sig inloggningen när hen slutar.',
+    mailLang: 'Mejlets språk',
+    mailLangs: { sv: 'Svenska', en: 'Engelska' },
+    orExisting: 'Har de redan ett LocaStar-konto? Ange dess användarnamn i stället för e-post.',
+    errNeedEmail: 'Ange deras e-post, eller användarnamnet på ett konto de redan har.',
+    errEmailInvalid: 'E-postadressen ser inte rätt ut.',
+    errEmailExists: 'Den e-postadressen har redan ett LocaStar-konto. Ange kontots användarnamn i stället.',
+    errSlugInvalid: 'Webbadressen får bara innehålla a–z, 0–9 och enstaka bindestreck.',
+    createdEmailed: 'Organisationen är skapad. Aktiveringsmejlet är på väg.',
+    createdNotEmailed: 'Organisationen är skapad, men mejlet gick inte iväg. Använd "Skicka en ny länk" nedan.',
+    detailsTitle: 'Uppgifter',
+    detailsNote: 'Ändrar du webbadressen slutar länkar till den gamla att fungera, även sådana de har delat.',
+    description: 'Beskrivning',
+    website: 'Webbplats',
+    saveDetails: 'Spara uppgifter',
+    accountsTitle: 'Inloggning',
+    accountsNote: 'Adressen varje medlem loggar in med. Bara LocaStars admins ser detta.',
+    activated: 'Aktiverat',
+    notActivated: 'Inte aktiverat än',
+    lastSignIn: 'Senast inloggad',
+    never: 'aldrig',
+    resend: 'Skicka en ny länk',
+    doneResent: 'En ny länk är på väg.',
+    errResend: 'Länken kunde inte skickas. Försök igen om en stund.',
     create: 'Skapa organisation',
     errName: 'Ge organisationen ett namn.',
     errNoAccount: 'Inget konto har det användarnamnet. De behöver registrera sig först.',

@@ -1,5 +1,7 @@
 import {
   respondToOrgInvitation,
+  removeReviewReply,
+  replyToReview,
   acceptFriendRequest,
   deleteNotification,
   isValidUsername,
@@ -123,6 +125,16 @@ export const POST: APIRoute = async ({ request, cookies, redirect }) => {
        * Answering an invitation to join an organisation as staff (0183).
        * The database checks it is the caller's own and still open.
        */
+      /* An organisation's reply to a review of its place (0185), from the
+         Reviews section of its own account page. The database checks the
+         review is of one of its places. */
+      case 'reply':
+        await replyToReview(supabase, String(form.get('reviewId') ?? ''), String(form.get('reply') ?? '').slice(0, 1000));
+        return redirect(withParam(back, 'done', 'reply') + `#review-${String(form.get('reviewId') ?? '')}`);
+      case 'remove-reply':
+        await removeReviewReply(supabase, String(form.get('reviewId') ?? ''));
+        return redirect(withParam(back, 'done', 'remove-reply'));
+
       case 'org-invite-accept':
       case 'org-invite-decline':
         await respondToOrgInvitation(

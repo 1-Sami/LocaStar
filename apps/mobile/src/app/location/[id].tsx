@@ -14,6 +14,8 @@ import {
   placeholderImageUrl,
   fetchLevelsFor,
   fetchReviews,
+  fetchReviewReplies,
+  type ReviewReply,
   reportLocation,
   recordPlaceEvent,
   reportReview,
@@ -219,6 +221,8 @@ export default function LocationDetailScreen() {
 
   const [location, setLocation] = useState<LocationDetail | null>(null);
   const [reviews, setReviews] = useState<Review[]>([]);
+  // An organisation's public answers to reviews of a place it manages (0185).
+  const [replies, setReplies] = useState<Map<string, ReviewReply>>(new Map());
   const [reviewerLevels, setReviewerLevels] = useState<Map<string, LevelState>>(new Map());
   const [allPhotos, setAllPhotos] = useState<GalleryPhoto[]>([]);
   const [loading, setLoading] = useState(true);
@@ -354,6 +358,18 @@ export default function LocationDetailScreen() {
           if (locationResult) countView(locationResult.id);
           setReviews(reviewsResult);
           setAllPhotos(photosResult);
+
+          // Only a place an organisation manages can have replies, so nobody
+          // else pays for the request. A failure shows the reviews without them.
+          if (locationResult?.organisation_id && reviewsResult.length > 0) {
+            fetchReviewReplies(supabase, reviewsResult.map((review) => review.id))
+              .then((found) => {
+                if (!cancelled) setReplies(found);
+              })
+              .catch((err) => console.error('Failed to load review replies', err));
+          } else {
+            setReplies(new Map());
+          }
 
           // After the reviews are on screen, not alongside them: the badges are
           // decoration on content that has already arrived, and holding the
@@ -1521,6 +1537,18 @@ export default function LocationDetailScreen() {
                         {review.body}
                       </ThemedText>
                     )}
+                    {replies.get(review.id) && (
+                      <View style={[styles.orgReply, { borderLeftColor: '#E8A93B' }]}>
+                        <ThemedText type="smallBold" style={styles.orgReplyWho}>
+                          {t('location.replyFrom', {
+                            name: replies.get(review.id)?.organisation?.name ?? location?.organisation_name ?? '',
+                          })}
+                        </ThemedText>
+                        <ThemedText type="small" themeColor="textSecondary">
+                          {replies.get(review.id)?.body}
+                        </ThemedText>
+                      </View>
+                    )}
                     {review.photos.length > 0 && (
                       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.reviewPhotoRow}>
                         {review.photos.map((uri, index) => (
@@ -2601,6 +2629,16 @@ const styles = StyleSheet.create({
   },
   reviewBody: {
     fontWeight: '400',
+  },
+  orgReply: {
+    marginTop: Spacing.two,
+    paddingLeft: Spacing.two,
+    paddingVertical: Spacing.one,
+    borderLeftWidth: 3,
+    gap: 2,
+  },
+  orgReplyWho: {
+    color: '#E8A93B',
   },
   reviewPhotoRow: {
     marginTop: Spacing.two,
