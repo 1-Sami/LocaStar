@@ -472,7 +472,11 @@ export default function AdminUsersScreen() {
                       </View>
                     </View>
                     <ThemedText type="small" themeColor="textSecondary">
-                      {banExpiryLabel(ban, t)} · {t('admin.banIssuedBy', { name: ban.issuedByName })} ·{' '}
+                      {banExpiryLabel(ban, t)} · {ban.issuedByName
+                        ? t('admin.banIssuedBy', { name: ban.issuedByName })
+                        : ban.issuedByMe
+                          ? t('admin.banIssuedByYou')
+                          : t('admin.banIssuedByModerator')} ·{' '}
                       {new Date(ban.createdAt).toLocaleDateString()}
                     </ThemedText>
                     <ThemedText type="default" style={styles.reason}>

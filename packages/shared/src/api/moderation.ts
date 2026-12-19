@@ -424,10 +424,11 @@ export async function resolveReviewReport(
 
 export async function fetchOpenReportsCount(client: SupabaseClient): Promise<number> {
   const [locationReports, reviewReports, listReports, businessClaims] = await Promise.all([
-    client.from("location_reports").select("*", { count: "exact", head: true }).eq("status", "open"),
-    client.from("review_reports").select("*", { count: "exact", head: true }).eq("status", "open"),
-    client.from("list_reports").select("*", { count: "exact", head: true }).eq("status", "open"),
-    client.from("business_claims").select("*", { count: "exact", head: true }).eq("status", "pending"),
+    // "id", not "*": who resolved a report is not readable (0187), and * asks for it.
+    client.from("location_reports").select("id", { count: "exact", head: true }).eq("status", "open"),
+    client.from("review_reports").select("id", { count: "exact", head: true }).eq("status", "open"),
+    client.from("list_reports").select("id", { count: "exact", head: true }).eq("status", "open"),
+    client.from("business_claims").select("id", { count: "exact", head: true }).eq("status", "pending"),
   ]);
   if (locationReports.error) throw locationReports.error;
   if (reviewReports.error) throw reviewReports.error;
@@ -461,8 +462,13 @@ export type UserBan = {
   id: string;
   userId: string;
   userName: string;
-  issuedById: string | null;
-  issuedByName: string;
+  /**
+   * Who issued it, for an admin only; null for everyone else (0187: what a
+   * Superuser did is the admins' business alone). Filled in by fetchBansByStatus.
+   */
+  issuedByName: string | null;
+  /** True when the signed-in moderator issued it, so the screen can say "by you". */
+  issuedByMe: boolean;
   reason: string;
   /** null means a lifetime ban */
   expiresAt: string | null;
@@ -474,20 +480,18 @@ export type UserBan = {
 type UserBanRow = {
   id: string;
   user_id: string;
-  issued_by: string | null;
   reason: string;
   expires_at: string | null;
   status: BanStatus;
   review_note: string | null;
   created_at: string;
   banned: { display_name: string | null; username: string | null } | null;
-  issuer: { display_name: string | null; username: string | null } | null;
 };
 
+// No issued_by: it is not readable since 0187. ban_issuers() answers it, for admins.
 const BAN_SELECT =
-  "id, user_id, issued_by, reason, expires_at, status, review_note, created_at, " +
-  "banned:profiles!user_bans_user_id_fkey(display_name, username), " +
-  "issuer:profiles!user_bans_issued_by_fkey(display_name, username)";
+  "id, user_id, reason, expires_at, status, review_note, created_at, " +
+  "banned:profiles!user_bans_user_id_fkey(display_name, username)";
 
 // Username first: accounts created with only an email have no display_name, so
 // preferring display_name rendered them as "Unknown".
@@ -503,8 +507,8 @@ function mapBan(row: UserBanRow): UserBan {
     id: row.id,
     userId: row.user_id,
     userName: personName(row.banned),
-    issuedById: row.issued_by,
-    issuedByName: personName(row.issuer),
+    issuedByName: null,
+    issuedByMe: false,
     reason: row.reason,
     expiresAt: row.expires_at,
     status: row.status,
@@ -548,7 +552,22 @@ export async function fetchBansByStatus(
     .in("status", statuses)
     .order("created_at", { ascending: false });
   if (error) throw error;
-  return ((data ?? []) as unknown as UserBanRow[]).map(mapBan);
+  const bans = ((data ?? []) as unknown as UserBanRow[]).map(mapBan);
+  if (bans.length === 0) return bans;
+
+  // Names for an admin, "was it you" for a Superuser. A failure costs only the
+  // attribution: the list itself is what matters.
+  const { data: issuers } = await client.rpc("ban_issuers", { p_ids: bans.map((b) => b.id) });
+  const byId = new Map(
+    ((issuers ?? []) as { ban_id: string; issued_by_me: boolean; issued_by_name: string | null }[]).map((r) => [
+      r.ban_id,
+      r,
+    ])
+  );
+  return bans.map((ban) => {
+    const who = byId.get(ban.id);
+    return who ? { ...ban, issuedByName: who.issued_by_name, issuedByMe: who.issued_by_me } : ban;
+  });
 }
 
 /** Admin-only: confirm, reverse or lift a ban. */
@@ -866,7 +885,6 @@ async function resolveSubjects(
 export type UserWarning = {
   id: string;
   userId: string;
-  issuedByName: string;
   reason: string;
   acknowledgedAt: string | null;
   createdAt: string;
@@ -878,17 +896,15 @@ type UserWarningRow = {
   reason: string;
   acknowledged_at: string | null;
   created_at: string;
-  issuer: { display_name: string | null; username: string | null } | null;
 };
 
-const WARNING_SELECT =
-  "id, user_id, reason, acknowledged_at, created_at, issuer:profiles!user_warnings_issued_by_fkey(display_name, username)";
+// No issuer: who warned someone is not theirs to know (0187).
+const WARNING_SELECT = "id, user_id, reason, acknowledged_at, created_at";
 
 function mapWarning(row: UserWarningRow): UserWarning {
   return {
     id: row.id,
     userId: row.user_id,
-    issuedByName: personName(row.issuer),
     reason: row.reason,
     acknowledgedAt: row.acknowledged_at,
     createdAt: row.created_at,

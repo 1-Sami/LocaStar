@@ -736,6 +736,8 @@
     "awaitingReview": "Awaiting review",
     "banActive": "Active",
     "banIssuedBy": "by {{name}}",
+    "banIssuedByYou": "by you",
+    "banIssuedByModerator": "by a moderator",
     "banPerson": "Ban {{name}}",
     "reportIsAboutPhoto": "This report is about this photo, not the whole listing.",
     "removePhoto": "Remove photo",

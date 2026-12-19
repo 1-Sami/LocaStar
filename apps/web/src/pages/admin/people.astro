@@ -269,7 +269,7 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
                 <p class="name">{ban.userName}</p>
                 <p class="reason">{ban.reason}</p>
                 <p class="mono meta">
-                  {t('ppl.by')} {ban.issuedByName} · {longDate(ban.createdAt, lang)} ·{' '}
+                  {ban.issuedByName ? `${t('ppl.by')} ${ban.issuedByName}` : ban.issuedByMe ? t('ppl.byYou') : t('ppl.byModerator')} · {longDate(ban.createdAt, lang)} ·{' '}
                   {ban.expiresAt ? t('ppl.until', { date: longDate(ban.expiresAt, lang) }) : t('ppl.lifetime')}
                 </p>
               </div>
@@ -302,7 +302,7 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
                 <p class="name">{ban.userName}</p>
                 <p class="reason">{ban.reason}</p>
                 <p class="mono meta">
-                  {t('ppl.by')} {ban.issuedByName} · {longDate(ban.createdAt, lang)} ·{' '}
+                  {ban.issuedByName ? `${t('ppl.by')} ${ban.issuedByName}` : ban.issuedByMe ? t('ppl.byYou') : t('ppl.byModerator')} · {longDate(ban.createdAt, lang)} ·{' '}
                   {ban.expiresAt ? t('ppl.until', { date: longDate(ban.expiresAt, lang) }) : t('ppl.lifetime')}
                 </p>
               </div>

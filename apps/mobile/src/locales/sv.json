@@ -736,6 +736,8 @@
     "awaitingReview": "Väntar på granskning",
     "banActive": "Aktiv",
     "banIssuedBy": "av {{name}}",
+    "banIssuedByYou": "av dig",
+    "banIssuedByModerator": "av en moderator",
     "banPerson": "Spärra {{name}}",
     "reportIsAboutPhoto": "Anmälan gäller den här bilden, inte hela platsen.",
     "removePhoto": "Ta bort bild",
