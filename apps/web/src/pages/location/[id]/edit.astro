@@ -542,7 +542,9 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
   .check input { width: 18px; height: 18px; accent-color: #14747a; }
 
   .hours { display: flex; flex-direction: column; gap: 8px; }
-  .hours-row { display: grid; grid-template-columns: 96px 1fr 12px 1fr; align-items: center; gap: 8px; }
+  /* A time field needs about 130px; stretched to fill the form it read as a text box. */
+  .hours-row { display: grid; grid-template-columns: 96px minmax(0, 140px) 12px minmax(0, 140px); align-items: center; gap: 8px; }
+  .hours-row input { padding: 9px 10px; }
   .day { font-size: 14px; color: var(--text-70); }
   .dash { text-align: center; color: var(--text-42); }
   /* Times are stated for the whole week, so a day left empty is "not stated". */
@@ -574,6 +576,6 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
   .submit-row .ghost { text-decoration: none; }
 
   @media (max-width: 560px) {
-    .hours-row { grid-template-columns: 74px 1fr 10px 1fr; }
+    .hours-row { grid-template-columns: 74px minmax(0, 140px) 10px minmax(0, 140px); }
   }
 </style>

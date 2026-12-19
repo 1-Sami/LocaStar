@@ -691,7 +691,8 @@ const isCoords = v('locmode') === 'coords';
   .check input { width: 18px; height: 18px; accent-color: #14747a; }
 
   .hours { display: flex; flex-direction: column; gap: 8px; }
-  .hours-row { display: grid; grid-template-columns: 110px 1fr auto 1fr; align-items: center; gap: 8px; }
+  /* A time field needs about 130px; stretched to fill the form it read as a text box. */
+  .hours-row { display: grid; grid-template-columns: 110px minmax(0, 140px) auto minmax(0, 140px); align-items: center; gap: 8px; }
   .hours-row input { padding: 9px 10px; }
   .day { font-size: 14px; color: var(--text-70); }
   .dash { color: var(--text-42); }
@@ -758,7 +759,7 @@ const isCoords = v('locmode') === 'coords';
   @media (max-width: 800px) {
     .cards { grid-template-columns: 1fr; }
     .dates { grid-template-columns: 1fr; }
-    .hours-row { grid-template-columns: 84px 1fr auto 1fr; }
+    .hours-row { grid-template-columns: 84px minmax(0, 140px) auto minmax(0, 140px); }
   }
   /* Added as an organisation, the place is the organisation's and verified,
      so "are you the owner?" has nothing left to ask. Hidden without a script;
