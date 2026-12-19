@@ -23,7 +23,8 @@ export default function AppTabs() {
    */
   const { resolvedScheme } = useThemeMode();
   const colors = Colors[resolvedScheme];
-  const { unreadCount } = useNotificationsBadge();
+  // Every red number behind the tab, not only the bell (owner, 2026-12-19).
+  const { attentionCount } = useNotificationsBadge();
   const { t } = useTranslation();
 
   /*
@@ -158,8 +159,8 @@ export default function AppTabs() {
           sf={{ default: 'person.crop.circle', selected: 'person.crop.circle.fill' }}
           md="person"
         />
-        {unreadCount > 0 && (
-          <NativeTabs.Trigger.Badge>{unreadCount > 9 ? '9+' : String(unreadCount)}</NativeTabs.Trigger.Badge>
+        {attentionCount > 0 && (
+          <NativeTabs.Trigger.Badge>{attentionCount > 9 ? '9+' : String(attentionCount)}</NativeTabs.Trigger.Badge>
         )}
       </NativeTabs.Trigger>
     </NativeTabs>

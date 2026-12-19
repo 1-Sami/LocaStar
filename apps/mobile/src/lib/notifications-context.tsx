@@ -1,10 +1,20 @@
-import { fetchUnreadNotificationCount } from '@locastar/shared';
+import {
+  badgeStates,
+  fetchMyAchievementCounts,
+  fetchMyOrganisations,
+  fetchPendingFriendRequestCount,
+  fetchUnreadNotificationCount,
+  hasAchievements,
+} from '@locastar/shared';
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
 
+import { readSeenBadges } from '@/lib/achievements-seen';
 import { useAuth } from '@/lib/auth-context';
+import { useSharedProfile } from '@/lib/profile-context';
 import { registerForPushNotifications } from '@/lib/push-registration';
 import { supabase } from '@/lib/supabase';
+import { loadAdminAlerts } from '@/lib/use-admin-alerts';
 
 // Often enough that a notification feels prompt, rare enough that it's just a
 // count query. Only runs while the app is in the foreground — JS is suspended
@@ -12,31 +22,95 @@ import { supabase } from '@/lib/supabase';
 const POLL_INTERVAL_MS = 30_000;
 
 type NotificationsContextValue = {
+  /** Unread rows in the notifications list: the bell. */
   unreadCount: number;
+  /**
+   * Everything with a red number somewhere behind the Profile tab: the bell,
+   * friend requests, the Admin row and newly earned badges. What the tab shows.
+   */
+  attentionCount: number;
   refreshUnreadCount: () => void;
+  /** Also re-counts new badges, which needs a heavier call. */
+  refreshAttention: () => void;
 };
 
 const NotificationsContext = createContext<NotificationsContextValue>({
   unreadCount: 0,
+  attentionCount: 0,
   refreshUnreadCount: () => {},
+  refreshAttention: () => {},
 });
+
+/** Earned badges this device has not shown yet; the same rule as the Profile row. */
+async function countUnseenBadges(userId: string): Promise<number> {
+  // An organisation account has no badges (owner, 2026-12-19).
+  const orgs = await fetchMyOrganisations(supabase).catch(() => []);
+  if (orgs.some((o) => o.role === 'admin')) return 0;
+  const [counts, seen] = await Promise.all([fetchMyAchievementCounts(supabase), readSeenBadges(userId)]);
+  return badgeStates(counts).filter((badge) => badge.earned && !seen.includes(badge.key)).length;
+}
 
 export function NotificationsProvider({ children }: { children: ReactNode }) {
   const { session } = useAuth();
+  const { isModerator, role } = useSharedProfile();
   const [unreadCount, setUnreadCount] = useState(0);
+  const [friendRequests, setFriendRequests] = useState(0);
+  const [adminAlerts, setAdminAlerts] = useState(0);
+  const [newBadges, setNewBadges] = useState(0);
 
-  const refreshUnreadCount = useCallback(() => {
-    if (!session) {
-      setUnreadCount(0);
-      return;
-    }
-    fetchUnreadNotificationCount(supabase, session.user.id)
-      .then(setUnreadCount)
-      .catch(() => {});
-  }, [session]);
+  /*
+   * The tab used to count the bell alone (owner, 2026-12-19: a report reached
+   * the Admin row and nothing on the tab said so). Now it counts every red
+   * number on the Profile screen, so nothing there can only be found by
+   * happening to open it.
+   *
+   * The cheap counts are polled; badges need the achievements call, so they
+   * are counted on launch, on return to the app and when Profile is opened.
+   * A failed count keeps the last one standing rather than claiming zero.
+   */
+  const refresh = useCallback(
+    (withBadges: boolean) => {
+      if (!session) {
+        setUnreadCount(0);
+        setFriendRequests(0);
+        setAdminAlerts(0);
+        setNewBadges(0);
+        return;
+      }
+      const userId = session.user.id;
+      fetchUnreadNotificationCount(supabase, userId)
+        .then(setUnreadCount)
+        .catch(() => {});
+      fetchPendingFriendRequestCount(supabase, userId)
+        .then(setFriendRequests)
+        .catch(() => {});
+      if (isModerator) {
+        loadAdminAlerts()
+          .then((alerts) => setAdminAlerts(alerts.total))
+          .catch(() => {});
+      } else {
+        setAdminAlerts(0);
+      }
+      if (withBadges) {
+        if (!hasAchievements(role)) setNewBadges(0);
+        else countUnseenBadges(userId).then(setNewBadges).catch(() => {});
+      }
+    },
+    [session, isModerator, role]
+  );
+
+  const refreshUnreadCount = useCallback(() => refresh(false), [refresh]);
+  const refreshAttention = useCallback(() => refresh(true), [refresh]);
+
+  /*
+   * A friend request also arrives as a notification (0058), so adding the two
+   * would count one request twice while it is unread. The larger of the two is
+   * right both before and after the bell is read.
+   */
+  const attentionCount = Math.max(unreadCount, friendRequests) + adminAlerts + newBadges;
 
   useEffect(() => {
-    refreshUnreadCount();
+    refreshAttention();
     if (!session) return;
 
     // This used to run only when the session changed — so anything that arrived
@@ -44,14 +118,14 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     // foreground, and catch up immediately when returning from the background.
     const interval = setInterval(refreshUnreadCount, POLL_INTERVAL_MS);
     const appStateSubscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active') refreshUnreadCount();
+      if (state === 'active') refreshAttention();
     });
 
     return () => {
       clearInterval(interval);
       appStateSubscription.remove();
     };
-  }, [refreshUnreadCount, session]);
+  }, [refreshUnreadCount, refreshAttention, session]);
 
   /*
    * Register this device for push once somebody is signed in.
@@ -94,7 +168,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   }, [userId]);
 
   return (
-    <NotificationsContext.Provider value={{ unreadCount, refreshUnreadCount }}>
+    <NotificationsContext.Provider value={{ unreadCount, attentionCount, refreshUnreadCount, refreshAttention }}>
       {children}
     </NotificationsContext.Provider>
   );

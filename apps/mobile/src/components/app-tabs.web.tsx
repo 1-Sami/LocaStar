@@ -51,7 +51,7 @@ const TABS: { name: string; href: string; label: string; icon: IconName; iconAct
 ];
 
 export default function AppTabs() {
-  const { unreadCount } = useNotificationsBadge();
+  const { attentionCount } = useNotificationsBadge();
   return (
     <Tabs>
       <TabSlot style={{ height: '100%' }} />
@@ -59,7 +59,7 @@ export default function AppTabs() {
         <CustomTabList>
           {TABS.map((tab) => (
             <TabTrigger key={tab.name} name={tab.name} href={tab.href as never} asChild>
-              <TabButton icon={tab.icon} iconActive={tab.iconActive} showBadge={tab.name === 'profile' && unreadCount > 0}>
+              <TabButton icon={tab.icon} iconActive={tab.iconActive} showBadge={tab.name === 'profile' && attentionCount > 0}>
                 {tab.label}
               </TabButton>
             </TabTrigger>

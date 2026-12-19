@@ -56,6 +56,25 @@ export async function markAdminSurfaceSeen(surface: AdminAlertSurface): Promise<
 }
 
 /**
+ * The three numbers, once. Shared by the hook below and by the Profile tab's
+ * badge (notifications-context), which needs them without a screen in focus.
+ */
+export async function loadAdminAlerts(): Promise<AdminAlerts> {
+  const [feedbackSeen, crashesSeen] = await Promise.all([
+    AsyncStorage.getItem(SEEN_KEYS.feedbackInbox).catch(() => null),
+    AsyncStorage.getItem(SEEN_KEYS.crashes).catch(() => null),
+  ]);
+  // Settled rather than all: an admin who is not a superuser, or a table
+  // that refuses, should cost that one number and not the other two.
+  const [reports, feedbackInbox, crashes] = await Promise.all([
+    fetchOpenReportsCount(supabase).catch(() => 0),
+    fetchFeedbackCountSince(supabase, feedbackSeen).catch(() => 0),
+    fetchCrashCountSince(supabase, crashesSeen).catch(() => 0),
+  ]);
+  return { reports, feedbackInbox, crashes, total: reports + feedbackInbox + crashes };
+}
+
+/**
  * Counts for the Admin menu, refreshed whenever the calling screen is focused.
  *
  * `enabled` is what stops a signed-out or ordinary account querying three
@@ -73,24 +92,8 @@ export function useAdminAlerts(enabled: boolean): AdminAlerts {
       let cancelled = false;
 
       const load = async () => {
-        const [feedbackSeen, crashesSeen] = await Promise.all([
-          AsyncStorage.getItem(SEEN_KEYS.feedbackInbox).catch(() => null),
-          AsyncStorage.getItem(SEEN_KEYS.crashes).catch(() => null),
-        ]);
-        // Settled rather than all: an admin who is not a superuser, or a table
-        // that refuses, should cost that one number and not the other two.
-        const [reports, feedbackInbox, crashes] = await Promise.all([
-          fetchOpenReportsCount(supabase).catch(() => 0),
-          fetchFeedbackCountSince(supabase, feedbackSeen).catch(() => 0),
-          fetchCrashCountSince(supabase, crashesSeen).catch(() => 0),
-        ]);
-        if (cancelled) return;
-        setAlerts({
-          reports,
-          feedbackInbox,
-          crashes,
-          total: reports + feedbackInbox + crashes,
-        });
+        const next = await loadAdminAlerts();
+        if (!cancelled) setAlerts(next);
       };
 
       load().catch((err) => {

@@ -135,7 +135,7 @@ export default function ProfileScreen() {
   const router = useRouter();
   const theme = useTheme();
   const { t } = useTranslation();
-  const { unreadCount } = useNotificationsBadge();
+  const { unreadCount, refreshAttention } = useNotificationsBadge();
   const { width: windowWidth } = useWindowDimensions();
 
   // See STAT_TILE_GAP. useWindowDimensions rather than Dimensions.get so the
@@ -163,6 +163,9 @@ export default function ProfileScreen() {
   useFocusEffect(
     useCallback(() => {
       if (!session) return;
+      // Back from Friends, Achievements or an admin queue: the tab's number
+      // should drop now, not at the next poll.
+      refreshAttention();
       let cancelled = false;
       fetchProfileStats(supabase, session.user.id)
         .then((result) => {
@@ -234,7 +237,7 @@ export default function ProfileScreen() {
       return () => {
         cancelled = true;
       };
-    }, [session])
+    }, [session, refreshAttention])
   );
 
   const handleSignOut = async () => {
