@@ -25,6 +25,7 @@ import {
   fetchSavedLists,
   fetchSavedLocations,
   isModeratorRole,
+  fetchAttention,
   DEFAULT_NOTIFICATION_PREFERENCES,
   type LocationShare,
 } from '@locastar/shared';
@@ -265,14 +266,21 @@ const shareAside = (share: LocationShare) => {
 const publicUrl = (path: string | null) =>
   path ? supabase.storage.from('media').getPublicUrl(path).data.publicUrl : null;
 
-const NAV = [
+/*
+ * The red numbers (owner, 2026-12-19): whatever put the dot on the header's
+ * picture is marked here too, so it is clear where to look. The other counts
+ * are tallies and stay grey.
+ */
+const waitingFor = await fetchAttention(supabase).catch(() => null);
+
+const NAV: { key: string; label: string; count: number | null; alert?: boolean }[] = [
   { key: 'saved', label: t('acct.saved'), count: favourites.length + bookmarks.length + shares.length },
   { key: 'lists', label: t('acct.myLists'), count: lists.length + savedLists.length },
   ...(orgAccount
     ? [
         { key: 'added', label: t('acct.ourPlaces'), count: orgPlaces?.length ?? 0 },
         /* What still has no answer, the number that wants something done. */
-        { key: 'reviews', label: t('acct.orgReviews'), count: unanswered },
+        { key: 'reviews', label: t('acct.orgReviews'), count: unanswered, alert: unanswered > 0 },
       ]
     : [
         { key: 'added', label: t('acct.addedByMe'), count: added.length },
@@ -286,8 +294,8 @@ const NAV = [
    */
   orgAccount
     ? { key: 'staff', label: t('acct.staff'), count: activeStaff.length }
-    : { key: 'friends', label: t('acct.friends'), count: incoming.length },
-  { key: 'notifications', label: t('acct.notifications'), count: unread },
+    : { key: 'friends', label: t('acct.friends'), count: incoming.length, alert: incoming.length > 0 },
+  { key: 'notifications', label: t('acct.notifications'), count: unread, alert: unread > 0 },
   /* Badges earned of badges there are, which is the number the screen itself
      leads with. Absent entirely for an admin. */
   ...(achievements
@@ -406,7 +414,7 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
           NAV.map((item) => (
             <a class={`side-link${section === item.key ? ' on' : ''}`} href={p(`/account?show=${item.key}`)}>
               <span>{item.label}</span>
-              {item.count !== null && <span class="mono side-count">{item.count}</span>}
+              {item.count !== null && <span class:list={['mono side-count', { alert: item.alert }]}>{item.count}</span>}
             </a>
           ))
         }
@@ -421,6 +429,7 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
         isModerator && (
           <a class="mod-button" href={p('/admin/reports')}>
             {t('acct.moderatorLink')}
+            {(waitingFor?.moderation ?? 0) > 0 && <span class="mod-count">{waitingFor?.moderation}</span>}
           </a>
         )
       }
@@ -2000,6 +2009,29 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
     font-size: 11px;
     letter-spacing: 0.1em;
     color: var(--text-42);
+  }
+
+  /* Waiting on you: the same red as the dot on the header's picture. */
+  .side-count.alert {
+    min-width: 20px;
+    padding: 2px 6px;
+    border-radius: 999px;
+    background: #e5484d;
+    color: #ffffff;
+    letter-spacing: 0;
+    text-align: center;
+  }
+
+  .mod-count {
+    display: inline-block;
+    min-width: 20px;
+    margin-left: 8px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: #e5484d;
+    color: #ffffff;
+    font-size: 12px;
+    line-height: 18px;
   }
 
   .mod-button {

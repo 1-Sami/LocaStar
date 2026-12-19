@@ -841,14 +841,36 @@ export async function fetchReviewReplies(
   return replies;
 }
 
+/** What is waiting for the signed-in account, by kind (0186). */
+export type Attention = {
+  notifications: number;
+  friendRequests: number;
+  orgInvites: number;
+  /** Open reports, plus claims and place requests for an admin. 0 for everyone else. */
+  moderation: number;
+  /** An organisation account's reviews from the last 30 days with no reply. */
+  orgReviews: number;
+  /** The red dot's number. A friend request is also a notification, so not a plain sum. */
+  total: number;
+};
+
+const NO_ATTENTION: Attention = {
+  notifications: 0,
+  friendRequests: 0,
+  orgInvites: 0,
+  moderation: 0,
+  orgReviews: 0,
+  total: 0,
+};
+
 /**
- * The number behind the red dot on the profile button: unread notifications
- * plus organisation invitations still waiting for an answer.
+ * Everything behind the red dot on the profile button (owner, 2026-12-19:
+ * anything that wants the person on their account page should show there).
  */
-export async function fetchAttentionCount(client: SupabaseClient): Promise<number> {
-  const { data, error } = await client.rpc("my_attention_count");
+export async function fetchAttention(client: SupabaseClient): Promise<Attention> {
+  const { data, error } = await client.rpc("my_attention");
   if (error) throw error;
-  return typeof data === "number" ? data : 0;
+  return { ...NO_ATTENTION, ...((data ?? {}) as Partial<Attention>) };
 }
 
 /**

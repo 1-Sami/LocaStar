@@ -1,6 +1,6 @@
 ---
 import ThemeToggle from './ThemeToggle.astro';
-import { fetchAttentionCount, fetchProfile } from '@locastar/shared';
+import { fetchAttention, fetchProfile, type Attention } from '@locastar/shared';
 
 import { localePath, useTranslations } from '../i18n/ui';
 import { currentUser } from '../lib/auth';
@@ -41,25 +41,41 @@ const hasSessionCookie = (Astro.request.headers.get('cookie') ?? '').includes('s
 
 let signedInName: string | null = null;
 let avatarUrl: string | null = null;
-/* Unread notifications plus unanswered organisation invitations (0185): the
-   red dot on the picture, so nobody has to open their account to find out
-   something is waiting there. A failed count shows no dot, never an error. */
+/* Everything waiting for this account (0186): notifications, friend requests,
+   organisation invitations, the moderation queue and an organisation's
+   unanswered reviews. The red dot on the picture, so nobody has to open their
+   account to find out. A failed count shows no dot, never an error. */
 let attention = 0;
+let waitingFor: Attention | null = null;
 
 if (hasSessionCookie) {
   const { user, supabase } = await currentUser(Astro.cookies, Astro.request.headers);
   if (user) {
     const [profile, waiting] = await Promise.all([
       fetchProfile(supabase, user.id).catch(() => null),
-      fetchAttentionCount(supabase).catch(() => 0),
+      fetchAttention(supabase).catch(() => null),
     ]);
-    attention = waiting;
+    waitingFor = waiting;
+    attention = waiting?.total ?? 0;
     signedInName = profile?.username ?? profile?.display_name ?? user.email ?? 'Account';
     avatarUrl = profile?.avatar_url ?? null;
   }
 }
 
 const initial = signedInName ? signedInName.trim().charAt(0).toUpperCase() : '';
+/* The dot's link goes to whatever is waiting, the most personal first.
+   Organisation invitations sit at the top of every account section. */
+const meHref = !waitingFor
+  ? p('/account')
+  : waitingFor.notifications > 0
+    ? `${p('/account')}?show=notifications`
+    : waitingFor.friendRequests > 0
+      ? `${p('/account')}?show=friends`
+      : waitingFor.orgReviews > 0
+        ? `${p('/account')}?show=reviews`
+        : waitingFor.moderation > 0 && waitingFor.orgInvites === 0
+          ? p('/admin/reports')
+          : p('/account');
 ---
 
 <header class="site-header">
@@ -124,7 +140,7 @@ const initial = signedInName ? signedInName.trim().charAt(0).toUpperCase() : '';
         signedInName ? (
           <a
             class="me"
-            href={attention > 0 ? `${p('/account')}?show=notifications` : p('/account')}
+            href={meHref}
             aria-label={`${t('nav.account')} — ${signedInName}${attention > 0 ? ` — ${t('nav.waiting', { n: String(attention) })}` : ''}`}
           >
             <span class="me-name">{signedInName}</span>
