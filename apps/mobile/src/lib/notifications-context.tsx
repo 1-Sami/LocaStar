@@ -6,7 +6,7 @@ import {
   fetchUnreadNotificationCount,
   hasAchievements,
 } from '@locastar/shared';
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
 
 import { readSeenBadges } from '@/lib/achievements-seen';
@@ -52,7 +52,18 @@ async function countUnseenBadges(userId: string): Promise<number> {
 
 export function NotificationsProvider({ children }: { children: ReactNode }) {
   const { session } = useAuth();
-  const { isModerator, role } = useSharedProfile();
+  const { isModerator, role, username } = useSharedProfile();
+  // The profile has loaded once a name is known. Until then role reads 'user'
+  // for everyone, including an admin.
+  const profileLoaded = username !== null;
+  /*
+   * Which badge count is the latest one asked for. Counting badges is slow,
+   * and the 2026-12-20 bug was a race: at launch an admin was counted as a
+   * 'user' (6 badges), the profile arrived and set 0, then the slow first
+   * answer landed and put the 6 back until Profile was opened. An answer
+   * for an older request is now dropped.
+   */
+  const badgeRequest = useRef(0);
   const [unreadCount, setUnreadCount] = useState(0);
   const [friendRequests, setFriendRequests] = useState(0);
   const [adminAlerts, setAdminAlerts] = useState(0);
@@ -92,11 +103,18 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
         setAdminAlerts(0);
       }
       if (withBadges) {
-        if (!hasAchievements(role)) setNewBadges(0);
-        else countUnseenBadges(userId).then(setNewBadges).catch(() => {});
+        const request = ++badgeRequest.current;
+        if (!profileLoaded || !hasAchievements(role)) setNewBadges(0);
+        else {
+          countUnseenBadges(userId)
+            .then((count) => {
+              if (request === badgeRequest.current) setNewBadges(count);
+            })
+            .catch(() => {});
+        }
       }
     },
-    [session, isModerator, role]
+    [session, isModerator, role, profileLoaded]
   );
 
   const refreshUnreadCount = useCallback(() => refresh(false), [refresh]);

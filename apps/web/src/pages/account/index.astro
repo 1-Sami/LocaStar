@@ -336,7 +336,7 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
       */}
       <div class="who-row">
         <details class="photo-menu">
-          <summary class="photo-summary" title={t('acct.photoOptions')} aria-label={t('acct.photoOptions')}>
+          <summary class:list={['photo-summary', { ringed: myMark }]} title={t('acct.photoOptions')} aria-label={t('acct.photoOptions')}>
             {
               profile?.avatar_url ? (
                 <span class="avatar" style={`background-image:url("${profile.avatar_url}")`} />
@@ -344,9 +344,10 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
                 <span class="avatar initial">{name.trim().charAt(0).toUpperCase()}</span>
               )
             }
-            {/* The seal others see on your picture (2026-12-19). */}
-            {myMark && <Seal mark={myMark} size={18} lang={lang} corner side="left" />}
-            <span class="photo-hint" aria-hidden="true">✎</span>
+            {/* The seal others see on your picture, and the gold ring the app's
+                Profile shows too (2026-12-20). The pencil that used to sit in
+                this corner was removed at the owner's request. */}
+            {myMark && <Seal mark={myMark} size={18} lang={lang} corner />}
           </summary>
 
           <form
@@ -1545,28 +1546,16 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
     outline-offset: 2px;
   }
 
-  /* A small pencil over the corner, so the picture reads as something you can
-     press. Without it there is nothing at all to say the avatar is a control,
-     which is the one thing the two labels underneath did do. */
-  .photo-hint {
-    position: absolute;
-    right: -2px;
-    bottom: -2px;
-    width: 18px;
-    height: 18px;
-    border-radius: 50%;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    color: var(--text-70);
-    font-size: 10px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
+  /* The seal is cut out of the page, not the card. */
+  .photo-summary {
+    --seal-cut: var(--page);
   }
 
-  .photo-menu[open] .photo-hint {
-    color: var(--accent);
-    border-color: var(--accent);
+  /* An Ambassador's or admin's own picture: the gold ring, as in the app. */
+  .photo-summary.ringed .avatar {
+    box-shadow:
+      0 0 0 2px var(--page),
+      0 0 0 4px #e8a93b;
   }
 
   .photo-pop {
