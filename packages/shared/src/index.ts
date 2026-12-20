@@ -75,6 +75,14 @@ export {
   sealSvg,
 } from "./seal";
 export type { SealShape } from "./seal";
+export {
+  BADGE_ICON_NAMES,
+  BADGE_ICON_PATHS,
+  BADGE_ICON_VIEWBOX,
+  BADGE_METALS,
+  badgeIconSvg,
+  badgeMetal,
+} from "./badgeLook";
 export { createSupabaseClient } from "./supabaseClient";
 export {
   reportCrash,

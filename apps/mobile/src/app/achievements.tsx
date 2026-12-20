@@ -1,5 +1,7 @@
 import {
+  BADGE_ICON_NAMES,
   LEVELS,
+  badgeMetal,
   fetchMyAchievementCounts,
   hasAchievements,
   summarise,
@@ -36,19 +38,8 @@ import { supabase } from '@/lib/supabase';
 
 const AMBER = '#E8A93B';
 
-const BADGE_ICONS: Record<BadgeId, keyof typeof Ionicons.glyphMap> = {
-  firstOnTheMap: 'star-outline',
-  pioneer: 'aperture-outline',
-  mapmaker: 'map-outline',
-  eventHost: 'calendar-outline',
-  knowsTheArea: 'home-outline',
-  explorer: 'compass-outline',
-  wellTravelled: 'airplane-outline',
-  specialist: 'ribbon-outline',
-  photographer: 'camera-outline',
-  regular: 'create-outline',
-  allSeasons: 'snow-outline',
-};
+// One list for the app and the website (packages/shared/src/badgeLook.ts).
+const BADGE_ICONS = BADGE_ICON_NAMES as Record<BadgeId, keyof typeof Ionicons.glyphMap>;
 
 const GROUPS: BadgeGroup[] = ['coverage', 'range', 'habit'];
 
@@ -328,7 +319,8 @@ export default function AchievementsScreen() {
                       style={({ pressed }) => [
                         styles.tile,
                         { width: tileWidth, backgroundColor: theme.backgroundElement },
-                        badge.earned && styles.tileEarned,
+                        // Bronze, silver, gold for a tiered badge (2026-12-20).
+                        badge.earned && { borderColor: badgeMetal(badge) },
                         pressed && styles.tilePressed,
                       ]}
                     >
@@ -336,7 +328,7 @@ export default function AchievementsScreen() {
                         style={[
                           styles.tileGlyph,
                           {
-                            backgroundColor: badge.earned ? AMBER : theme.backgroundSelected,
+                            backgroundColor: badge.earned ? badgeMetal(badge) : theme.backgroundSelected,
                           },
                         ]}
                       >
@@ -465,7 +457,7 @@ export default function AchievementsScreen() {
                 <View
                   style={[
                     styles.tileGlyph,
-                    { backgroundColor: openBadge.earned ? AMBER : theme.backgroundSelected },
+                    { backgroundColor: openBadge.earned ? badgeMetal(openBadge) : theme.backgroundSelected },
                   ]}>
                   <Ionicons
                     name={BADGE_ICONS[openBadge.id]}
@@ -607,7 +599,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'transparent',
   },
-  tileEarned: { borderColor: AMBER },
   tilePressed: { opacity: 0.6 },
   disclosure: {
     flexDirection: 'row',

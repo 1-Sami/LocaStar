@@ -26,6 +26,8 @@ import {
   fetchSavedLocations,
   isModeratorRole,
   markForRole,
+  badgeIconSvg,
+  badgeMetal,
   fetchAttention,
   DEFAULT_NOTIFICATION_PREFERENCES,
   type LocationShare,
@@ -1048,9 +1050,12 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
                               <button
                                 type="button"
                                 class={`badge-tile${badge.earned ? ' on' : ''}`}
+                                style={badge.earned ? `--metal:${badgeMetal(badge)}` : undefined}
                                 popovertarget={`badge-${badge.key.replace(':', '-')}`}
                               >
-                                <span class="badge-glyph" aria-hidden="true">{badge.earned ? '★' : '◇'}</span>
+                                {/* The app's own icon for each badge (they were a star and a
+                                    diamond here), and bronze, silver, gold by tier (2026-12-20). */}
+                                <span class="badge-glyph" aria-hidden="true" set:html={badgeIconSvg(badge.id, 17, 'currentColor')} />
                                 <span class="badge-name">
                                   {ach.badge[badge.id].name}
                                   {badge.tier > 0 && ` ${'I'.repeat(badge.tier)}`}
@@ -1755,7 +1760,7 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
   }
 
   .badge-tile.on {
-    border-color: rgba(232, 169, 59, 0.55);
+    border-color: color-mix(in srgb, var(--metal, #e8a93b) 60%, transparent);
   }
 
   /* The tile is a button now, so it has to be told not to look like one. */
@@ -1840,7 +1845,7 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
   }
 
   .badge-tile.on .badge-glyph {
-    background: #e8a93b;
+    background: var(--metal, #e8a93b);
     color: #201603;
   }
 
