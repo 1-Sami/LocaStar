@@ -13,6 +13,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'reac
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/avatar';
+import { WithSeal } from '@/components/seal';
 import { ShareModal } from '@/components/share-modal';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -32,7 +33,9 @@ function FriendRow({
   const { t } = useTranslation();
   return (
     <ThemedView type="backgroundElement" style={styles.row}>
-      <Avatar url={friend.avatarUrl} size={40} />
+      <WithSeal mark={friend.mark} size={40}>
+        <Avatar url={friend.avatarUrl} size={40} />
+      </WithSeal>
       <View style={styles.rowText}>
         <ThemedText type="smallBold">{friend.username ?? friend.displayName ?? t('settings.unnamedUser')}</ThemedText>
         {friend.username && (

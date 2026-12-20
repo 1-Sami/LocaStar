@@ -196,6 +196,21 @@ export const DEFAULT_NOTIFICATION_PREFERENCES: NotificationPreferences = {
  */
 export type UserRole = "user" | "superuser" | "admin";
 
+/**
+ * The seal on someone's picture, wherever other people see it (owner,
+ * 2026-12-19). A Superuser is shown as an Ambassador: chosen by LocaStar to
+ * help look after the map, a volunteer rather than an employee. An admin is
+ * LocaStar's own staff and carries the LocaStar mark instead. The role names in
+ * the database are unchanged; only what people read is.
+ */
+export type PublicMark = "ambassador" | "staff";
+
+export function markForRole(role: UserRole | null | undefined): PublicMark | null {
+  if (role === "superuser") return "ambassador";
+  if (role === "admin") return "staff";
+  return null;
+}
+
 /** Roles allowed to handle reports and moderate content. */
 export function isModeratorRole(role: UserRole): boolean {
   return role === "superuser" || role === "admin";

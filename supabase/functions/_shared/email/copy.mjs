@@ -147,31 +147,45 @@ export const COPY = {
 
   // Sent by send-role-invitation (0169), which knows the recipient's
   // language — so, unlike the auth mails above, this one has a Swedish twin.
-  // {inviter} arrives already HTML-escaped: it is a username, typed by a user.
+  // {inviter} and {name} arrive already HTML-escaped: they are usernames.
+  //
+  // An honour, not a chore (owner, 2026-12-19): why they were asked, in their
+  // own numbers, before what the role involves. And deliberately NO button or
+  // link to click. A mail saying "you have been chosen" is exactly what a
+  // careful person should not click through, so it tells them to go to the app
+  // or the website themselves, and says why.
   role_invitation: {
-    subject: 'You’re invited to become a LocaStar Superuser',
-    preheader: '{inviter} would like your help keeping LocaStar accurate and safe.',
-    heading: 'You&rsquo;re invited to become a Superuser',
+    subject: 'You’re invited to become a LocaStar Ambassador',
+    preheader: '{inviter} invited you because of what you have added to LocaStar.',
+    emblem: { src: 'https://locastar.se/email/ambassador-seal-v1.png', alt: 'The LocaStar Ambassador seal' },
+    heading: 'You&rsquo;re invited to become a LocaStar Ambassador',
     body: [
-      '<strong>{inviter}</strong> has invited you to become a <strong>Superuser</strong> on LocaStar.',
-      'Superusers help keep the map accurate and safe: they look at what people report, hide or remove things that break the rules, and can propose a ban. You were asked because of what you have already added.',
-      'It is your choice. Answer in the app under <strong>Notifications</strong>, or on the website under your account.',
+      '{name}, what you have added to LocaStar has made the map better for everyone who uses it. That is why <strong>{inviter}</strong> has invited you to become a <strong>LocaStar Ambassador</strong>.',
+      'Ambassadors are chosen by LocaStar to help keep the map right: they look after what people report and fix small problems. It is a volunteer role, not a job, and only a few people are asked.',
     ],
-    cta: { label: 'Answer the invitation', href: '{siteUrl}/account' },
-    footnote: 'Nothing changes unless you accept. If you would rather not, decline it or simply ignore this email.',
+    numbers: { label: 'Your mark on the map', labels: ['added', 'reviews', 'in total'] },
+    panel: {
+      tone: 'neutral',
+      html: '<strong>How to answer:</strong> open the LocaStar app and go to <strong>Profile → Notifications</strong>, or go to locastar.se yourself and sign in. The invitation is waiting there. This email has no button to press, and LocaStar will never ask you to sign in through a link in an email.',
+    },
+    footnote: 'If now is not the right time, just decline it there. Nothing changes, and it will not be held against you.',
   },
 
   role_invitation_sv: {
-    subject: 'Du är inbjuden att bli superanvändare på LocaStar',
-    preheader: '{inviter} vill ha din hjälp att hålla LocaStar korrekt och tryggt.',
-    heading: 'Du är inbjuden att bli superanvändare',
+    subject: 'Du är inbjuden att bli LocaStar-ambassadör',
+    preheader: '{inviter} bjöd in dig tack vare det du har bidragit med till LocaStar.',
+    emblem: { src: 'https://locastar.se/email/ambassador-seal-v1.png', alt: 'LocaStars ambassadörssigill' },
+    heading: 'Du är inbjuden att bli LocaStar-ambassadör',
     body: [
-      '<strong>{inviter}</strong> har bjudit in dig att bli <strong>superanvändare</strong> på LocaStar.',
-      'Superanvändare hjälper till att hålla kartan korrekt och trygg: de går igenom det som anmäls, döljer eller tar bort sådant som bryter mot reglerna och kan föreslå en avstängning. Du blev tillfrågad på grund av det du redan har bidragit med.',
-      'Det är ditt val. Svara i appen under <strong>Notiser</strong>, eller på webbplatsen under ditt konto.',
+      '{name}, det du har bidragit med till LocaStar har gjort kartan bättre för alla som använder den. Därför har <strong>{inviter}</strong> bjudit in dig att bli <strong>LocaStar-ambassadör</strong>.',
+      'Ambassadörer är utvalda av LocaStar för att hjälpa till att hålla kartan rätt: de tar hand om det som anmäls och rättar små fel. Det är ett ideellt uppdrag, inte ett jobb, och bara ett fåtal tillfrågas.',
     ],
-    cta: { label: 'Svara på inbjudan', href: '{siteUrl}/sv/account' },
-    footnote: 'Inget ändras om du inte tackar ja. Vill du inte kan du tacka nej eller helt enkelt strunta i det här mejlet.',
+    numbers: { label: 'Ditt avtryck på kartan', labels: ['tillagda', 'omdömen', 'totalt'] },
+    panel: {
+      tone: 'neutral',
+      html: '<strong>Så svarar du:</strong> öppna LocaStar-appen och gå till <strong>Profil → Aviseringar</strong>, eller gå själv till locastar.se och logga in. Inbjudan väntar där. Det här mejlet har ingen knapp att trycka på, och LocaStar ber dig aldrig logga in via en länk i ett mejl.',
+    },
+    footnote: 'Passar det inte just nu kan du tacka nej där. Inget ändras, och det påverkar ingenting.',
   },
   // Sent by create-organisation-account when LocaStar opens an organisation's
   // account for it. The organisation asked for this by email first, so the

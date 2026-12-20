@@ -64,6 +64,17 @@ export {
 } from "./api/achievements";
 export { ACHIEVEMENT_COPY, achievementCopy, fillCopy } from "./achievementCopy";
 export type { AchievementCopy } from "./achievementCopy";
+export {
+  AMBASSADOR_SEAL,
+  SEAL_GOLD,
+  SEAL_RING_MIN_SIZE,
+  SEAL_VIEWBOX,
+  STAFF_LOGO,
+  STAFF_SEAL_TILE,
+  sealSizeFor,
+  sealSvg,
+} from "./seal";
+export type { SealShape } from "./seal";
 export { createSupabaseClient } from "./supabaseClient";
 export {
   reportCrash,
@@ -206,6 +217,8 @@ export {
   updateProfile,
   canEditAnyLocation,
   isModeratorRole,
+  markForRole,
+  type PublicMark,
   DELETED_ACCOUNT_NAME,
   DEFAULT_NOTIFICATION_PREFERENCES,
 } from "./api/profile";

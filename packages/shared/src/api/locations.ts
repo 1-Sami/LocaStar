@@ -1,3 +1,4 @@
+import { markForRole, type PublicMark, type UserRole } from "./profile";
 import { coverPhotoPath } from "./saves";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -215,6 +216,8 @@ export type LocationDetail = {
   category_label: string | null;
   created_by: string | null;
   creator_username: string | null;
+  /** The seal beside "Added by", when the creator chose to be shown. */
+  creator_mark: PublicMark | null;
   creator_visible: boolean;
   visibility: LocationVisibility;
   /** 'past' once an activity has ended: still its creator's, gone for everyone else. */
@@ -265,7 +268,7 @@ type LocationDetailRow = {
   avg_rating: number;
   review_count: number;
   created_by: string | null;
-  creator: { username: string | null } | null;
+  creator: { username: string | null; role: UserRole | null } | null;
   creator_visible: boolean;
   visibility: LocationVisibility;
   /** 'past' once an activity has ended: still its creator's, gone for everyone else. */
@@ -618,7 +621,7 @@ export async function fetchLocationById(client: SupabaseClient, id: string): Pro
   const { data, error } = await client
     .from("locations")
     .select(
-      "id, kind, name, description, address, city, country, phone, email, website, hours, hours_not_applicable, temporarily_closed, closed_until, avg_rating, review_count, created_by, creator_visible, visibility, status, starts_at, publish_at, created_at, expires_at, is_boosted, is_verified, claimed_by, available_summer, available_winter, is_free, other_category_detail, lat, lng, organisation_id, creator:profiles!locations_created_by_fkey(username), owner:profiles!locations_claimed_by_fkey(username), organisation:organisations!locations_organisation_id_fkey(slug, name), location_categories(categories(slug, name))"
+      "id, kind, name, description, address, city, country, phone, email, website, hours, hours_not_applicable, temporarily_closed, closed_until, avg_rating, review_count, created_by, creator_visible, visibility, status, starts_at, publish_at, created_at, expires_at, is_boosted, is_verified, claimed_by, available_summer, available_winter, is_free, other_category_detail, lat, lng, organisation_id, creator:profiles!locations_created_by_fkey(username, role), owner:profiles!locations_claimed_by_fkey(username), organisation:organisations!locations_organisation_id_fkey(slug, name), location_categories(categories(slug, name))"
     )
     .eq("id", id)
     .maybeSingle();
@@ -649,6 +652,7 @@ export async function fetchLocationById(client: SupabaseClient, id: string): Pro
     claimed_by: row.claimed_by,
     created_by: row.created_by,
     creator_username: row.creator_visible ? (row.creator?.username ?? null) : null,
+    creator_mark: row.creator_visible ? markForRole(row.creator?.role) : null,
     creator_visible: row.creator_visible,
     visibility: row.visibility,
     starts_at: row.starts_at,

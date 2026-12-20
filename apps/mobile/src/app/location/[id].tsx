@@ -49,6 +49,7 @@ import { AddToListModal } from '@/components/add-to-list-modal';
 import { ClaimBusinessModal } from '@/components/claim-business-modal';
 import { EventGuests, type EventRole } from '@/components/event-guests';
 import { LevelBadge } from '@/components/level-badge';
+import { Seal, WithSeal } from '@/components/seal';
 import { LocationPhoto } from '@/components/location-photo';
 import { ReportModal } from '@/components/report-modal';
 import { ShareModal } from '@/components/share-modal';
@@ -1205,6 +1206,7 @@ export default function LocationDetailScreen() {
                 <ThemedText type="small" themeColor="textSecondary">
                   Added by @{location.creator_username}
                 </ThemedText>
+                {location.creator_mark && <Seal mark={location.creator_mark} size={16} />}
                 {session?.user.id === location.created_by && (
                   <Pressable onPress={handleRemoveCreatorCredit} hitSlop={8}>
                     <ThemedText type="small" style={styles.removeCreditText}>
@@ -1497,6 +1499,8 @@ export default function LocationDetailScreen() {
                       )}
                     </View>
                     <View style={styles.reviewHeader}>
+                      {/* The seal sits on the picture, not among the level and stars. */}
+                      <WithSeal mark={review.author_mark} size={36}>
                       {review.author_avatar_url ? (
                         <Image source={{ uri: review.author_avatar_url }} style={styles.reviewAvatar} />
                       ) : (
@@ -1516,6 +1520,7 @@ export default function LocationDetailScreen() {
                           </ThemedText>
                         </View>
                       )}
+                      </WithSeal>
                       <View style={styles.reviewAuthorColumn}>
                         <View style={styles.reviewAuthorLine}>
                           <ThemedText type="smallBold">{review.author_name}</ThemedText>

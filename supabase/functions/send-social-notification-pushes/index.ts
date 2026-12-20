@@ -68,14 +68,15 @@ function textFor(claim: Claim): { title: string; body: string } {
     // An invitation, not a grant (0169): the role is theirs to accept.
     case 'role_invite':
       return {
-        title: sv ? 'Du är inbjuden att bli superanvändare' : 'You’re invited to become a Superuser',
+        // Ambassador is what people read; the role is 'superuser' underneath (2026-12-19).
+        title: sv ? 'Du är inbjuden att bli LocaStar-ambassadör' : 'You’re invited to become a LocaStar Ambassador',
         body: sv
-          ? `${name} vill ha din hjälp att hålla LocaStar korrekt och tryggt. Svara i appen.`
-          : `${name} would like your help keeping LocaStar accurate and safe. Answer in the app.`,
+          ? `${name} bjöd in dig tack vare det du har bidragit med. Svara i appen.`
+          : `${name} invited you because of what you have added. Answer in the app.`,
       };
     case 'role_granted':
       return {
-        title: sv ? 'Du är nu superanvändare 🎉' : 'You’re now a Superuser 🎉',
+        title: sv ? 'Du är nu LocaStar-ambassadör 🎉' : 'You’re now a LocaStar Ambassador 🎉',
         body: sv
           ? 'Tack för allt du har bidragit med till LocaStar.'
           : 'Thank you for everything you’ve contributed to LocaStar.',

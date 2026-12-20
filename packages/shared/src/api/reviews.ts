@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { DELETED_ACCOUNT_NAME } from "./profile";
+import { DELETED_ACCOUNT_NAME, markForRole, type PublicMark, type UserRole } from "./profile";
 
 export type Review = {
   id: string;
@@ -12,6 +12,8 @@ export type Review = {
   created_at: string;
   author_name: string;
   author_avatar_url: string | null;
+  /** Ambassador or LocaStar staff, for the seal on the author's picture. */
+  author_mark: PublicMark | null;
   likeCount: number;
   likedByMe: boolean;
   photos: string[];
@@ -24,7 +26,7 @@ type ReviewRow = {
   title: string | null;
   body: string | null;
   created_at: string;
-  profiles: { username: string | null; display_name: string | null; avatar_url: string | null } | null;
+  profiles: { username: string | null; display_name: string | null; avatar_url: string | null; role: UserRole | null } | null;
   review_likes: { count: number }[];
   review_photos: { storage_path: string; hidden_at: string | null; removed_at: string | null }[];
 };
@@ -37,7 +39,7 @@ export async function fetchReviews(
   const { data, error } = await client
     .from("reviews")
     .select(
-      "id, user_id, rating, title, body, created_at, profiles(username, display_name, avatar_url), review_likes(count), review_photos(storage_path, hidden_at, removed_at)"
+      "id, user_id, rating, title, body, created_at, profiles(username, display_name, avatar_url, role), review_likes(count), review_photos(storage_path, hidden_at, removed_at)"
     )
     .eq("location_id", locationId)
     .eq("status", "visible")
@@ -78,6 +80,7 @@ export async function fetchReviews(
       ? (row.profiles.username ?? row.profiles.display_name ?? "Anonymous")
       : DELETED_ACCOUNT_NAME,
     author_avatar_url: row.profiles?.avatar_url ?? null,
+    author_mark: markForRole(row.profiles?.role),
     likeCount: row.review_likes?.[0]?.count ?? 0,
     likedByMe: likedReviewIds.has(row.id),
     /*

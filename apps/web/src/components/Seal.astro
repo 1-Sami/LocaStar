@@ -1,0 +1,59 @@
+---
+/*
+ * The seal on a person's picture (owner, 2026-12-19): a compass for a LocaStar
+ * Ambassador, the LocaStar mark for staff. Drawn from the same shapes as the
+ * app (packages/shared/src/seal.ts). Hovering says what it means; screen
+ * readers get the same sentence.
+ *
+ * `corner` pins it to the bottom-right of the nearest positioned parent, with
+ * a ring in --seal-cut (the card colour behind it) so it reads as cut out of
+ * the picture. Without it, it sits inline beside a name.
+ */
+import { sealSvg, type PublicMark } from '@locastar/shared';
+import { useTranslations, type Lang } from '../i18n/ui';
+
+interface Props {
+  mark: PublicMark;
+  size: number;
+  lang: Lang;
+  corner?: boolean;
+  /** Which bottom corner, when something else already owns the right one. */
+  side?: 'right' | 'left';
+}
+
+const { mark, size, lang, corner = false, side = 'right' } = Astro.props;
+const t = useTranslations(lang);
+const title = t(mark === 'ambassador' ? 'seal.ambassadorTitle' : 'seal.staffTitle');
+const body = t(mark === 'ambassador' ? 'seal.ambassadorBody' : 'seal.staffBody');
+---
+
+<span
+  class:list={['seal', { corner, left: corner && side === 'left' }]}
+  title={`${title} — ${body}`}
+  role="img"
+  aria-label={`${title}. ${body}`}
+  set:html={sealSvg(mark, size, 'aria-hidden="true"')}
+/>
+
+<style>
+  .seal {
+    display: inline-flex;
+    line-height: 0;
+    vertical-align: middle;
+    cursor: help;
+  }
+
+  .seal.corner {
+    position: absolute;
+    right: -5px;
+    bottom: -5px;
+    padding: 2px;
+    border-radius: 50%;
+    background: var(--seal-cut, var(--surface));
+  }
+
+  .seal.corner.left {
+    right: auto;
+    left: -5px;
+  }
+</style>

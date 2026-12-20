@@ -67,6 +67,24 @@ function build(entry, vars) {
   const bodyHtml = entry.body.map((p) => paragraph(paintLinks(fill(p, vars), COLORS.teal)));
 
   let extras = '';
+  // Three numbers in tiles, for a mail about what one person has done (the
+  // Ambassador invitation). Values arrive as vars n1..n3; with none, nothing.
+  if (entry.numbers && vars.n1 !== undefined) {
+    const tile = (value, label) =>
+      '<td width="33%" align="center" style="padding:10px 4px;border:1px solid #F0DDB5;border-radius:8px">' +
+      '<div style="font-size:24px;line-height:1.2;font-weight:700;color:#B7791F">' + value + '</div>' +
+      '<div class="d-muted" style="font-size:13px;line-height:1.4;color:' + COLORS.muted + '">' + label + '</div></td>';
+    const gap = '<td width="8" style="font-size:0">&nbsp;</td>';
+    extras +=
+      spacer(4) +
+      '<p class="d-text" style="margin:0 0 8px;font-size:14px;font-weight:600;color:' + COLORS.text + '">' +
+      entry.numbers.label + '</p>' +
+      '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>' +
+      tile(vars.n1, entry.numbers.labels[0]) + gap +
+      tile(vars.n2, entry.numbers.labels[1]) + gap +
+      tile(vars.n3, entry.numbers.labels[2]) +
+      '</tr></table>';
+  }
   if (entry.panel) {
     const inner =
       '<p class="d-text" style="margin:0;font-size:15px;line-height:1.6;color:' +
@@ -96,6 +114,11 @@ function build(entry, vars) {
     '<tr><td class="d-card d-rule sm-pad" style="background:' + COLORS.card +
     ';border-left:1px solid ' + COLORS.border + ';border-right:1px solid ' + COLORS.border +
     ';padding:36px 44px 34px">' +
+    (entry.emblem
+      ? '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td align="center">' +
+        '<img src="' + entry.emblem.src + '" width="72" height="72" alt="' + entry.emblem.alt + '" ' +
+        'style="display:block;border:0;outline:none;width:72px;height:72px"></td></tr></table>' + spacer(18)
+      : '') +
     heading(fill(entry.heading, vars)) +
     bodyHtml.join('') +
     extras +
@@ -110,6 +133,9 @@ function build(entry, vars) {
 
   const lines = [toText(fill(entry.heading, vars)), ''];
   for (const p of entry.body) lines.push(toText(fill(p, vars)), '');
+  if (entry.numbers && vars.n1 !== undefined) {
+    lines.push(entry.numbers.label + ': ' + [vars.n1, vars.n2, vars.n3].map((v, i) => v + ' ' + entry.numbers.labels[i]).join(' · '), '');
+  }
   if (entry.panel) lines.push(toText(fill(entry.panel.html, vars)), '');
   if (entry.code) lines.push(fill(entry.code, vars), '');
   // toText, because an href carries &amp; for HTML validity and plain text wants &.
@@ -141,11 +167,14 @@ export function renderAccountDeleted() {
 }
 
 /**
- * The Superuser invitation, in the recipient's language.
- * inviter must already be HTML-escaped by the caller — it is user-typed.
+ * The Ambassador invitation, in the recipient's language. inviter and name
+ * must already be HTML-escaped by the caller: both are user-typed usernames.
+ * numbers is [added, reviews, total], or left out to skip the tiles.
  */
-export function renderRoleInvitation({ inviter, locale }) {
-  return build(locale === 'sv' ? COPY.role_invitation_sv : COPY.role_invitation, { inviter });
+export function renderRoleInvitation({ inviter, name, numbers, locale }) {
+  const vars = { inviter, name };
+  if (numbers) Object.assign(vars, { n1: numbers[0], n2: numbers[1], n3: numbers[2] });
+  return build(locale === 'sv' ? COPY.role_invitation_sv : COPY.role_invitation, vars);
 }
 
 /**

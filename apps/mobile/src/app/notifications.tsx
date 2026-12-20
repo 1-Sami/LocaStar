@@ -2,10 +2,12 @@ import {
   deleteAllNotifications,
   deleteNotification,
   fetchNotifications,
+  fetchProfileStats,
   markAllNotificationsRead,
   markNotificationRead,
   respondToRoleInvitation,
   type Notification,
+  type ProfileStats,
 } from '@locastar/shared';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
@@ -14,6 +16,7 @@ import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Seal } from '@/components/seal';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
@@ -35,13 +38,23 @@ export default function NotificationsScreen() {
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
+  // The invitee's own numbers, shown on the Ambassador invitation: the reason
+  // they were asked, in their own figures. Only fetched when one is waiting.
+  const [myStats, setMyStats] = useState<ProfileStats | null>(null);
 
   const reload = useCallback(() => {
     if (!session) return;
     setLoading(true);
     setLoadFailed(false);
     fetchNotifications(supabase, session.user.id)
-      .then(setNotifications)
+      .then((rows) => {
+        setNotifications(rows);
+        if (rows.some((n) => n.type === 'role_invite')) {
+          fetchProfileStats(supabase, session.user.id)
+            .then(setMyStats)
+            .catch(() => {});
+        }
+      })
       .catch((err) => {
         // Emptying the list renders as "no notifications yet", which is a
         // different and untrue statement.
@@ -182,12 +195,19 @@ export default function NotificationsScreen() {
                 <Pressable onPress={() => handleOpen(notification)}>
                   <ThemedView
                     type="backgroundElement"
-                    style={[styles.card, !notification.readAt && styles.cardUnread]}>
+                    style={[
+                      styles.card,
+                      !notification.readAt && styles.cardUnread,
+                      (notification.type === 'role_invite' || notification.type === 'role_granted') && styles.cardHonour,
+                    ]}>
                     {notification.type === 'role_granted' ? (
                       <>
-                        <ThemedText type="default" style={styles.noteText}>
-                          {t('notifications.roleGrantedTitle')}
-                        </ThemedText>
+                        <View style={styles.sealRow}>
+                          <Seal mark="ambassador" size={28} />
+                          <ThemedText type="default" style={[styles.noteText, styles.sealRowText]}>
+                            {t('notifications.roleGrantedTitle')}
+                          </ThemedText>
+                        </View>
                         <ThemedText type="small" themeColor="textSecondary">
                           {t('notifications.roleGrantedBody1')}
                         </ThemedText>
@@ -196,13 +216,44 @@ export default function NotificationsScreen() {
                         </ThemedText>
                       </>
                     ) : notification.type === 'role_invite' ? (
+                      /* An honour, not a chore (owner, 2026-12-19): the seal they
+                         would carry, why they were asked, and their own numbers. */
                       <>
-                        <ThemedText type="default" style={styles.noteText}>
-                          {t('notifications.roleInviteTitle', { name: notification.payload.sender_name })}
+                        <View style={styles.sealRow}>
+                          <Seal mark="ambassador" size={36} />
+                          <ThemedText type="small" style={styles.inviteLabel}>
+                            {t('notifications.roleInviteLabel')}
+                          </ThemedText>
+                        </View>
+                        <ThemedText type="subtitle" style={styles.inviteTitle}>
+                          {t('notifications.roleInviteTitle')}
                         </ThemedText>
                         <ThemedText type="small" themeColor="textSecondary">
-                          {t('notifications.roleInviteBody')}
+                          {t('notifications.roleInviteBody', { name: notification.payload.sender_name })}
                         </ThemedText>
+                        {myStats && (
+                          <>
+                            <ThemedText type="small" style={styles.inviteNumbersLabel}>
+                              {t('notifications.roleInviteNumbers')}
+                            </ThemedText>
+                            <View style={styles.inviteNumbers}>
+                              {[
+                                [myStats.added, 'notifications.roleInviteAdded'],
+                                [myStats.reviews, 'notifications.roleInviteReviews'],
+                                [myStats.contributions, 'notifications.roleInviteTotal'],
+                              ].map(([value, key]) => (
+                                <View key={key as string} style={styles.inviteNumber}>
+                                  <ThemedText type="subtitle" style={styles.inviteNumberValue}>
+                                    {String(value)}
+                                  </ThemedText>
+                                  <ThemedText type="small" themeColor="textSecondary">
+                                    {t(key as string)}
+                                  </ThemedText>
+                                </View>
+                              ))}
+                            </View>
+                          </>
+                        )}
                         <View style={styles.inviteActions}>
                           <Pressable
                             style={[styles.inviteButton, styles.inviteAccept]}
@@ -213,10 +264,12 @@ export default function NotificationsScreen() {
                             </ThemedText>
                           </Pressable>
                           <Pressable
-                            style={[styles.inviteButton, styles.inviteDecline]}
+                            style={styles.inviteButton}
                             disabled={answering !== null}
                             onPress={() => handleAnswerInvite(notification, false)}>
-                            <ThemedText type="smallBold">{t('notifications.roleInviteDecline')}</ThemedText>
+                            <ThemedText type="smallBold" themeColor="textSecondary">
+                              {t('notifications.roleInviteDecline')}
+                            </ThemedText>
                           </Pressable>
                           {answering === notification.id && <ActivityIndicator />}
                         </View>
@@ -386,15 +439,54 @@ const styles = StyleSheet.create({
     paddingVertical: Spacing.two,
     paddingHorizontal: Spacing.three,
   },
+  // Gold, the seal's own colour: these two cards are the honour, not news.
+  cardHonour: {
+    borderWidth: 1.5,
+    borderColor: '#E8A93B',
+  },
+  sealRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.two,
+  },
+  sealRowText: {
+    flex: 1,
+  },
+  inviteLabel: {
+    color: '#E8A93B',
+    fontWeight: '700',
+  },
+  inviteTitle: {
+    marginTop: Spacing.one,
+    fontSize: 20,
+    lineHeight: 26,
+  },
+  inviteNumbersLabel: {
+    marginTop: Spacing.two,
+    fontWeight: '700',
+  },
+  inviteNumbers: {
+    flexDirection: 'row',
+    gap: Spacing.two,
+  },
+  inviteNumber: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: Spacing.two,
+    borderRadius: Spacing.two,
+    borderWidth: 1,
+    borderColor: 'rgba(232,169,59,0.4)',
+  },
+  inviteNumberValue: {
+    color: '#E8A93B',
+    fontSize: 22,
+    lineHeight: 28,
+  },
   inviteAccept: {
-    backgroundColor: '#14747A',
+    backgroundColor: '#E8A93B',
   },
   inviteAcceptText: {
-    color: '#FFFFFF',
-  },
-  inviteDecline: {
-    borderWidth: 1,
-    borderColor: '#8A8A8A',
+    color: '#1A1400',
   },
   inviteError: {
     color: '#E05252',

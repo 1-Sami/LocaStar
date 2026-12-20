@@ -1,4 +1,6 @@
-// Emails someone their invitation to become a Superuser (0169).
+// Emails someone their invitation to become a LocaStar Ambassador (0169; the
+// role is 'superuser' in the database, "Ambassador" everywhere people read it
+// since 2026-12-19).
 //
 // The invitation itself — the row, the in-app notification and its push — is
 // made by invite_to_superuser(), called by the Admin's own client. This only
@@ -34,6 +36,52 @@ function json(body: unknown, status: number) {
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Rows matching a PostgREST filter, counted without fetching them. */
+async function countRows(base: string, headers: Record<string, string>, query: string): Promise<number | null> {
+  const res = await fetch(`${base}/rest/v1/${query}`, {
+    headers: { ...headers, Prefer: 'count=exact', Range: '0-0' },
+  });
+  if (!res.ok) return null;
+  const total = Number((res.headers.get('content-range') ?? '').split('/')[1]);
+  return Number.isFinite(total) ? total : null;
+}
+
+/**
+ * The invitee's name and [added, reviews, total], counted the way their own
+ * Profile tiles count them (fetchProfileStats): imports are not theirs.
+ * Null when anything is missing, so the mail simply goes without.
+ */
+async function loadInvitee(
+  base: string,
+  headers: Record<string, string>,
+  invitationId: string
+): Promise<{ name: string; numbers?: [number, number, number] } | null> {
+  try {
+    const inv = await fetch(`${base}/rest/v1/role_invitations?id=eq.${invitationId}&select=user_id`, { headers });
+    const userId = ((await inv.json()) as { user_id: string }[])[0]?.user_id;
+    if (!userId || !UUID.test(userId)) return null;
+    const prof = await fetch(
+      `${base}/rest/v1/profiles?id=eq.${userId}&select=username,display_name,contribution_count`,
+      { headers }
+    );
+    const p = ((await prof.json()) as { username: string | null; display_name: string | null; contribution_count: number | null }[])[0];
+    if (!p) return null;
+    const name = p.username ?? p.display_name ?? '';
+    const [added, reviews] = await Promise.all([
+      countRows(base, headers, `locations?select=id&created_by=eq.${userId}&import_batch=is.null`),
+      countRows(base, headers, `reviews?select=id&user_id=eq.${userId}`),
+    ]);
+    const total = p.contribution_count;
+    return {
+      name,
+      numbers: added !== null && reviews !== null && typeof total === 'number' ? [added, reviews, total] : undefined,
+    };
+  } catch (err) {
+    console.error('Could not load the invitee for the mail', err);
+    return null;
+  }
+}
 
 Deno.serve(async (req: Request) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS_HEADERS });
@@ -94,7 +142,16 @@ Deno.serve(async (req: Request) => {
   if (!row) return json({ sent: false, reason: 'not pending or already emailed' }, 200);
   if (!row.email) return json({ sent: false, reason: 'the account has no email address' }, 200);
 
-  const mail = renderRoleInvitation({ inviter: escapeHtml(row.inviter), locale: row.locale });
+  // Who they are and what they have added, for the mail's opening line and its
+  // three numbers: the reason they were asked, in their own figures. Every
+  // part is optional — a mail without the numbers is still the invitation.
+  const invitee = await loadInvitee(supabaseUrl, asService, invitationId);
+  const mail = renderRoleInvitation({
+    inviter: escapeHtml(row.inviter),
+    name: escapeHtml(invitee?.name ?? (row.locale === 'sv' ? 'Hej' : 'Hello')),
+    numbers: invitee?.numbers,
+    locale: row.locale,
+  });
   const sent = await sendMail({ to: row.email, subject: mail.subject, html: mail.html, text: mail.text });
 
   if (!sent.ok) {

@@ -44,6 +44,7 @@ import {
 } from '@locastar/shared';
 import SiteFooter from '../../components/SiteFooter.astro';
 import SiteHeader from '../../components/SiteHeader.astro';
+import Seal from '../../components/Seal.astro';
 import Base from '../../layouts/Base.astro';
 import { addFormCopy, editFormCopy } from '../../i18n/addForm';
 import { useTranslations, localePath } from '../../i18n/ui';
@@ -1027,6 +1028,7 @@ const seasonLabel =
             <span class="mono label">{t('loc.addedBy')}</span>
             <div class="value">
               {location.creator_visible && location.creator_username ? location.creator_username : t('loc.someone')}
+              {location.creator_mark && <> <Seal mark={location.creator_mark} size={16} lang={lang} /></>}
             </div>
             <span class="sub">{longDate(location.created_at, dateLocale)}</span>
           </div>
@@ -1379,14 +1381,18 @@ const seasonLabel =
               <div class="review-list">
                 {reviews.map((review) => (
                   <article class="review">
-                    <div
-                      class="avatar"
-                      style={
-                        review.author_avatar_url
-                          ? `background-image:url("${review.author_avatar_url}")`
-                          : `background:${colour}`
-                      }
-                    />
+                    {/* The seal sits on the picture, never among the level and stars. */}
+                    <div class="av-wrap">
+                      <div
+                        class="avatar"
+                        style={
+                          review.author_avatar_url
+                            ? `background-image:url("${review.author_avatar_url}")`
+                            : `background:${colour}`
+                        }
+                      />
+                      {review.author_mark && <Seal mark={review.author_mark} size={20} lang={lang} corner />}
+                    </div>
                     <div class="review-body">
                       <div class="review-head">
                         <span class="who">{review.author_name}</span>
@@ -2916,6 +2922,13 @@ const seasonLabel =
     padding: 20px;
     display: flex;
     gap: 16px;
+  }
+
+  .av-wrap {
+    position: relative;
+    flex: none;
+    align-self: flex-start;
+    --seal-cut: var(--surface);
   }
 
   .avatar {

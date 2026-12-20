@@ -12,6 +12,7 @@ import {
   fetchWarningsForUser,
   hasAchievements,
   isModeratorRole,
+  markForRole,
   type LevelState,
   type ProfileStats,
   type UserBan,
@@ -28,6 +29,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Avatar } from '@/components/avatar';
 import { LevelBadge } from '@/components/level-badge';
 import { MenuRow, MENU_ROW_WIDTH } from '@/components/menu-row';
+import { Seal, WithSeal } from '@/components/seal';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import type { MenuId } from '@/constants/menu-icons';
@@ -322,14 +324,22 @@ export default function ProfileScreen() {
             back to the content. */}
         <View style={styles.profileRow}>
           <Pressable onPress={() => router.push('/settings/profile-picture' as never)}>
-            <Avatar url={avatarUrl} size={82} />
+            {/* The seal others see on your picture, and the gold ring, which only
+                large pictures get (2026-12-19). */}
+            <WithSeal mark={markForRole(myRole)} size={82}>
+              <Avatar url={avatarUrl} size={82} />
+            </WithSeal>
           </Pressable>
           <View style={styles.infoColumn}>
             <View style={styles.usernameRow}>
               {username && <ThemedText style={styles.usernameText}>{username}</ThemedText>}
               {myRole !== 'user' && (
                 <View style={[styles.roleBadge, myRole === 'admin' && styles.adminBadge]}>
-                  <Ionicons name="shield-checkmark" size={11} color="#1A1400" />
+                  {myRole === 'admin' ? (
+                    <Ionicons name="shield-checkmark" size={11} color="#1A1400" />
+                  ) : (
+                    <Seal mark="ambassador" size={14} />
+                  )}
                   <ThemedText type="small" style={styles.roleBadgeText}>
                     {myRole === 'admin' ? t('profile.roleAdmin') : t('profile.roleSuperuser')}
                   </ThemedText>

@@ -1,5 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { markForRole, type PublicMark, type UserRole } from "./profile";
+
 export type FriendStatus = "pending" | "accepted";
 export type FriendDirection = "incoming" | "outgoing";
 
@@ -9,6 +11,8 @@ export type Friend = {
   username: string | null;
   displayName: string | null;
   avatarUrl: string | null;
+  /** Ambassador or LocaStar staff, for the seal on their picture. */
+  mark: PublicMark | null;
   status: FriendStatus;
   direction: FriendDirection;
   createdAt: string;
@@ -20,13 +24,13 @@ type FriendshipRow = {
   requester_id: string;
   recipient_id: string;
   created_at: string;
-  requester: { id: string; username: string | null; display_name: string | null; avatar_url: string | null } | null;
-  recipient: { id: string; username: string | null; display_name: string | null; avatar_url: string | null } | null;
+  requester: { id: string; username: string | null; display_name: string | null; avatar_url: string | null; role: UserRole | null } | null;
+  recipient: { id: string; username: string | null; display_name: string | null; avatar_url: string | null; role: UserRole | null } | null;
 };
 
 const FRIENDSHIP_SELECT = `id, status, requester_id, recipient_id, created_at,
-  requester:profiles!friendships_requester_id_fkey(id, username, display_name, avatar_url),
-  recipient:profiles!friendships_recipient_id_fkey(id, username, display_name, avatar_url)`;
+  requester:profiles!friendships_requester_id_fkey(id, username, display_name, avatar_url, role),
+  recipient:profiles!friendships_recipient_id_fkey(id, username, display_name, avatar_url, role)`;
 
 export async function fetchFriendships(client: SupabaseClient, userId: string): Promise<Friend[]> {
   const { data, error } = await client
@@ -45,6 +49,7 @@ export async function fetchFriendships(client: SupabaseClient, userId: string): 
       username: other?.username ?? null,
       displayName: other?.display_name ?? null,
       avatarUrl: other?.avatar_url ?? null,
+      mark: markForRole(other?.role),
       status: row.status,
       direction: isRequester ? "outgoing" : "incoming",
       createdAt: row.created_at,

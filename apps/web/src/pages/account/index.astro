@@ -25,6 +25,7 @@ import {
   fetchSavedLists,
   fetchSavedLocations,
   isModeratorRole,
+  markForRole,
   fetchAttention,
   DEFAULT_NOTIFICATION_PREFERENCES,
   type LocationShare,
@@ -34,6 +35,7 @@ import PlaceCard from '../../components/PlaceCard.astro';
 import PlaceRow from '../../components/PlaceRow.astro';
 import SiteFooter from '../../components/SiteFooter.astro';
 import SiteHeader from '../../components/SiteHeader.astro';
+import Seal from '../../components/Seal.astro';
 import OrgReviewReplies from '../../components/OrgReviewReplies.astro';
 import Base from '../../layouts/Base.astro';
 import { useTranslations, localePath } from '../../i18n/ui';
@@ -179,6 +181,7 @@ for (const n of notifications) {
 
 const name = profile?.username ?? profile?.display_name ?? user.email ?? 'You';
 const isModerator = isModeratorRole(profile?.role ?? 'user');
+const myMark = markForRole(profile?.role);
 
 /*
  * Achievements, for the accounts that have them.
@@ -341,6 +344,8 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
                 <span class="avatar initial">{name.trim().charAt(0).toUpperCase()}</span>
               )
             }
+            {/* The seal others see on your picture (2026-12-19). */}
+            {myMark && <Seal mark={myMark} size={18} lang={lang} corner side="left" />}
             <span class="photo-hint" aria-hidden="true">✎</span>
           </summary>
 
@@ -466,11 +471,27 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
         done && !accountError && !answeredInSection && <p class="ok-line">{t('acct.actionDone')}</p>
       )}
       {invitation && (
-        <div class="invite-card">
-          <p class="invite-title">{t('acct.inviteTitle')}</p>
+        /* An honour, not a chore (owner, 2026-12-19): the seal they would
+           carry, why they were asked, and their own numbers. */
+        <div class="invite-card honour">
+          <p class="invite-label">
+            <Seal mark="ambassador" size={30} lang={lang} />
+            {t('acct.inviteLabel')}
+          </p>
+          <p class="invite-title big">{t('acct.inviteTitle')}</p>
           <p class="invite-body">
             {t('acct.inviteBody', { who: inviterName })}
           </p>
+          {stats && (
+            <div class="invite-numbers" aria-label={t('acct.inviteNumbers')}>
+              <p class="invite-numbers-label">{t('acct.inviteNumbers')}</p>
+              <div class="invite-tiles">
+                <span><b>{stats.added}</b>{t('acct.inviteAdded')}</span>
+                <span><b>{stats.reviews}</b>{t('acct.inviteReviews')}</span>
+                <span><b>{stats.contributions}</b>{t('acct.inviteTotal')}</span>
+              </div>
+            </div>
+          )}
           <form method="post" action="/api/account" class="invite-actions">
             <input type="hidden" name="back" value={p(`/account?show=${section}`)} />
             <input type="hidden" name="invitationId" value={invitation.id} />
@@ -2206,6 +2227,55 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
     margin: 0;
     font-weight: 600;
     color: var(--text);
+  }
+
+  .invite-card.honour {
+    border-width: 1.5px;
+    gap: 10px;
+  }
+
+  .invite-label {
+    margin: 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--accent);
+    font-weight: 600;
+    font-size: 14px;
+  }
+
+  .invite-title.big {
+    font-size: 21px;
+    line-height: 1.25;
+  }
+
+  .invite-numbers-label {
+    margin: 4px 0 6px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-70);
+  }
+
+  .invite-tiles {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 120px));
+    gap: 8px;
+  }
+
+  .invite-tiles span {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 8px 6px;
+    border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
+    border-radius: 9px;
+    font-size: 12.5px;
+    color: var(--text-55);
+  }
+
+  .invite-tiles b {
+    font-size: 21px;
+    color: var(--accent);
   }
 
   .invite-body {

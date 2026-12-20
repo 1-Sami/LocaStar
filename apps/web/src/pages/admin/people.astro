@@ -242,9 +242,9 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
                         <input type="hidden" name="userId" value={person.id} />
                         <input type="hidden" name="q" value={query} />
                         <select name="role" aria-label={t('ppl.role')}>
-                          <option value="user" selected={person.role === 'user'}>user</option>
-                          <option value="superuser" selected={person.role === 'superuser'}>superuser</option>
-                          <option value="admin" selected={person.role === 'admin'}>admin</option>
+                          <option value="user" selected={person.role === 'user'}>{t('ppl.roleUser')}</option>
+                          <option value="superuser" selected={person.role === 'superuser'}>{t('ppl.roleAmbassador')}</option>
+                          <option value="admin" selected={person.role === 'admin'}>{t('ppl.roleAdmin')}</option>
                         </select>
                         <button type="submit" class="btn">{t('ppl.setRole')}</button>
                       </form>
