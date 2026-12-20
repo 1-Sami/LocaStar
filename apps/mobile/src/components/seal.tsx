@@ -1,7 +1,7 @@
 import {
   AMBASSADOR_SEAL,
   SEAL_GOLD,
-  SEAL_RING_MIN_SIZE,
+  SEAL_RING_WIDE_FROM,
   SEAL_VIEWBOX,
   STAFF_LOGO,
   STAFF_SEAL_TILE,
@@ -59,8 +59,8 @@ export function Seal({ mark, size }: { mark: PublicMark; size: number }) {
 }
 
 /**
- * A picture with its seal in the bottom corner, and the gold ring around it
- * when the picture is large (owner, 2026-12-19: option E).
+ * A picture with its seal in the bottom corner and the gold ring around it
+ * (owner, 2026-12-19: option E; the ring on every size since 2026-12-20).
  *
  * The seal sits on the picture, never in the row of name, level and stars, so
  * the achievements beside a name stay exactly as they were. Tapping it says
@@ -83,26 +83,26 @@ export function WithSeal({
   if (!mark) return <>{children}</>;
 
   const seal = sealSizeFor(size);
-  const ring = size >= SEAL_RING_MIN_SIZE;
+  // Every sealed picture gets the ring; small ones a slimmer, closer one.
+  const wide = size >= SEAL_RING_WIDE_FROM;
+  const gap = wide ? 5 : 3;
   const title = t(`seal.${mark}Title`);
 
   return (
     <View style={{ width: size, height: size }}>
-      {ring && (
-        <View
-          pointerEvents="none"
-          style={{
-            position: 'absolute',
-            top: -5,
-            left: -5,
-            width: size + 10,
-            height: size + 10,
-            borderRadius: (size + 10) / 2,
-            borderWidth: 2,
-            borderColor: SEAL_GOLD,
-          }}
-        />
-      )}
+      <View
+        pointerEvents="none"
+        style={{
+          position: 'absolute',
+          top: -gap,
+          left: -gap,
+          width: size + gap * 2,
+          height: size + gap * 2,
+          borderRadius: (size + gap * 2) / 2,
+          borderWidth: wide ? 2 : 1.5,
+          borderColor: SEAL_GOLD,
+        }}
+      />
       {children}
       <Pressable
         onPress={() => Alert.alert(title, t(`seal.${mark}Body`))}

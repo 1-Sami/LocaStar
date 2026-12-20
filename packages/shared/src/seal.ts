@@ -10,15 +10,15 @@ import type { PublicMark } from "./api/profile";
  *     purpose: the owner did not want an Ambassador mistaken for staff.
  *   - staff: the LocaStar mark itself, for admins, who are LocaStar's own people.
  *
- * The gold ring around the whole picture is drawn only on large pictures (your
- * own profile, and public profiles when they come): the seal alone carries the
- * meaning, and on a 36px review avatar a ring is just a border.
+ * The gold ring goes around every picture that has a seal, small ones included
+ * (owner, 2026-12-20: it was first kept to large pictures, and the reviews
+ * looked unfinished without it). Small pictures get a slimmer one.
  */
 export const SEAL_VIEWBOX = "0 0 24 24";
 export const SEAL_GOLD = "#E8A93B";
 
-/** A picture at least this wide (px or pt) also gets the gold ring. */
-export const SEAL_RING_MIN_SIZE = 72;
+/** From this size up (px or pt) the ring is the wide one with more air. */
+export const SEAL_RING_WIDE_FROM = 72;
 
 /** How big the seal is beside a picture of a given size. */
 export function sealSizeFor(avatarSize: number): number {

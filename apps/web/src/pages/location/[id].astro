@@ -1382,7 +1382,7 @@ const seasonLabel =
                 {reviews.map((review) => (
                   <article class="review">
                     {/* The seal sits on the picture, never among the level and stars. */}
-                    <div class="av-wrap">
+                    <div class:list={['av-wrap', { ringed: review.author_mark }]}>
                       <div
                         class="avatar"
                         style={
@@ -2929,6 +2929,13 @@ const seasonLabel =
     flex: none;
     align-self: flex-start;
     --seal-cut: var(--surface);
+  }
+
+  /* The gold ring of an Ambassador or staff member, as in the app. */
+  .av-wrap.ringed .avatar {
+    box-shadow:
+      0 0 0 2px var(--surface),
+      0 0 0 3.5px #e8a93b;
   }
 
   .avatar {

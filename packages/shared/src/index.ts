@@ -67,7 +67,7 @@ export type { AchievementCopy } from "./achievementCopy";
 export {
   AMBASSADOR_SEAL,
   SEAL_GOLD,
-  SEAL_RING_MIN_SIZE,
+  SEAL_RING_WIDE_FROM,
   SEAL_VIEWBOX,
   STAFF_LOGO,
   STAFF_SEAL_TILE,
