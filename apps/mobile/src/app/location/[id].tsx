@@ -36,7 +36,7 @@ import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import { Image } from 'expo-image';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Dimensions, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
@@ -297,8 +297,10 @@ export default function LocationDetailScreen() {
   const [viewerWidth, setViewerWidth] = useState(() => Dimensions.get('window').width);
   const [viewerHeight, setViewerHeight] = useState(() => Dimensions.get('window').height);
   const [photoSizes, setPhotoSizes] = useState<Record<string, { width: number; height: number }>>({});
-  const heroScrollRef = useRef<ScrollView>(null);
-  const viewerScrollRef = useRef<ScrollView>(null);
+  // ComponentRef: since React Native 0.87 a component's type and the instance
+  // a ref holds are different types (Expo SDK 58).
+  const heroScrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const viewerScrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   // Holds the tapped index between closing the gallery grid and the full
   // viewer actually opening — see openViewerFromGallery further down, which
   // reads and clears it. Declared up here for the same early-return reason

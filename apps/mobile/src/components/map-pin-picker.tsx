@@ -1,6 +1,15 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentType, type Ref } from 'react';
 import { StyleSheet, View } from 'react-native';
-import { WebView } from 'react-native-webview';
+import { WebView, type WebViewMessageEvent, type WebViewProps } from 'react-native-webview';
+
+/*
+ * react-native-webview 14's props are an intersection of its iOS, Android and
+ * Windows prop types, and under React Native 0.88's strict types (Expo SDK
+ * 58) that intersection collapses to never, so TypeScript refuses every prop.
+ * A typing problem in the library only: the component is unchanged at run
+ * time. Re-typed once here, so the props below are still checked.
+ */
+const MapWebView = WebView as unknown as ComponentType<WebViewProps & { ref?: Ref<WebView> }>;
 
 import { APP_RELEASE } from '@/constants/release';
 import { SUPPORT_EMAIL } from '@/constants/support';
@@ -141,7 +150,7 @@ export function MapPinPicker({
         if (e.nativeEvent.touches.length === 0) onTouchingChange?.(false);
       }}
       onTouchCancel={() => onTouchingChange?.(false)}>
-      <WebView
+      <MapWebView
         ref={webview}
         originWhitelist={['*']}
         source={{ html }}
@@ -176,7 +185,7 @@ export function MapPinPicker({
             pending.current = null;
           }
         }}
-        onMessage={(event) => {
+        onMessage={(event: WebViewMessageEvent) => {
           try {
             const data = JSON.parse(event.nativeEvent.data);
             if (typeof data.latitude === 'number' && typeof data.longitude === 'number') {

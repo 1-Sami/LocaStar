@@ -76,11 +76,17 @@ export function TabButton({
   icon,
   iconActive,
   showBadge,
+  ref,
   ...props
 }: TabTriggerSlotProps & { icon: IconName; iconActive: IconName; showBadge?: boolean }) {
   const theme = useTheme();
   return (
-    <Pressable {...props} style={({ pressed }) => pressed && styles.pressed}>
+    // The slot's ref is typed for the old View component; React Native 0.88
+    // types the instance separately (Expo SDK 58). Same object at run time.
+    <Pressable
+      {...props}
+      ref={ref as never}
+      style={({ pressed }) => pressed && styles.pressed}>
       <View style={styles.tabButtonView}>
         <View>
           <Ionicons

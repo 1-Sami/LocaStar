@@ -551,11 +551,11 @@ export default function SearchScreen() {
             ListFooterComponent={
               loadingMore ? (
                 <ActivityIndicator style={styles.footerLoader} color={palette.accent} />
-              ) : hasMore ? null : cards.length > PAGE_SIZE ? (
+              ) : hasMore ? undefined : cards.length > PAGE_SIZE ? (
                 // Only worth saying once there was actually more than one page
                 // to get through; on a short list it is noise.
                 <Text style={styles.listEndText}>{t('search.thatsAll', { count: totalCount })}</Text>
-              ) : null
+              ) : undefined
             }
             renderItem={({ item }) => (
               <LocationCard

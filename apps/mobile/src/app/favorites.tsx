@@ -13,7 +13,7 @@ import {
 } from '@locastar/shared';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useRef, useState, type ComponentRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   ActivityIndicator,
@@ -184,7 +184,9 @@ export default function FavoritesScreen() {
   const [refreshing, setRefreshing] = useState(false);
   const theme = useTheme();
 
-  const scrollRef = useRef<ScrollView>(null);
+  // ComponentRef, not ScrollView: since React Native 0.87 a component's type
+  // and the instance a ref holds are different types (Expo SDK 58).
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
   const sectionOffsets = useRef<Partial<Record<string, number>>>({});
 
   const scrollToSection = useCallback(

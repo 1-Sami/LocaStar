@@ -44,6 +44,9 @@ async function ensureAndroidChannel(): Promise<void> {
   await Notifications.setNotificationChannelAsync(ANDROID_CHANNEL_ID, {
     name: t('notifications.channelName'),
     description: t('notifications.channelDescription'),
+    // Still exported in expo-notifications 58, through an export * the lint
+    // plugin cannot follow; the typecheck, which reads the real types, is happy.
+    // eslint-disable-next-line import/namespace
     importance: Notifications.AndroidImportance.DEFAULT,
   });
 }
