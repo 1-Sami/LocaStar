@@ -99,7 +99,17 @@
         }
       ],
       "@react-native-community/datetimepicker",
-      "expo-font",
+      [
+        "expo-font",
+        {
+          "android": {
+            "fonts": [
+              "./assets/fonts/ionicons.ttf",
+              "./assets/fonts/material-community.ttf"
+            ]
+          }
+        }
+      ],
       "expo-image",
       "expo-status-bar",
       "expo-web-browser",
