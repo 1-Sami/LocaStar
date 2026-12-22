@@ -1,4 +1,4 @@
-import type { BadgeId, BadgeState } from "./achievements";
+import type { Achievements, BadgeId, BadgeState, LevelId } from "./achievements";
 
 /*
  * How a badge looks, in one place for the app and the website (2026-12-20).
@@ -42,6 +42,9 @@ export const BADGE_ICON_PATHS: Record<BadgeId, string> = {
   allSeasons: "M250 431Q250 431 250 431Q259 435 267 428Q271 424 271.5 419Q272 414 272 394Q272 369 273 369Q281 369 300 379Q313 385 319 383Q327 380 329 371Q331 362 324 356Q310 344 280 338Q280 338 272 337L272 279Q272 220 273 220Q273 220 323 249Q373 278 373 279Q373 279 370 287Q365 303 364 321Q363 335 367 340Q370 344 376.5 345Q383 346 388 343Q395 339 396 323Q398 295 402 295Q403 295 423.5 307Q444 319 448 320Q457 321 462.5 313.5Q468 306 464 297Q462 292 438 279Q419 268 419 267Q418 266 421.5 262.5Q425 259 430 254.5Q435 250 439 248Q450 241 451 237Q455 229 450.5 221.5Q446 214 437 214Q423 214 398 241Q398 241 389 250L386 249Q383 247 336 220Q288 192 288 192Q288 192 339 162Q339 162 389 133L393 138Q403 150 417 160Q431 170 437 170Q444 170 448.5 165.5Q453 161 453 154Q453 145 440 137Q432 131 425 124.5Q418 118 419 116.5Q420 115 439 105Q462 92 464 87Q468 79 464 72Q460 65 452 64Q446 64 422 78Q403 89 402 89Q398 89 396 61Q395 50 394 47Q390 40 384 39Q382 38 381 38Q376 37 370 42Q367 44 365 48Q363 52 363.5 62Q364 72 366 79Q369 96 373 104Q373 105 364 111Q355 117 324 134Q274 163 273 164Q273 164 272.5 156Q272 148 272 134.5Q272 121 272 106Q272 106 272 47L283 45Q301 41 316 33Q329 26 329 16Q329 5 320 1Q313 -1 302 4Q287 12 275 14Q275 14 272 15L272 -10Q272 -35 271 -38Q266 -48 256 -48Q246 -48 241 -38Q240 -35 240 -10Q240 -10 240 15L237 14Q225 12 210 4Q199 -1 192 1Q183 5 183 16Q183 26 196 33Q211 41 229 45Q229 45 240 47L240 106Q240 121 240 134.5Q240 148 239.5 156Q239 164 239 164Q239 163 188 134Q188 134 138 106L140 100Q146 87 148 70Q150 53 147 47Q143 39 133 38.5Q123 38 119 46Q117 50 116 61Q114 89 110 89Q109 89 90 78Q66 64 60 64Q52 65 48 72Q44 79 48 87Q50 92 73 105Q92 115 93 116.5Q94 118 87 124.5Q80 131 72 137Q59 145 59 154Q59 161 63.5 165.5Q68 170 75 170Q81 170 95 160Q109 150 119 138Q119 138 123 133L173 162L224 192Q224 192 194 209Q165 226 144 238Q144 238 123 250L114 241Q89 214 75 214Q68 214 63.5 218.5Q59 223 59 230Q59 238 64 242Q66 243 73 248Q77 250 82 254.5Q87 259 90.5 262.5Q94 266 93 267Q93 268 74 278.5Q55 289 52 292Q46 296 46.5 304.5Q47 313 53 317Q57 320 62 320Q67 320 88 307.5Q109 295 110 295Q114 295 116 323Q117 339 124 343Q135 351 144 341Q150 334 148 313Q146 297 140 283Q140 283 138 278L188 249Q238 221 239 220Q239 220 239.5 228Q240 236 240 249.5Q240 263 240 278Q240 278 240 337L230 339Q213 342 198 350Q183 358 183 368Q183 375 188 380Q193 385 200 384Q203 383 212 379Q231 369 239 369Q240 369 240 394Q240 419 241 422Q244 428 250 431Z",
 };
 
+/** The medal the app shows for a level, for the website. */
+export const LEVEL_ICON_PATH = "M87 414Q92 415 236 416L381 416L381 414Q382 412 380 408Q376 400 341 345.5Q306 291 305 289L303 288L164 288L24 288L23 293Q18 305 23 319Q24 324 42 359.5Q60 395 66 402Q76 411 87 414ZM394 371Q418 408 421 411.5Q424 415 433 411Q440 408 446 401.5Q452 395 470 359.5Q488 324 489 319Q494 303 487 288Q485 282 433 202L382 121L383 116Q384 110 383.5 95Q383 80 382 73Q374 33 345.5 5Q317 -23 277 -30Q256 -34 235 -30Q216 -27 199 -19Q167 -3 148.5 26Q130 55 128 91Q127 112 130 120Q131 121 89 186Q47 251 47 252Q47 253 48.5 254.5Q50 256 119 256Q188 256 189.5 255Q191 254 199.5 240.5Q208 227 211 222L214 217L221 219Q256 229 291 219L298 217L300 220Q302 224 334 275Q367 327 394 371ZM297 145Q284 155 270 158Q256 161 242 158Q229 156 217 147Q190 127 192 93Q194 69 209.5 52Q225 35 249 32Q266 30 282.5 38Q299 46 309 60Q323 81 319.5 105.5Q316 130 297 145ZM247 127Q247 127 247 127Q256 129 264 127Q284 122 288 101Q289 91 284 81Q279 71 269 67Q264 65 256 65Q248 65 243 67Q233 71 228 81Q223 91 224 101Q228 121 247 127Z";
+
 /*
  * Metal by tier (owner, 2026-12-20): a badge with three tiers goes bronze,
  * silver, gold, so Pioneer III looks like more than Pioneer I. A badge with a
@@ -56,9 +59,76 @@ export function badgeMetal(state: Pick<BadgeState, "tier">): string {
 }
 
 /** The whole icon as SVG, for the website. */
-export function badgeIconSvg(id: BadgeId, size: number, color: string): string {
+export function badgeIconSvg(id: BadgeId | "level", size: number, color: string): string {
+  const d = id === "level" ? LEVEL_ICON_PATH : BADGE_ICON_PATHS[id];
   return (
     `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${BADGE_ICON_VIEWBOX}" width="${size}" height="${size}" aria-hidden="true">` +
-    `<path transform="scale(1,-1)" fill="${color}" d="${BADGE_ICON_PATHS[id]}"/></svg>`
+    `<path transform="scale(1,-1)" fill="${color}" d="${d}"/></svg>`
   );
+}
+
+/* ------------------------------------------------ celebrations (2026-12-20) */
+
+/*
+ * Every achievement gets its moment (owner, 2026-12-20): each new badge and
+ * each new level is counted in the red number and opened with confetti on the
+ * Achievements page. Both kinds share one list of keys, so one "seen" list per
+ * device covers them: a badge is `pioneer:2` or `allSeasons`, a level is
+ * `level:localExpert`. Only the level you are at is a key, so climbing two
+ * levels at once is one celebration, of where you landed.
+ */
+export const levelKey = (id: LevelId): string => `level:${id}`;
+
+export function celebrationKeys(a: Achievements): string[] {
+  const keys = a.badges.filter((b) => b.earned).map((b) => b.key);
+  // Newcomer is where everyone starts; there is nothing to celebrate yet.
+  if (a.level.number > 1) keys.unshift(levelKey(a.level.id));
+  return keys;
+}
+
+/** Achievements not yet shown on this device, level first. */
+export function unseenCelebrations(a: Achievements, seen: readonly string[]): string[] {
+  return celebrationKeys(a).filter((key) => !seen.includes(key));
+}
+
+/* ---------------------------------------- badges on the picture (0188) */
+
+const metalRank = (b: Pick<BadgeState, "tier">) => (b.tier === 1 ? 1 : b.tier === 2 ? 2 : 3);
+
+/**
+ * The three shown when the person has not chosen: highest metal first, then
+ * the bigger bonus, and only the top tier earned of each badge (Pioneer II,
+ * not Pioneer I and II side by side).
+ */
+export function autoFeaturedBadges(a: Achievements): BadgeState[] {
+  const best = new Map<BadgeId, BadgeState>();
+  for (const b of a.badges) {
+    if (!b.earned) continue;
+    const current = best.get(b.id);
+    if (!current || b.tier > current.tier) best.set(b.id, b);
+  }
+  return [...best.values()].sort((x, y) => metalRank(y) - metalRank(x) || y.bonus - x.bonus).slice(0, 3);
+}
+
+/**
+ * What the picture shows. chosen is profiles.featured_badges: null means not
+ * chosen yet. Whatever is chosen is filtered against what is really earned,
+ * because nothing in the database checks it (see 0188).
+ */
+export function featuredBadges(a: Achievements, chosen: readonly string[] | null | undefined): BadgeState[] {
+  if (chosen == null) return autoFeaturedBadges(a);
+  const earned = new Map(a.badges.filter((b) => b.earned).map((b) => [b.key, b]));
+  return chosen.map((key) => earned.get(key)).filter((b): b is BadgeState => Boolean(b)).slice(0, 3);
+}
+
+/** Adds or removes one badge. "full" when three are already shown. */
+export function toggleFeaturedBadge(
+  a: Achievements,
+  chosen: readonly string[] | null | undefined,
+  key: string
+): { keys: string[] } | { full: true } {
+  const current = featuredBadges(a, chosen).map((b) => b.key);
+  if (current.includes(key)) return { keys: current.filter((k) => k !== key) };
+  if (current.length >= 3) return { full: true };
+  return { keys: [...current, key] };
 }

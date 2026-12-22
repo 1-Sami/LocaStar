@@ -1,5 +1,6 @@
 import {
-  badgeStates,
+  summarise,
+  unseenCelebrations,
   fetchMyAchievementCounts,
   fetchMyOrganisations,
   fetchPendingFriendRequestCount,
@@ -41,13 +42,13 @@ const NotificationsContext = createContext<NotificationsContextValue>({
   refreshAttention: () => {},
 });
 
-/** Earned badges this device has not shown yet; the same rule as the Profile row. */
+/** New badges and levels this device has not shown yet; the same rule as the Profile row. */
 async function countUnseenBadges(userId: string): Promise<number> {
   // An organisation account has no badges (owner, 2026-12-19).
   const orgs = await fetchMyOrganisations(supabase).catch(() => []);
   if (orgs.some((o) => o.role === 'admin')) return 0;
   const [counts, seen] = await Promise.all([fetchMyAchievementCounts(supabase), readSeenBadges(userId)]);
-  return badgeStates(counts).filter((badge) => badge.earned && !seen.includes(badge.key)).length;
+  return unseenCelebrations(summarise(counts), seen).length;
 }
 
 export function NotificationsProvider({ children }: { children: ReactNode }) {

@@ -28,6 +28,8 @@ import {
   markForRole,
   badgeIconSvg,
   badgeMetal,
+  celebrationKeys,
+  featuredBadges,
   fetchAttention,
   DEFAULT_NOTIFICATION_PREFERENCES,
   type LocationShare,
@@ -203,6 +205,74 @@ const achievements = showAchievements
 const myLevel = achievements?.level ?? null;
 
 /*
+ * Up to three earned badges on the picture's rim (0188, owner 2026-12-20),
+ * placed from the left round to the top, away from the seal at the bottom
+ * right. null in featured_badges means not chosen: the three best are shown.
+ */
+const AVATAR = 60;
+const CHARM = 18;
+const pictureBadges = achievements ? featuredBadges(achievements, profile?.featured_badges ?? null) : [];
+const pictureKeys = pictureBadges.map((b) => b.key);
+const charmAt = (i: number) => {
+  const angle = ([135, 180, 90][i] * Math.PI) / 180;
+  const r = AVATAR / 2 + 3;
+  return `left:${Math.round(AVATAR / 2 + r * Math.cos(angle) - CHARM / 2)}px;top:${Math.round(AVATAR / 2 - r * Math.sin(angle) - CHARM / 2)}px`;
+};
+const badgeTitle = (b: { id: keyof typeof ach.badge; tier: number }) =>
+  `${ach.badge[b.id].name}${b.tier > 0 ? ` ${'I'.repeat(b.tier)}` : ''}`;
+
+/*
+ * Every badge and level, ready for the confetti card (owner, 2026-12-20).
+ * Which of them are new is the browser's to say: like the app, this
+ * remembers what it has shown per device, in localStorage, so the page sends
+ * them all and a script picks the unseen ones.
+ */
+const celebrations = achievements
+  ? celebrationKeys(achievements).map((key) => {
+      if (key.startsWith('level:')) {
+        const name = ach.level[achievements.level.id];
+        return {
+          key,
+          kind: ach.celebrateLevel,
+          name,
+          line: fillCopy(ach.celebrateLevelLine, { level: name }),
+          bonus: '',
+          icon: badgeIconSvg('level', 36, '#201603'),
+          metal: '#E8A93B',
+          badge: false,
+          onPicture: false,
+        };
+      }
+      const b = achievements.badges.find((x) => x.key === key)!;
+      return {
+        key,
+        kind: ach.celebrateBadge,
+        name: badgeTitle(b),
+        line: ach.badge[b.id].need,
+        bonus: fillCopy(ach.bonus, { points: b.bonus }),
+        icon: badgeIconSvg(b.id, 36, '#201603'),
+        metal: badgeMetal(b),
+        badge: true,
+        onPicture: pictureKeys.includes(key),
+      };
+    })
+  : [];
+const celebrationData = JSON.stringify({
+  user: user.id,
+  items: celebrations,
+  open: section === 'achievements',
+  pictureFull: pictureKeys.length >= 3,
+  copy: {
+    of: ach.celebrateOf,
+    next: ach.celebrateNext,
+    close: ach.celebrateClose,
+    show: ach.showOnPicture,
+    remove: ach.removeFromPicture,
+    full: ach.pictureFull,
+  },
+}).replace(/</g, '\\u003c');
+
+/*
  * Split by who is waiting on whom, because the three want different controls:
  * an incoming request can be accepted or declined, an outgoing one can only be
  * withdrawn, and a friendship can be ended. Merged into one list, every row
@@ -350,6 +420,14 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
                 Profile shows too (2026-12-20). The pencil that used to sit in
                 this corner was removed at the owner's request. */}
             {myMark && <Seal mark={myMark} size={18} lang={lang} corner />}
+            {pictureBadges.map((b, i) => (
+              <span
+                class="charm"
+                style={`${charmAt(i)};--metal:${badgeMetal(b)}`}
+                title={badgeTitle(b)}
+                set:html={badgeIconSvg(b.id, 10, '#201603')}
+              />
+            ))}
           </summary>
 
           <form
@@ -422,6 +500,7 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
           NAV.map((item) => (
             <a class={`side-link${section === item.key ? ' on' : ''}`} href={p(`/account?show=${item.key}`)}>
               <span>{item.label}</span>
+              {item.key === 'achievements' && <span class="mono side-count alert" data-new-achievements hidden />}
               {item.count !== null && <span class:list={['mono side-count', { alert: item.alert }]}>{item.count}</span>}
             </a>
           ))
@@ -1081,6 +1160,20 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
                                 <div class="near-bar" aria-hidden="true">
                                   <span style={`width:${Math.round(badge.fraction * 100)}%`} />
                                 </div>
+                                {badge.earned && (
+                                  <form method="post" action="/api/account" class="badge-pop-form">
+                                    <input type="hidden" name="action" value="feature-badge" />
+                                    <input type="hidden" name="key" value={badge.key} />
+                                    <input type="hidden" name="back" value={p('/account?show=achievements')} />
+                                    {pictureKeys.includes(badge.key) ? (
+                                      <button class="mini" type="submit">{ach.removeFromPicture}</button>
+                                    ) : pictureKeys.length >= 3 ? (
+                                      <p class="badge-pop-need">{ach.pictureFull}</p>
+                                    ) : (
+                                      <button class="mini" type="submit">{ach.showOnPicture}</button>
+                                    )}
+                                  </form>
+                                )}
                                 <p class="mono badge-pop-foot">
                                   <span>{badge.have}/{badge.need}</span>
                                   <span>
@@ -1342,10 +1435,134 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
         )
       }
     </section>
+    {achievements && (
+      <>
+        <script type="application/json" data-celebrations set:html={celebrationData} />
+        <dialog class="celebrate" data-celebrate>
+          <div class="confetti" aria-hidden="true" data-confetti />
+          <div class="celebrate-card">
+            <span class="celebrate-glyph" data-c-icon />
+            <p class="celebrate-kind" data-c-kind />
+            <h2 class="celebrate-name" data-c-name />
+            <p class="celebrate-line" data-c-line />
+            <p class="celebrate-bonus" data-c-bonus />
+            <p class="celebrate-of" data-c-of />
+            <form method="post" action="/api/account" class="celebrate-pic" data-c-pic>
+              <input type="hidden" name="action" value="feature-badge" />
+              <input type="hidden" name="key" value="" data-c-key />
+              <input type="hidden" name="back" value={p('/account?show=achievements')} />
+              <button class="celebrate-second" type="submit" data-c-pic-button />
+              <p class="celebrate-full" data-c-full />
+            </form>
+            <button class="celebrate-next" type="button" data-c-next />
+          </div>
+        </dialog>
+      </>
+    )}
   </main>
 
   <SiteFooter />
 <script>
+  /*
+   * New badges and levels: a red count in the rail on every section, and on
+   * the Achievements section one confetti card per new one (2026-12-20). Seen
+   * is remembered per browser, as the app does per phone, and an item becomes
+   * seen when its card is closed, so leaving halfway keeps the rest.
+   */
+  {
+    type Item = { key: string; kind: string; name: string; line: string; bonus: string; icon: string; metal: string; badge: boolean; onPicture: boolean };
+    const dataEl = document.querySelector('[data-celebrations]');
+    if (dataEl) {
+      const data = JSON.parse(dataEl.textContent || '{}') as {
+        user: string; items: Item[]; open: boolean; pictureFull: boolean;
+        copy: { of: string; next: string; close: string; show: string; remove: string; full: string };
+      };
+      const storeKey = `achievements.seen.${data.user}`;
+      let seen: string[] = [];
+      try {
+        const parsed = JSON.parse(localStorage.getItem(storeKey) || '[]');
+        if (Array.isArray(parsed)) seen = parsed.filter((k): k is string => typeof k === 'string');
+      } catch {
+        /* no storage: everything counts as new, which only ever over-celebrates */
+      }
+      const queue = data.items.filter((item) => !seen.includes(item.key));
+      const dot = document.querySelector<HTMLElement>('[data-new-achievements]');
+      const showDot = (n: number) => {
+        if (!dot) return;
+        dot.hidden = n === 0;
+        dot.textContent = String(n);
+      };
+      showDot(queue.length);
+
+      const dialog = document.querySelector<HTMLDialogElement>('dialog[data-celebrate]');
+      if (data.open && queue.length > 0 && dialog && typeof dialog.showModal === 'function') {
+        const $ = <T extends HTMLElement>(sel: string) => dialog.querySelector<T>(sel)!;
+        const fill = (t: string, v: Record<string, string | number>) =>
+          t.replace(/\{\{(\w+)\}\}/g, (w, k) => (k in v ? String(v[k]) : w));
+        let index = 0;
+        const save = (key: string) => {
+          if (!seen.includes(key)) seen.push(key);
+          try {
+            localStorage.setItem(storeKey, JSON.stringify(seen));
+          } catch {
+            /* shown again next time */
+          }
+        };
+        const confetti = () => {
+          const host = $('[data-confetti]');
+          host.replaceChildren();
+          if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+          const colors = ['#E8A93B', '#C8834F', '#C3CDD2', '#5FD3CF', '#E5484D', '#F4F6F5'];
+          for (let i = 0; i < 40; i += 1) {
+            const piece = document.createElement('i');
+            piece.style.setProperty('--x', `${Math.random() * 100}%`);
+            piece.style.setProperty('--drift', `${(Math.random() - 0.5) * 160}px`);
+            piece.style.setProperty('--spin', `${Math.random() * 900 - 450}deg`);
+            piece.style.setProperty('--delay', `${Math.random() * 300}ms`);
+            piece.style.setProperty('--c', colors[i % colors.length]);
+            host.append(piece);
+          }
+        };
+        const show = () => {
+          const item = queue[index];
+          const icon = $('[data-c-icon]');
+          icon.innerHTML = item.icon; // our own SVG, built on the server
+          icon.style.background = item.metal;
+          $('[data-c-kind]').textContent = item.kind;
+          $('[data-c-name]').textContent = item.name;
+          $('[data-c-line]').textContent = item.line;
+          $('[data-c-bonus]').textContent = item.bonus;
+          $('[data-c-of]').textContent = queue.length > 1 ? fill(data.copy.of, { n: index + 1, total: queue.length }) : '';
+          const pic = $('[data-c-pic]');
+          pic.hidden = !item.badge;
+          $<HTMLInputElement>('[data-c-key]').value = item.key;
+          const picButton = $('[data-c-pic-button]');
+          const full = !item.onPicture && data.pictureFull;
+          picButton.hidden = full;
+          picButton.textContent = item.onPicture ? data.copy.remove : data.copy.show;
+          $('[data-c-full]').textContent = full ? data.copy.full : '';
+          $('[data-c-next]').textContent = index + 1 < queue.length ? data.copy.next : data.copy.close;
+          confetti();
+        };
+        const advance = () => {
+          save(queue[index].key);
+          index += 1;
+          showDot(queue.length - index);
+          if (index < queue.length) show();
+          else dialog.close();
+        };
+        $('[data-c-next]').addEventListener('click', advance);
+        // Escape closes the lot; the one on screen counts as seen.
+        dialog.addEventListener('cancel', () => save(queue[index].key));
+        // Putting it on the picture reloads the page: this one is seen first,
+        // and any still waiting open again after the reload.
+        $('[data-c-pic]').addEventListener('submit', () => save(queue[index].key));
+        show();
+        dialog.showModal();
+      }
+    }
+  }
+
   /* Show/hide on every password box — the same behaviour as the sign-in page. */
   document.querySelectorAll<HTMLButtonElement>('.password-toggle').forEach((button) => {
     const input = button.parentElement?.querySelector<HTMLInputElement>('input');
@@ -1508,8 +1725,8 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
   }
 
   .avatar {
-    width: 44px;
-    height: 44px;
+    width: 60px;
+    height: 60px;
     border-radius: 50%;
     background-color: var(--surface-alt);
     background-size: cover;
@@ -1522,7 +1739,7 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
 
   .avatar.initial {
     font-weight: 600;
-    font-size: 17px;
+    font-size: 22px;
     color: var(--text);
     background-color: var(--brand);
   }
@@ -1554,6 +1771,155 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
   /* The seal is cut out of the page, not the card. */
   .photo-summary {
     --seal-cut: var(--page);
+  }
+
+  /* The badges on the picture's rim: small, so the seal stays the biggest. */
+  .charm {
+    position: absolute;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--metal);
+    box-shadow: 0 0 0 2px var(--page);
+  }
+
+  .badge-pop-form {
+    margin: 4px 0;
+  }
+
+  /* The confetti card. */
+  .celebrate {
+    border: 0;
+    padding: 0;
+    background: transparent;
+    width: min(380px, calc(100vw - 32px));
+    overflow: visible;
+  }
+
+  .celebrate::backdrop {
+    background: rgba(0, 0, 0, 0.6);
+  }
+
+  .confetti {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+  }
+
+  .confetti :global(i) {
+    position: absolute;
+    top: -20px;
+    left: var(--x);
+    width: 8px;
+    height: 13px;
+    border-radius: 2px;
+    background: var(--c);
+    opacity: 0;
+    animation: fall 1.7s ease-out var(--delay) forwards;
+  }
+
+  @keyframes fall {
+    0% {
+      opacity: 0;
+      transform: translate(0, 0) rotate(0);
+    }
+    8% {
+      opacity: 1;
+    }
+    80% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+      transform: translate(var(--drift), 75vh) rotate(var(--spin));
+    }
+  }
+
+  .celebrate-card {
+    position: relative;
+    background: var(--surface);
+    border: 1.5px solid #e8a93b;
+    border-radius: 16px;
+    padding: 28px 24px 22px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    text-align: center;
+  }
+
+  .celebrate-glyph {
+    width: 76px;
+    height: 76px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 4px;
+  }
+
+  .celebrate-kind,
+  .celebrate-bonus {
+    margin: 0;
+    color: #e8a93b;
+    font-weight: 600;
+    font-size: 14px;
+  }
+
+  .celebrate-name {
+    margin: 0;
+    font-size: 26px;
+    line-height: 1.15;
+    color: var(--text);
+  }
+
+  .celebrate-line,
+  .celebrate-of,
+  .celebrate-full {
+    margin: 0;
+    font-size: 14.5px;
+    color: var(--text-70);
+  }
+
+  .celebrate-of:empty,
+  .celebrate-bonus:empty,
+  .celebrate-full:empty {
+    display: none;
+  }
+
+  .celebrate-pic {
+    align-self: stretch;
+    margin: 8px 0 0;
+  }
+
+  .celebrate-pic[hidden] {
+    display: none;
+  }
+
+  .celebrate-second,
+  .celebrate-next {
+    width: 100%;
+    border-radius: 9px;
+    padding: 11px 16px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .celebrate-second {
+    background: transparent;
+    border: 1px solid #e8a93b;
+    color: #e8a93b;
+  }
+
+  .celebrate-next {
+    margin-top: 6px;
+    border: 0;
+    background: #e8a93b;
+    color: #201603;
   }
 
   /* An Ambassador's or admin's own picture: the gold ring, as in the app. */

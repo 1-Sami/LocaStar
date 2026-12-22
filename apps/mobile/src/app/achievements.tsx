@@ -2,6 +2,11 @@ import {
   BADGE_ICON_NAMES,
   LEVELS,
   badgeMetal,
+  featuredBadges,
+  fetchProfile,
+  setFeaturedBadges,
+  toggleFeaturedBadge,
+  unseenCelebrations,
   fetchMyAchievementCounts,
   hasAchievements,
   summarise,
@@ -13,10 +18,11 @@ import {
 } from '@locastar/shared';
 import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   ActivityIndicator,
+  Alert,
   Modal,
   Pressable,
   ScrollView,
@@ -26,12 +32,14 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Confetti } from '@/components/confetti';
 import { SheetRoot } from '@/components/sheet-root';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { markBadgesSeen } from '@/lib/achievements-seen';
+import { markBadgesSeen, readSeenBadges } from '@/lib/achievements-seen';
+import { useNotificationsBadge } from '@/lib/notifications-context';
 import { useAuth } from '@/lib/auth-context';
 import { useSharedProfile } from '@/lib/profile-context';
 import { supabase } from '@/lib/supabase';
@@ -137,8 +145,54 @@ export default function AchievementsScreen() {
    * — have, need, bonus, tier — so this is presentation, not new data.
    */
   const [openBadge, setOpenBadge] = useState<BadgeState | null>(null);
+  /*
+   * New badges and levels, shown one card at a time with confetti (owner,
+   * 2026-12-20). Each is marked seen only when its card is closed, so leaving
+   * halfway keeps the rest for next time. seenRef is the whole seen list,
+   * because markBadgesSeen replaces it rather than adding to it.
+   */
+  const [celebrate, setCelebrate] = useState<string[]>([]);
+  const [celebrateIndex, setCelebrateIndex] = useState(0);
+  const seenRef = useRef<string[]>([]);
+  const { refreshAttention } = useNotificationsBadge();
+  // profiles.featured_badges (0188): null until the person chooses.
+  const [chosen, setChosen] = useState<string[] | null>(null);
   const [pointsOpen, setPointsOpen] = useState(false);
   const [levelsOpen, setLevelsOpen] = useState(false);
+
+  const closeCelebration = () => {
+    const key = celebrate[celebrateIndex];
+    if (key && session) {
+      seenRef.current = [...new Set([...seenRef.current, key])];
+      void markBadgesSeen(session.user.id, seenRef.current).then(refreshAttention);
+    }
+    if (celebrateIndex + 1 < celebrate.length) {
+      setCelebrateIndex(celebrateIndex + 1);
+    } else {
+      setCelebrate([]);
+      setCelebrateIndex(0);
+    }
+  };
+
+  const onPicture = data ? featuredBadges(data, chosen).map((b) => b.key) : [];
+  const togglePicture = async (key: string) => {
+    if (!data) return;
+    const result = toggleFeaturedBadge(data, chosen, key);
+    if ('full' in result) {
+      Alert.alert(t('achievements.pictureFull'));
+      return;
+    }
+    try {
+      setChosen(await setFeaturedBadges(supabase, result.keys));
+    } catch {
+      Alert.alert(t('common.somethingWentWrong'));
+    }
+  };
+
+  const celebrateKey = celebrate[celebrateIndex] ?? null;
+  const celebrateLevel = celebrateKey?.startsWith('level:') ? celebrateKey.slice(6) : null;
+  const celebrateBadge =
+    celebrateKey && !celebrateLevel ? (data?.badges.find((b) => b.key === celebrateKey) ?? null) : null;
 
   const gridWidth = Math.min(windowWidth, MaxContentWidth) - Spacing.three * 2;
   const tileWidth = Math.floor((gridWidth - Spacing.two * 2) / 3);
@@ -162,10 +216,20 @@ export default function AchievementsScreen() {
           setLoadFailed(false);
           const summary = summarise(counts);
           setData(summary);
-          // Opening the screen is what makes them no longer new, so the count
-          // on the Profile row clears the moment they have actually been seen.
-          const earned = summary.badges.filter((b) => b.earned).map((b) => b.key);
-          void markBadgesSeen(session.user.id, earned);
+          // What has not been shown yet gets its card; closing a card is what
+          // makes it seen, and clears it from the red number.
+          void readSeenBadges(session.user.id).then((seen) => {
+            if (cancelled) return;
+            seenRef.current = seen;
+            const queue = unseenCelebrations(summary, seen);
+            setCelebrateIndex(0);
+            setCelebrate(queue);
+          });
+          fetchProfile(supabase, session.user.id)
+            .then((p) => {
+              if (!cancelled) setChosen(p.featured_badges ?? null);
+            })
+            .catch(() => {});
         })
         .catch((err) => {
           // Never zeros: a screen full of noughts is a statement that this
@@ -496,6 +560,16 @@ export default function AchievementsScreen() {
                 </ThemedText>
               </View>
 
+              {openBadge.earned && (
+                <Pressable style={styles.pictureButton} onPress={() => togglePicture(openBadge.key)}>
+                  <ThemedText type="smallBold" style={styles.pictureButtonText}>
+                    {onPicture.includes(openBadge.key)
+                      ? t('achievements.removeFromPicture')
+                      : t('achievements.showOnPicture')}
+                  </ThemedText>
+                </Pressable>
+              )}
+
               <Pressable style={styles.sheetClose} onPress={() => setOpenBadge(null)}>
                 <ThemedText type="smallBold">{t('common.close')}</ThemedText>
               </Pressable>
@@ -503,12 +577,124 @@ export default function AchievementsScreen() {
           )}
         </SheetRoot>
       </Modal>
+
+      {/* One card per new badge or level. Never open together with the sheet
+          above: iOS puts a second modal behind the first (see ios_two_modals). */}
+      <Modal
+        visible={celebrateKey !== null && openBadge === null}
+        transparent
+        animationType="fade"
+        onRequestClose={closeCelebration}>
+        <View style={styles.celebrateBackdrop}>
+          <Confetti burst={celebrateIndex} />
+          {(celebrateLevel || celebrateBadge) && (
+            <ThemedView type="backgroundElement" style={styles.celebrateCard}>
+              <View
+                style={[
+                  styles.celebrateGlyph,
+                  { backgroundColor: celebrateBadge ? badgeMetal(celebrateBadge) : AMBER },
+                ]}>
+                <Ionicons
+                  name={celebrateBadge ? BADGE_ICONS[celebrateBadge.id] : 'medal'}
+                  size={36}
+                  color="#201603"
+                />
+              </View>
+              <ThemedText type="smallBold" style={styles.celebrateKind}>
+                {celebrateBadge ? t('achievements.celebrateBadge') : t('achievements.celebrateLevel')}
+              </ThemedText>
+              <ThemedText type="subtitle" style={styles.celebrateName}>
+                {celebrateBadge ? badgeLabel(t, celebrateBadge) : t(`achievements.level.${celebrateLevel}`)}
+              </ThemedText>
+              <ThemedText type="default" themeColor="textSecondary" style={styles.celebrateLine}>
+                {celebrateBadge
+                  ? t(`achievements.badge.${celebrateBadge.id}.need`)
+                  : t('achievements.celebrateLevelLine', { level: t(`achievements.level.${celebrateLevel}`) })}
+              </ThemedText>
+              {celebrateBadge && (
+                <ThemedText type="smallBold" style={styles.celebrateBonus}>
+                  {t('achievements.bonus', { points: celebrateBadge.bonus })}
+                </ThemedText>
+              )}
+              {celebrate.length > 1 && (
+                <ThemedText type="small" themeColor="textSecondary">
+                  {t('achievements.celebrateOf', { n: celebrateIndex + 1, total: celebrate.length })}
+                </ThemedText>
+              )}
+              {celebrateBadge && (
+                <Pressable style={styles.pictureButton} onPress={() => togglePicture(celebrateBadge.key)}>
+                  <ThemedText type="smallBold" style={styles.pictureButtonText}>
+                    {onPicture.includes(celebrateBadge.key)
+                      ? t('achievements.removeFromPicture')
+                      : t('achievements.showOnPicture')}
+                  </ThemedText>
+                </Pressable>
+              )}
+              <Pressable style={styles.celebrateNext} onPress={closeCelebration}>
+                <ThemedText type="smallBold" style={styles.celebrateNextText}>
+                  {celebrateIndex + 1 < celebrate.length
+                    ? t('achievements.celebrateNext')
+                    : t('achievements.celebrateClose')}
+                </ThemedText>
+              </Pressable>
+            </ThemedView>
+          )}
+        </View>
+      </Modal>
     </ThemedView>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1 },
+  celebrateBackdrop: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: Spacing.four,
+    backgroundColor: 'rgba(0,0,0,0.55)',
+  },
+  celebrateCard: {
+    width: '100%',
+    maxWidth: 360,
+    borderRadius: Spacing.three,
+    padding: Spacing.four,
+    alignItems: 'center',
+    gap: Spacing.two,
+    borderWidth: 1.5,
+    borderColor: AMBER,
+  },
+  celebrateGlyph: {
+    width: 76,
+    height: 76,
+    borderRadius: 38,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: Spacing.one,
+  },
+  celebrateKind: { color: AMBER },
+  celebrateName: { textAlign: 'center', fontSize: 24, lineHeight: 30 },
+  celebrateLine: { textAlign: 'center' },
+  celebrateBonus: { color: AMBER },
+  celebrateNext: {
+    marginTop: Spacing.two,
+    alignSelf: 'stretch',
+    alignItems: 'center',
+    paddingVertical: Spacing.two,
+    borderRadius: Spacing.two,
+    backgroundColor: AMBER,
+  },
+  celebrateNextText: { color: '#201603' },
+  pictureButton: {
+    alignSelf: 'stretch',
+    alignItems: 'center',
+    paddingVertical: Spacing.two,
+    borderRadius: Spacing.two,
+    borderWidth: 1,
+    borderColor: AMBER,
+    marginTop: Spacing.two,
+  },
+  pictureButtonText: { color: AMBER },
   safeArea: {
     flex: 1,
     width: '100%',

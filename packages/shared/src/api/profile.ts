@@ -244,6 +244,8 @@ export type Profile = {
    */
   locale: string | null;
   role: UserRole;
+  /** Badges chosen for the profile picture (0188); null = not chosen, show the top three. */
+  featured_badges: string[] | null;
 };
 
 /**
@@ -259,7 +261,7 @@ export type Profile = {
 export async function fetchProfile(client: SupabaseClient, userId: string): Promise<Profile> {
   const { data, error } = await client
     .from("profiles")
-    .select("id, username, display_name, bio, avatar_url, theme_preference, locale, role")
+    .select("id, username, display_name, bio, avatar_url, theme_preference, locale, role, featured_badges")
     .eq("id", userId)
     .single();
   if (error) throw error;
@@ -302,4 +304,11 @@ export async function updateProfile(
 ): Promise<void> {
   const { error } = await client.from("profiles").update(updates).eq("id", userId);
   if (error) throw error;
+}
+
+/** Saves the badges shown on your own picture (0188). At most three. */
+export async function setFeaturedBadges(client: SupabaseClient, keys: string[]): Promise<string[]> {
+  const { data, error } = await client.rpc("set_featured_badges", { p_keys: keys });
+  if (error) throw error;
+  return (data ?? []) as string[];
 }

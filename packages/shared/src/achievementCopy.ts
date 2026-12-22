@@ -37,6 +37,19 @@ export interface AchievementCopy {
   signedOut: string;
   notForThisAccount: string;
   title: string;
+  /** The confetti card for a new badge or level (2026-12-20). */
+  celebrateBadge: string;
+  celebrateLevel: string;
+  celebrateLevelLine: string;
+  celebrateOf: string;
+  celebrateNext: string;
+  celebrateClose: string;
+  /** Badges on the profile picture (0188). */
+  showOnPicture: string;
+  removeFromPicture: string;
+  onPicture: string;
+  pictureFull: string;
+  pictureNote: string;
   group: Record<BadgeGroup, string>;
   level: Record<LevelId, string>;
   line: Record<ScoreLineId, string>;
@@ -46,6 +59,17 @@ export interface AchievementCopy {
 export const ACHIEVEMENT_COPY: Record<"en" | "sv", AchievementCopy> = {
   en: {
     title: "Achievements",
+    celebrateBadge: "New badge!",
+    celebrateLevel: "New level!",
+    celebrateLevelLine: "You are now a {{level}}. Thank you for everything you add to the map.",
+    celebrateOf: "{{n}} of {{total}}",
+    celebrateNext: "Next",
+    celebrateClose: "Close",
+    showOnPicture: "Show on my picture",
+    removeFromPicture: "Remove from my picture",
+    onPicture: "On your picture",
+    pictureFull: "Your picture already shows three badges. Remove one first.",
+    pictureNote: "Up to three badges sit on your profile picture. Until you choose, your three best are shown.",
     levelNumber: "Level {{number}}",
     levelsTitle: "Levels",
     levelsLevel: "Level",
@@ -110,6 +134,17 @@ export const ACHIEVEMENT_COPY: Record<"en" | "sv", AchievementCopy> = {
   },
   sv: {
     title: "Utmärkelser",
+    celebrateBadge: "Ny utmärkelse!",
+    celebrateLevel: "Ny nivå!",
+    celebrateLevelLine: "Du är nu {{level}}. Tack för allt du bidrar med till kartan.",
+    celebrateOf: "{{n}} av {{total}}",
+    celebrateNext: "Nästa",
+    celebrateClose: "Stäng",
+    showOnPicture: "Visa på min bild",
+    removeFromPicture: "Ta bort från min bild",
+    onPicture: "På din bild",
+    pictureFull: "Din bild visar redan tre utmärkelser. Ta bort en först.",
+    pictureNote: "Upp till tre utmärkelser syns på din profilbild. Tills du väljer visas dina tre bästa.",
     levelNumber: "Nivå {{number}}",
     levelsTitle: "Nivåer",
     levelsLevel: "Nivå",

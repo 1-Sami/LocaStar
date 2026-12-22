@@ -1,6 +1,8 @@
 import {
   acknowledgeWarning,
-  badgeStates,
+  featuredBadges,
+  unseenCelebrations,
+  type BadgeState,
   levelFor,
   summarise,
   fetchMyAchievementCounts,
@@ -28,6 +30,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/avatar';
 import { LevelBadge } from '@/components/level-badge';
+import { FeaturedBadges } from '@/components/featured-badges';
 import { MenuRow, MENU_ROW_WIDTH } from '@/components/menu-row';
 import { Seal, WithSeal } from '@/components/seal';
 import { ThemedText } from '@/components/themed-text';
@@ -153,6 +156,8 @@ export default function ProfileScreen() {
   const [myRole, setMyRole] = useState<UserRole>('user');
   const [pendingFriendRequests, setPendingFriendRequests] = useState(0);
   const [newBadges, setNewBadges] = useState(0);
+  // Up to three earned badges on the picture's rim (0188, 2026-12-20).
+  const [pictureBadges, setPictureBadges] = useState<BadgeState[]>([]);
   const [myLevel, setMyLevel] = useState<LevelState | null>(null);
   // The shared account an organisation signs in with (its admin): no badges
   // or level, which reward a person's contributions (owner, 2026-12-19).
@@ -222,6 +227,7 @@ export default function ProfileScreen() {
           if (orgAccount) {
             setMyLevel(null);
             setNewBadges(0);
+            setPictureBadges([]);
             return;
           }
           const [counts, seen] = await Promise.all([
@@ -229,11 +235,11 @@ export default function ProfileScreen() {
             readSeenBadges(session.user.id),
           ]);
           if (cancelled) return;
-          setMyLevel(levelFor(summarise(counts).points));
-          const unseen = badgeStates(counts).filter(
-            (badge) => badge.earned && !seen.includes(badge.key)
-          );
-          setNewBadges(unseen.length);
+          const summary = summarise(counts);
+          setMyLevel(levelFor(summary.points));
+          // New badges and new levels alike: every achievement gets its card.
+          setNewBadges(unseenCelebrations(summary, seen).length);
+          setPictureBadges(featuredBadges(summary, profile.featured_badges));
         })
         .catch(() => {});
       return () => {
@@ -326,9 +332,12 @@ export default function ProfileScreen() {
           <Pressable onPress={() => router.push('/settings/profile-picture' as never)}>
             {/* The seal others see on your picture, and the gold ring, which only
                 large pictures get (2026-12-19). */}
-            <WithSeal mark={markForRole(myRole)} size={82}>
-              <Avatar url={avatarUrl} size={82} />
-            </WithSeal>
+            <View style={{ width: 82, height: 82 }}>
+              <WithSeal mark={markForRole(myRole)} size={82}>
+                <Avatar url={avatarUrl} size={82} />
+              </WithSeal>
+              <FeaturedBadges badges={pictureBadges} size={82} />
+            </View>
           </Pressable>
           <View style={styles.infoColumn}>
             <View style={styles.usernameRow}>

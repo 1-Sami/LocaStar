@@ -1,5 +1,10 @@
 import {
   respondToOrgInvitation,
+  fetchMyAchievementCounts,
+  fetchProfile,
+  setFeaturedBadges,
+  summarise,
+  toggleFeaturedBadge,
   removeReviewReply,
   replyToReview,
   acceptFriendRequest,
@@ -134,6 +139,19 @@ export const POST: APIRoute = async ({ request, cookies, redirect }) => {
       case 'remove-reply':
         await removeReviewReply(supabase, String(form.get('reviewId') ?? ''));
         return redirect(withParam(back, 'done', 'remove-reply'));
+
+      /* A badge on or off the profile picture (0188). The toggle is worked out
+         here from the real counts, so only earned badges can be added and three
+         is the most; a fourth just leaves the picture as it was. */
+      case 'feature-badge': {
+        const [counts, me] = await Promise.all([
+          fetchMyAchievementCounts(supabase),
+          fetchProfile(supabase, user.id),
+        ]);
+        const result = toggleFeaturedBadge(summarise(counts), me.featured_badges, String(form.get('key') ?? ''));
+        if (!('full' in result)) await setFeaturedBadges(supabase, result.keys);
+        return redirect(withParam(back, 'done', 'picture'));
+      }
 
       case 'org-invite-accept':
       case 'org-invite-decline':

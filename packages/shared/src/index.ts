@@ -80,8 +80,14 @@ export {
   BADGE_ICON_PATHS,
   BADGE_ICON_VIEWBOX,
   BADGE_METALS,
+  autoFeaturedBadges,
   badgeIconSvg,
   badgeMetal,
+  celebrationKeys,
+  featuredBadges,
+  levelKey,
+  toggleFeaturedBadge,
+  unseenCelebrations,
 } from "./badgeLook";
 export { createSupabaseClient } from "./supabaseClient";
 export {
@@ -221,6 +227,7 @@ export {
   fetchProfileStats,
   fetchMyReviews,
   fetchProfile,
+  setFeaturedBadges,
   fetchMyPrivateProfile,
   updateProfile,
   canEditAnyLocation,
