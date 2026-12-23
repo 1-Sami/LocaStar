@@ -1,4 +1,11 @@
-import { DarkTheme, DefaultTheme, Stack, ThemeProvider, usePathname } from 'expo-router';
+import {
+  DarkTheme,
+  DefaultTheme,
+  enableLegacyHeaderAppearance,
+  Stack,
+  ThemeProvider,
+  usePathname,
+} from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
@@ -26,6 +33,17 @@ SplashScreen.preventAutoHideAsync();
 // registered after the first render, and the errors most worth catching are
 // the ones that happen before anything has rendered at all.
 installCrashReporter();
+
+// Keeps the header we had before SDK 58. On iOS 26+ with Liquid Glass,
+// expo-router 58 makes a header with no background of its own transparent,
+// and the screen is then laid out from the very top. Nothing here sets a
+// header background, so on the first SDK 58 TestFlight build every pushed
+// screen (Settings, My lists, Notifications, Add) started under the status
+// bar, with its top row hidden behind the clock and the header drawn over it.
+// Android was unaffected. This must run before the first render. Expo marks
+// it deprecated; when it goes, the replacement is headerTransparent: false in
+// screenOptions plus a backgroundColor, which is the same opaque header.
+enableLegacyHeaderAppearance();
 
 function ThemedNavigation() {
   const { resolvedScheme } = useThemeMode();
