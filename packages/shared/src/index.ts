@@ -215,6 +215,7 @@ export {
   deleteReview,
   setReviewStatus,
   setReviewLiked,
+  countUserReviews,
 } from "./api/reviews";
 export type { Review, ReviewInput, ReviewPhoto, ReviewReportInput } from "./api/reviews";
 

@@ -144,6 +144,16 @@ export async function submitReview(client: SupabaseClient, input: ReviewInput): 
   return (data as { id: string }).id;
 }
 
+/** How many reviews this person has written, any status. Head-only: no rows come back. */
+export async function countUserReviews(client: SupabaseClient, userId: string): Promise<number> {
+  const { count, error } = await client
+    .from("reviews")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", userId);
+  if (error) throw error;
+  return count ?? 0;
+}
+
 export async function addReviewPhoto(client: SupabaseClient, reviewId: string, storagePath: string): Promise<void> {
   const { error } = await client.from("review_photos").insert({ review_id: reviewId, storage_path: storagePath });
   if (error) throw error;

@@ -39,6 +39,7 @@ import { ThemedView } from '@/components/themed-view';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { markBadgesSeen, readSeenBadges } from '@/lib/achievements-seen';
+import { maybeAskForStoreRating } from '@/lib/store-review';
 import { useNotificationsBadge } from '@/lib/notifications-context';
 import { useAuth } from '@/lib/auth-context';
 import { useSharedProfile } from '@/lib/profile-context';
@@ -171,6 +172,9 @@ export default function AchievementsScreen() {
     } else {
       setCelebrate([]);
       setCelebrateIndex(0);
+      // The last card closed: a good moment for the store rating popup, which
+      // decides for itself whether it is allowed to appear (store-review.ts).
+      void maybeAskForStoreRating(session?.user.created_at);
     }
   };
 

@@ -1,5 +1,6 @@
 import {
   addReviewPhoto,
+  countUserReviews,
   deleteReviewPhoto,
   fetchReviewPhotos,
   submitReview,
@@ -23,6 +24,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { reviewPhotoPath } from '@/lib/media-path';
 import { uploadImageToMedia } from '@/lib/media-upload';
 import { writeFailureMessage } from '@/lib/restriction';
+import { maybeAskForStoreRating } from '@/lib/store-review';
 import { supabase } from '@/lib/supabase';
 
 function StarPicker({ value, onChange }: { value: number; onChange: (rating: number) => void }) {
@@ -116,6 +118,17 @@ export default function WriteReviewScreen() {
       }
 
       router.back();
+
+      // A second review is the "this app is working for me" moment we agreed
+      // to ask for a store rating at (see store-review.ts). New reviews only:
+      // editing one is not a fresh good moment. Fire and forget.
+      if (!reviewId) {
+        const userId = session.user.id;
+        const createdAt = session.user.created_at;
+        countUserReviews(supabase, userId)
+          .then((count) => (count >= 2 ? maybeAskForStoreRating(createdAt) : undefined))
+          .catch(() => {});
+      }
     } catch (err) {
       console.error('Failed to submit review', err);
       setError(
