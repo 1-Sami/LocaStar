@@ -91,13 +91,17 @@ Three version strings, deliberately separate:
   value every live build already had. **Only change it when a build adds or
   changes native code**, and accept that installs on the old runtime stop
   receiving updates until they get the new binary.
-- **It is `"1.0.52"` since 2026-12-05** (Android versionCode 11, store 1.3.27;
-  iOS 1.3.27 build 4, live 2026-12-07), for `expo-image-manipulator`, which
-  shrinks photos before upload. Every install that has not updated from the
-  store since — Android up to versionCode 10, iOS up to build 3 — is on 1.0.51
-  and **gets no over-the-air update published from here on.** That is
-  intended: this JS imports a module those binaries lack and would crash them
-  on launch.
+- **It is `"1.0.53"` since 2026-12-24** (Android versionCode 12, iOS build 7,
+  both store 1.3.48, live 2026-12-24), for the Expo SDK 58 upgrade (React
+  Native 0.88, Xcode 27, which Apple requires for uploads from April 2027)
+  and `expo-store-review`. Installs still on 1.0.52 (Android versionCode 11,
+  iOS 1.3.27 build 4) or 1.0.51 **get no over-the-air update published from
+  here on.** That is intended: this JS imports modules those binaries lack
+  and would crash them on launch.
+- **Test a new binary by installing it over the store app, never fresh.**
+  Under pnpm, an upgrade install drew every Ionicons icon blank
+  (expo/expo#54134) while a fresh install looked perfect; see
+  `apps/mobile/assets/fonts/README.md`.
 
 **`APP_RELEASE` counts, it does not judge.** The last number runs all the way
 to 99 before the middle one moves: 1.3.98, 1.3.99, **1.4.0**. There is no
@@ -195,10 +199,17 @@ committed.
 
 ## Expo
 
-Read the exact versioned docs at https://docs.expo.dev/versions/v57.0.0/ before
-writing code against an Expo API. This SDK has moved a lot, and expo-router 57
+Read the exact versioned docs at https://docs.expo.dev/versions/v58.0.0/ before
+writing code against an Expo API. This SDK has moved a lot, and expo-router 58
 vendors its own react-navigation fork — hooks you expect from
 `@react-navigation/native` may not be exported.
+
+On iOS 26+, expo-router 58 makes any header without a background of its own
+transparent (Liquid Glass), so every pushed screen slid under the status bar.
+`enableLegacyHeaderAppearance()` in `src/app/_layout.tsx` keeps the old opaque
+header. It is deprecated; the replacement is `headerTransparent: false` plus a
+background on the Stack, and the header must be re-checked on an iPhone when
+it goes.
 
 New dependencies and `app.json` edits need the dev server fully restarted, not
 reloaded.
