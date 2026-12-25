@@ -977,5 +977,8 @@
     "cohostAskBody": "Medvärdar kan bjuda in och ta bort gäster och ändra evenemangets uppgifter och bilder.",
     "accept": "Tacka ja",
     "decline": "Tacka nej"
+  },
+  "a11y": {
+    "waitingInAdmin": "{{count}} väntar i Admin"
   }
 }

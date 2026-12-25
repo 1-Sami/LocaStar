@@ -977,5 +977,8 @@
     "cohostAskBody": "Co-hosts can invite and remove guests and edit the event's details and photos.",
     "accept": "Accept",
     "decline": "Decline"
+  },
+  "a11y": {
+    "waitingInAdmin": "{{count}} waiting in Admin"
   }
 }
