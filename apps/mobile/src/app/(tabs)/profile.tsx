@@ -33,7 +33,7 @@ import {
   type UserRole,
   type UserWarning,
 } from '@locastar/shared';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -81,7 +81,8 @@ import { supabase } from '@/lib/supabase';
  * header.
  */
 
-type Tab = 'liked' | 'bookmark' | 'shared' | 'lists' | 'reviews' | 'added';
+const TAB_KEYS = ['liked', 'bookmark', 'shared', 'lists', 'reviews', 'added'] as const;
+type Tab = (typeof TAB_KEYS)[number];
 
 // The mockup's colour for each tab's icon and underline.
 const TAB_COLOUR: Record<Tab, string> = {
@@ -120,7 +121,21 @@ export default function ProfileScreen() {
   const { unreadCount, refreshAttention } = useNotificationsBadge();
   const { bucketListIds, toggleBucketList } = useSaves();
 
-  const [tab, setTab] = useState<Tab>('liked');
+  /*
+   * ?tab=bookmark opens a tab directly — Home's "My bookmarks · See all" lands
+   * here, as the mockup links it. A new param switches the tab once, by
+   * adjusting state during render rather than in an effect, and then the
+   * person's own taps win.
+   */
+  const { tab: tabParam } = useLocalSearchParams<{ tab?: string }>();
+  const asTab = (v?: string): Tab | null => (v && (TAB_KEYS as readonly string[]).includes(v) ? (v as Tab) : null);
+  const [tab, setTab] = useState<Tab>(asTab(tabParam) ?? 'liked');
+  const [seenParam, setSeenParam] = useState(tabParam);
+  if (tabParam !== seenParam) {
+    setSeenParam(tabParam);
+    const next = asTab(tabParam);
+    if (next) setTab(next);
+  }
   const [likedKind, setLikedKind] = useState<'all' | 'places' | 'lists'>('all');
   const [addedKind, setAddedKind] = useState<'all' | 'places' | 'events'>('all');
   const [data, setData] = useState<Data>(EMPTY);

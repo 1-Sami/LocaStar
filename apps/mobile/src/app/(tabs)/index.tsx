@@ -90,8 +90,9 @@ export default function HomeScreen() {
   const [lists, setLists] = useState<Loadable<PublicList[]>>(EMPTY([]));
   const [town, setTown] = useState<string | null>(null);
   const [townChosen, setTownChosen] = useState<string | null>(null);
-  const [top10, setTop10] = useState<TopPlace[]>([]);
-  const [top10Cards, setTop10Cards] = useState<CardLocation[]>([]);
+  // Tagged with the town they are for, so a stale answer — or none yet — is
+  // simply not shown, rather than being cleared by a setState inside an effect.
+  const [top10Loaded, setTop10Loaded] = useState<{ town: string; cards: CardLocation[] } | null>(null);
   const [townPickerOpen, setTownPickerOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const season = currentSeason();
@@ -216,45 +217,26 @@ export default function HomeScreen() {
 
   useFocusEffect(useCallback(() => reload(), [reload]));
 
-  // Top 10 follows the town, not the focus: the town changes rarely.
+  // Top 10 follows the town, not the focus: the town changes rarely. It
+  // returns ids and scores; the cards need names, photos and categories.
   useEffect(() => {
-    if (!topTown) {
-      setTop10([]);
-      return;
-    }
+    if (!topTown) return;
     let cancelled = false;
     fetchTopPlacesInTown(supabase, topTown)
+      .then((rows: TopPlace[]) => (rows.length ? fetchLocationsByIds(supabase, rows.map((p) => p.id)) : []))
       .then((rows) => {
-        if (!cancelled) setTop10(rows);
+        if (!cancelled) setTop10Loaded({ town: topTown, cards: rows.map(toCard) });
       })
       .catch((err) => {
         console.error('Home: Top 10 failed to load', err);
         // Top 10 is a bonus row: hidden, not an error, when it cannot load.
-        if (!cancelled) setTop10([]);
+        if (!cancelled) setTop10Loaded({ town: topTown, cards: [] });
       });
     return () => {
       cancelled = true;
     };
-  }, [topTown]);
-
-  // Top 10 returns ids and scores; the cards need names, photos and categories.
-  useEffect(() => {
-    if (top10.length === 0) {
-      setTop10Cards([]);
-      return;
-    }
-    let cancelled = false;
-    fetchLocationsByIds(supabase, top10.map((p) => p.id))
-      .then((rows) => {
-        if (!cancelled) setTop10Cards(rows.map(toCard));
-      })
-      .catch(() => {
-        if (!cancelled) setTop10Cards([]);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [top10, toCard]);
+  }, [topTown, toCard]);
+  const top10Cards = top10Loaded && top10Loaded.town === topTown ? top10Loaded.cards : [];
 
   const heroes = useMemo(() => {
     const out: { location: CardLocation; label: 'pick' | 'ad' | null }[] = [];
@@ -385,7 +367,7 @@ export default function HomeScreen() {
 
         {section(t('redesign.events'), events, tileRow(events.rows.map(nearbyLocationToCard)), () => search({ kind: 'activity' }))}
 
-        {section(t('redesign.myBookmarks'), bookmarks, tileRow(bookmarks.rows), () => router.push('/favorites'))}
+        {section(t('redesign.myBookmarks'), bookmarks, tileRow(bookmarks.rows), () => router.navigate({ pathname: '/profile', params: { tab: 'bookmark' } }))}
 
         {top10Cards.length > 0 && topTown && (
           <View style={styles.section}>
