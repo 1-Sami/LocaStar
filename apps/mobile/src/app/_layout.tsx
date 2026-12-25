@@ -6,6 +6,13 @@ import {
   ThemeProvider,
   usePathname,
 } from 'expo-router';
+import {
+  Inter_400Regular,
+  Inter_500Medium,
+  Inter_600SemiBold,
+  Inter_700Bold,
+  useFonts,
+} from '@expo-google-fonts/inter';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
@@ -150,6 +157,11 @@ export default function RootLayout() {
   useEffect(() => {
     loadStoredLanguage();
   }, []);
+
+  // The redesign's typeface (constants/design.ts). Not awaited: until it is in,
+  // text falls back to the system font, which beats holding the splash screen
+  // on a slow first launch.
+  useFonts({ Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold });
 
   return (
     <AuthProvider>

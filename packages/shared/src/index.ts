@@ -432,3 +432,32 @@ export type {
   AdminPlaceRequest,
   RequestablePlace,
 } from "./api/organisations";
+
+export {
+  setRsvp,
+  cancelEvent,
+  removeLocationWithReason,
+  restoreLocation,
+  removeList,
+  restoreList,
+  markReportFixed,
+  submitBanAppeal,
+  fetchMyBanAppeals,
+  fetchOpenBanAppeals,
+  answerBanAppeal,
+  routeFeedback,
+  takeFeedback,
+  giveBackFeedback,
+  sendFeedbackToAdmin,
+  fetchTopPlacesInTown,
+  fetchWeeklyPick,
+  fetchMyAchievementCountsV2,
+} from "./api/redesign";
+export type {
+  Rsvp,
+  RemovalReason,
+  BanAppeal,
+  TopPlace,
+  WeeklyPick,
+  AchievementCountsV2,
+} from "./api/redesign";
