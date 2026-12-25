@@ -1091,6 +1091,9 @@ export default function LocationDetailScreen() {
         locationId: location.id,
         locationName: location.name,
         locationKind: location.kind,
+        // For the form's header: the picture and what kind of place it is.
+        image: photos[0]?.url ?? '',
+        category: location.category_slug ?? '',
         ...(myReview
           ? {
               reviewId: myReview.id,

@@ -1573,7 +1573,20 @@
     "makePrivate": "Gör privat",
     "deleteListQ": "Vill du radera listan?",
     "deleteListBody": "”{{list}}” försvinner för alla, även för dem som har sparat den eller fått den av en vän. Platserna finns kvar i Locastar.",
-    "createList": "Skapa lista"
+    "createList": "Skapa lista",
+    "pressAStar": "Tryck på en stjärna",
+    "ratingBad": "Dåligt",
+    "ratingNotSoGood": "Inte så bra",
+    "ratingOkay": "Okej",
+    "ratingGood": "Bra",
+    "ratingReallyGood": "Jättebra",
+    "reviewTitle": "Rubrik",
+    "inAFewWords": "Med några få ord",
+    "yourVisit": "Ditt besök",
+    "whatWasGood": "Vad var bra, och vad ska andra veta?",
+    "submitReview": "Skicka in recensionen",
+    "yourRating": "Ditt betyg",
+    "nOf5": "{{count}} av 5"
   },
   "badges": {
     "firstOnTheMap": {

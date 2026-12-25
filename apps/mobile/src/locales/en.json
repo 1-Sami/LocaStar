@@ -1573,7 +1573,20 @@
     "makePrivate": "Make private",
     "deleteListQ": "Delete this list?",
     "deleteListBody": "“{{list}}” will be gone for everyone, also for those who saved it or got it from a friend. The places stay in Locastar.",
-    "createList": "Create list"
+    "createList": "Create list",
+    "pressAStar": "Press a star",
+    "ratingBad": "Bad",
+    "ratingNotSoGood": "Not so good",
+    "ratingOkay": "Okay",
+    "ratingGood": "Good",
+    "ratingReallyGood": "Really good",
+    "reviewTitle": "Title",
+    "inAFewWords": "In a few words",
+    "yourVisit": "Your visit",
+    "whatWasGood": "What was good, and what should others know?",
+    "submitReview": "Submit review",
+    "yourRating": "Your rating",
+    "nOf5": "{{count}} of 5"
   },
   "badges": {
     "firstOnTheMap": {

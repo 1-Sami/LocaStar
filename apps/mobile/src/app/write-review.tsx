@@ -6,45 +6,40 @@ import {
   submitReview,
   type ReviewPhoto,
 } from '@locastar/shared';
-import { Ionicons } from '@expo/vector-icons';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { Image } from 'expo-image';
+import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { FieldHelp } from '@/components/field-help';
 import { PhotoPicker } from '@/components/photo-picker';
-import { STAR_COLOR } from '@/components/star-rating';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { MaxContentWidth, Spacing } from '@/constants/theme';
+import { Field, Input } from '@/components/redesign/form';
+import { StarIcon, StarOutlineIcon } from '@/components/redesign/icons';
+import { SheetButton } from '@/components/redesign/sheet';
+import { Fonts } from '@/constants/design';
+import { usePalette } from '@/hooks/use-palette';
 import { useAuth } from '@/lib/auth-context';
-import { useTheme } from '@/hooks/use-theme';
+import { categoryLabel } from '@/lib/categories';
 import { reviewPhotoPath } from '@/lib/media-path';
 import { uploadImageToMedia } from '@/lib/media-upload';
 import { writeFailureMessage } from '@/lib/restriction';
 import { maybeAskForStoreRating } from '@/lib/store-review';
 import { supabase } from '@/lib/supabase';
 
-function StarPicker({ value, onChange }: { value: number; onChange: (rating: number) => void }) {
-  return (
-    <View style={styles.starPickerRow}>
-      {[1, 2, 3, 4, 5].map((n) => (
-        <Pressable key={n} onPress={() => onChange(n)} hitSlop={6}>
-          <Ionicons name={n <= value ? 'star' : 'star-outline'} size={36} color={STAR_COLOR} />
-        </Pressable>
-      ))}
-    </View>
-  );
-}
-
+/*
+ * Writing or editing a review (mockup: PlaceReview, EventReview): the place at
+ * the top, five big stars with a word for each, then title, your visit and
+ * photos, all optional but the stars.
+ */
 export default function WriteReviewScreen() {
   const { t } = useTranslation();
-  const { locationId, locationName, locationKind, reviewId, rating, title, body } = useLocalSearchParams<{
+  const { locationId, locationName, locationKind, reviewId, rating, title, body, image, category } = useLocalSearchParams<{
     locationId: string;
     locationName?: string;
     locationKind?: string;
+    image?: string;
+    category?: string;
     reviewId?: string;
     rating?: string;
     title?: string;
@@ -52,7 +47,7 @@ export default function WriteReviewScreen() {
   }>();
   const router = useRouter();
   const { session } = useAuth();
-  const theme = useTheme();
+  const palette = usePalette();
 
   const [ratingValue, setRatingValue] = useState(rating ? Number(rating) : 0);
   const [titleValue, setTitleValue] = useState(title ?? '');
@@ -142,115 +137,92 @@ export default function WriteReviewScreen() {
     }
   };
 
+  const words = ['redesign.pressAStar', 'redesign.ratingBad', 'redesign.ratingNotSoGood', 'redesign.ratingOkay', 'redesign.ratingGood', 'redesign.ratingReallyGood'];
+
   return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea} edges={['bottom']}>
-        <ScrollView contentContainerStyle={styles.content}>
-          {locationName && (
-            <ThemedText type="small" themeColor="textSecondary">
-              {t('review.reviewing', { name: locationName })}
-            </ThemedText>
-          )}
+    <View style={[styles.screen, { backgroundColor: palette.background }]}>
+      <Stack.Screen options={{ title: reviewId ? t('redesign.editYourReview') : t('redesign.writeReview') }} />
+      <SafeAreaView style={styles.screen} edges={['bottom']}>
+        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+          {locationName ? (
+            <View style={styles.place}>
+              {image ? <Image source={{ uri: image }} style={styles.placeImage} contentFit="cover" /> : null}
+              <View style={{ flex: 1, gap: 1 }}>
+                <Text style={[styles.placeName, { color: palette.text }]} numberOfLines={2}>
+                  {locationName}
+                </Text>
+                {category ? (
+                  <Text style={[styles.small, { color: palette.textMuted }]}>{categoryLabel(t, category, t('form.otherCategory'))}</Text>
+                ) : null}
+              </View>
+            </View>
+          ) : null}
 
           {/* An activity takes its reviews with it when it ends. That is the
               point of them — they help somebody decide whether to go this
               week — but it should be said before the writing, not found out
               afterwards. */}
           {locationKind === 'activity' && (
-            <ThemedText type="small" themeColor="textSecondary">
-              {t('review.activityReviewIsTemporary')}
-            </ThemedText>
+            <Text style={[styles.small, { color: palette.textMuted }]}>{t('review.activityReviewIsTemporary')}</Text>
           )}
 
-          <StarPicker value={ratingValue} onChange={setRatingValue} />
+          <View accessibilityRole="radiogroup" accessibilityLabel={t('redesign.yourRating')} style={styles.stars}>
+            <View style={styles.starRow}>
+              {[1, 2, 3, 4, 5].map((n) => (
+                <Pressable
+                  key={n}
+                  onPress={() => setRatingValue(n)}
+                  accessibilityRole="radio"
+                  accessibilityState={{ checked: ratingValue === n }}
+                  accessibilityLabel={t('redesign.nOf5', { count: n })}
+                  style={styles.starHit}>
+                  {n <= ratingValue ? <StarIcon color={palette.accent} size={40} /> : <StarOutlineIcon color={palette.accent} size={40} />}
+                </Pressable>
+              ))}
+            </View>
+            <Text style={[styles.word, { color: ratingValue ? palette.text : palette.textMuted }]}>{t(words[ratingValue])}</Text>
+          </View>
 
-          <TextInput
-            value={titleValue}
-            onChangeText={setTitleValue}
-            placeholder={t('review.titlePlaceholder')}
-            placeholderTextColor={theme.textSecondary}
-            style={[styles.input, { color: theme.text, borderColor: theme.fieldBorder }]}
+          <Field label={`${t('redesign.reviewTitle')} ${t('redesign.optionalParen')}`}>
+            <Input value={titleValue} onChangeText={setTitleValue} placeholder={t('redesign.inAFewWords')} accessibilityLabel={t('redesign.reviewTitle')} />
+          </Field>
+          <Field label={`${t('redesign.yourVisit')} ${t('redesign.optionalParen')}`}>
+            <Input
+              value={bodyValue}
+              onChangeText={setBodyValue}
+              multiline
+              placeholder={t('redesign.whatWasGood')}
+              accessibilityLabel={t('redesign.yourVisit')}
+              style={{ height: 118 }}
+            />
+          </Field>
+          <Field label={`${t('redesign.photos')} ${t('redesign.optionalParen')}`} help={t('common.photoRights')}>
+            <PhotoPicker uris={displayUris} onChange={handlePhotosChange} />
+          </Field>
+
+          {error && <Text style={[styles.body, { color: palette.dangerText }]}>{error}</Text>}
+
+          <SheetButton
+            label={submitting ? t('review.submitting') : t('redesign.submitReview')}
+            enabled={ratingValue > 0 && !submitting}
+            onPress={handleSubmit}
           />
-          <TextInput
-            value={bodyValue}
-            onChangeText={setBodyValue}
-            placeholder={t('review.bodyPlaceholder')}
-            placeholderTextColor={theme.textSecondary}
-            style={[styles.input, styles.bodyInput, { color: theme.text, borderColor: theme.fieldBorder }]}
-            multiline
-          />
-
-          <FieldHelp text={t('common.photoRights')} label={t('review.addPhotos')} type="smallBold" style={styles.photoLabel} />
-          <PhotoPicker uris={displayUris} onChange={handlePhotosChange} />
-
-          {error && (
-            <ThemedText type="small" style={styles.errorText}>
-              {error}
-            </ThemedText>
-          )}
-
-          <Pressable
-            style={[styles.submitButton, (ratingValue === 0 || submitting) && styles.submitButtonDisabled]}
-            disabled={ratingValue === 0 || submitting}
-            onPress={handleSubmit}>
-            <ThemedText type="smallBold" style={styles.submitButtonText}>
-              {submitting ? t('review.submitting') : t('review.submit')}
-            </ThemedText>
-          </Pressable>
         </ScrollView>
       </SafeAreaView>
-    </ThemedView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  safeArea: {
-    flex: 1,
-    width: '100%',
-    maxWidth: MaxContentWidth,
-    alignSelf: 'center',
-  },
-  content: {
-    padding: Spacing.four,
-    gap: Spacing.three,
-  },
-  photoLabel: {
-    marginTop: -Spacing.one,
-  },
-  starPickerRow: {
-    flexDirection: 'row',
-    gap: Spacing.two,
-    marginVertical: Spacing.two,
-  },
-  input: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: Spacing.two,
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.two,
-    fontSize: 16,
-  },
-  bodyInput: {
-    height: 120,
-    textAlignVertical: 'top',
-  },
-  errorText: {
-    color: '#E05252',
-  },
-  submitButton: {
-    height: 48,
-    borderRadius: Spacing.five,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#14747A',
-    marginTop: Spacing.two,
-  },
-  submitButtonDisabled: {
-    opacity: 0.5,
-  },
-  submitButtonText: {
-    color: '#ffffff',
-  },
+  screen: { flex: 1 },
+  content: { paddingTop: 12, paddingHorizontal: 16, paddingBottom: 24, gap: 20 },
+  place: { flexDirection: 'row', alignItems: 'center', gap: 13 },
+  placeImage: { width: 56, height: 56, borderRadius: 13 },
+  placeName: { fontSize: 17, lineHeight: 23, fontFamily: Fonts.bold },
+  stars: { alignItems: 'center', gap: 8, paddingTop: 4, paddingBottom: 2 },
+  starRow: { flexDirection: 'row', gap: 4 },
+  starHit: { width: 54, height: 54, alignItems: 'center', justifyContent: 'center' },
+  word: { minHeight: 22, fontSize: 15, lineHeight: 22, fontFamily: Fonts.semibold },
+  body: { fontSize: 15, lineHeight: 21, fontFamily: Fonts.regular },
+  small: { fontSize: 14, lineHeight: 19, fontFamily: Fonts.regular },
 });
