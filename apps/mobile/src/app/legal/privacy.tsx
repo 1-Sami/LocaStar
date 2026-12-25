@@ -1,4 +1,5 @@
-import { PRIVACY_POLICY } from '@locastar/shared';
+import { legalDocument } from '@locastar/shared';
+import { useTranslation } from 'react-i18next';
 
 import { LegalDocumentScreen } from '@/components/legal-page';
 
@@ -8,5 +9,6 @@ import { LegalDocumentScreen } from '@/components/legal-page';
  * there and the copy here have to be the same copy — not two that agree today.
  */
 export default function PrivacyPolicyScreen() {
-  return <LegalDocumentScreen document={PRIVACY_POLICY} />;
+  const { i18n } = useTranslation();
+  return <LegalDocumentScreen document={legalDocument('privacy', i18n.language)} />;
 }

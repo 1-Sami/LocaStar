@@ -1,4 +1,5 @@
-import { DELETE_ACCOUNT_INFO } from '@locastar/shared';
+import { legalDocument } from '@locastar/shared';
+import { useTranslation } from 'react-i18next';
 
 import { LegalDocumentScreen } from '@/components/legal-page';
 
@@ -7,5 +8,6 @@ import { LegalDocumentScreen } from '@/components/legal-page';
  * once and blocked a review. The website serves the same document.
  */
 export default function DeleteAccountInfoScreen() {
-  return <LegalDocumentScreen document={DELETE_ACCOUNT_INFO} />;
+  const { i18n } = useTranslation();
+  return <LegalDocumentScreen document={legalDocument('delete-account', i18n.language)} />;
 }

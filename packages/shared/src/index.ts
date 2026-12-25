@@ -4,6 +4,7 @@ export type { AboutCopy } from "./about";
 export { USERNAME_MIN_LENGTH, USERNAME_MAX_LENGTH, USERNAME_PATTERN, isValidUsername } from "./username";
 export { PRIVACY_POLICY, TERMS_OF_SERVICE, DELETE_ACCOUNT_INFO, LEGAL_DOCUMENTS } from "./legal";
 export type { LegalDocument, LegalSectionContent, LegalBlock } from "./legal";
+export { PRIVACY_POLICY_SV, TERMS_OF_SERVICE_SV, DELETE_ACCOUNT_INFO_SV, legalDocument } from "./legal-sv";
 export { fetchSearchResults, SearchPageOutOfRange } from "./api/siteSearch";
 export type { SearchParams, SearchResult, SearchResponse } from "./api/siteSearch";
 export {

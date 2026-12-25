@@ -1881,7 +1881,8 @@
     "forgotSentBody": "Om det finns ett konto för {{email}} har vi skickat en länk till det. Titta i skräpposten också.",
     "passwordChangedTitle": "Ditt lösenord är ändrat",
     "passwordChangedBody": "Du kan logga in med det nu.",
-    "consentLoginBefore": "Genom att logga in godkänner du våra "
+    "consentLoginBefore": "Genom att logga in godkänner du våra ",
+    "lastUpdated": "Senast uppdaterad {{date}}"
   },
   "badges": {
     "firstOnTheMap": {

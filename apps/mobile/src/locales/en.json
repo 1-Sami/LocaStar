@@ -1881,7 +1881,8 @@
     "forgotSentBody": "If there is an account for {{email}}, we have sent a link to it. Look in your spam folder too.",
     "passwordChangedTitle": "Your password is changed",
     "passwordChangedBody": "You can log in with it now.",
-    "consentLoginBefore": "By logging in you agree to our "
+    "consentLoginBefore": "By logging in you agree to our ",
+    "lastUpdated": "Last updated {{date}}"
   },
   "badges": {
     "firstOnTheMap": {

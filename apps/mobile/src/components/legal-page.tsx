@@ -1,5 +1,7 @@
 import type { LegalDocument } from '@locastar/shared';
 import { useRef, type ComponentRef, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Stack } from 'expo-router';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -19,6 +21,7 @@ import { usePalette } from '@/hooks/use-palette';
  */
 export function LegalDocumentScreen({ document }: { document: LegalDocument }) {
   const palette = usePalette();
+  const { t } = useTranslation();
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   // Where each section starts, filled in as they lay out.
   const offsets = useRef<number[]>([]);
@@ -31,9 +34,10 @@ export function LegalDocumentScreen({ document }: { document: LegalDocument }) {
 
   return (
     <View style={[styles.screen, { backgroundColor: palette.background }]}>
+      <Stack.Screen options={{ title: document.title }} />
       <SafeAreaView style={styles.screen} edges={['bottom']}>
         <ScrollView ref={scroll} contentContainerStyle={styles.content}>
-          <Text style={[styles.small, { color: palette.textMuted }]}>Last updated {document.lastUpdated}</Text>
+          <Text style={[styles.small, { color: palette.textMuted }]}>{t('redesign.lastUpdated', { date: document.lastUpdated })}</Text>
 
           {/* Only worth it on the long documents; the account-deletion page is short. */}
           {document.sections.length >= 4 && (
