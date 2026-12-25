@@ -62,9 +62,15 @@ type SheetProps = {
   onDismissed?: () => void;
   /** For sheets with text fields: lifts above the keyboard and scrolls. */
   form?: boolean;
+  /**
+   * Drawn inside the current window instead of as a Modal of its own: for a
+   * sheet opened over something that is already a Modal (the photo viewer),
+   * where a second Modal would land behind the first on iOS.
+   */
+  inline?: boolean;
 };
 
-export function Sheet({ visible, onClose, title, children, onDismissed, form }: SheetProps) {
+export function Sheet({ visible, onClose, title, children, onDismissed, form, inline }: SheetProps) {
   const palette = usePalette();
   const insets = useSafeAreaInsets();
   const { t } = useTranslation();
@@ -96,6 +102,16 @@ export function Sheet({ visible, onClose, title, children, onDismissed, form }: 
       )}
     </View>
   );
+
+  if (inline) {
+    if (!visible) return null;
+    return (
+      <View style={[StyleSheet.absoluteFill, styles.backdrop, { backgroundColor: palette.sheetScrim }]}>
+        <Pressable style={styles.tapOut} onPress={onClose} accessibilityLabel={t('redesign.close')} />
+        {body}
+      </View>
+    );
+  }
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} onDismiss={onDismissed}>

@@ -61,12 +61,10 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useBlockAndReport } from '@/lib/block-and-report';
 import { useBlockedUsers } from '@/lib/blocked-users-context';
 import { AddToListModal } from '@/components/add-to-list-modal';
-import { ClaimBusinessModal } from '@/components/claim-business-modal';
 import { EventGuests, type EventRole } from '@/components/event-guests';
 import { LevelBadge } from '@/components/level-badge';
 import { Seal, WithSeal } from '@/components/seal';
 import { LocationPhoto } from '@/components/location-photo';
-import { ReportModal } from '@/components/report-modal';
 import { ShareModal } from '@/components/share-modal';
 import { STAR_COLOR, StarRating } from '@/components/star-rating';
 import { ThemedText } from '@/components/themed-text';
@@ -82,6 +80,7 @@ import {
   ChevronDownIcon,
   ChevronUpIcon,
   ClaimIcon,
+  CloseIcon,
   ClockIcon,
   FlagIcon,
   GlobeIcon,
@@ -94,6 +93,7 @@ import {
   NavigateIcon,
   PencilIcon,
   PhoneIcon,
+  PhotoIcon,
   PhotosIcon,
   RemoveNameIcon,
   ShareIcon,
@@ -103,6 +103,8 @@ import {
   TrashIcon,
   VerifiedIcon,
 } from '@/components/redesign/icons';
+import { ClaimSheet } from '@/components/redesign/claim-sheet';
+import { ReportSheet } from '@/components/redesign/report-sheet';
 import { ReviewArticle } from '@/components/redesign/review-article';
 import { ConfirmDialog, RadioRow, Sheet, SheetButton, SheetRow, SheetSection, useSheetHandoff } from '@/components/redesign/sheet';
 import { Fonts } from '@/constants/design';
@@ -405,6 +407,10 @@ export default function LocationDetailScreen() {
   const [removeNameVisible, setRemoveNameVisible] = useState(false);
   // The title of the "your account is restricted" dialog when one is up.
   const [lockTitle, setLockTitle] = useState<string | null>(null);
+  const [photoMenuOpen, setPhotoMenuOpen] = useState(false);
+  // Read once: the clock may not be called during render, and a page left
+  // open across the end of the 48 hours only loses the button on next open.
+  const [openedAt] = useState(() => Date.now());
 
   useFocusEffect(
     useCallback(() => {
@@ -582,7 +588,7 @@ export default function LocationDetailScreen() {
     location.kind === 'place' && location.created_at
       ? new Date(Date.parse(location.created_at) + 48 * 60 * 60 * 1000)
       : null;
-  const withinEditWindow = !editWindowEnds || Date.now() < editWindowEnds.getTime();
+  const withinEditWindow = !editWindowEnds || openedAt < editWindowEnds.getTime();
   const canEditLocation =
     staffMayEdit ||
     orgPowers ||
@@ -618,7 +624,6 @@ export default function LocationDetailScreen() {
    * refuses the moderator buttons — showing them would only produce an error.
    */
   const staffActsHere = location.visibility !== 'private' || eventRole === null;
-  const canDeleteLocation = (isAdmin && staffActsHere) || ownsPrivateActivity || ownsPastActivity;
 
   const websiteUrl = websiteHref(location.website);
   const websiteLabel = websiteUrl ? websiteText(websiteUrl) : null;
@@ -958,16 +963,6 @@ export default function LocationDetailScreen() {
     }
   };
 
-  const handleRemoveCreatorCredit = async () => {
-    const confirmed = await confirmAsync(
-      t('location.removeCreatorTitle'),
-      t('location.removeCreatorBody'),
-      t('location.removeAction')
-    );
-    if (!confirmed) return;
-    await setLocationCreatorVisible(supabase, location.id, false);
-    setLocation((current) => (current ? { ...current, creator_visible: false, creator_username: null } : current));
-  };
 
   const handleOpenClaim = () => {
     setMenuVisible(false);
@@ -1741,10 +1736,9 @@ export default function LocationDetailScreen() {
         onCancel={() => setLockTitle(null)}
       />
 
-      <ReportModal
+      <ReportSheet
         visible={locationReportVisible}
-        title={t('location.reportLocationTitle')}
-        confirmationText={t('location.reportLocationConfirm')}
+        title={isActivity ? t('redesign.reportEvent') : t('redesign.reportPlace')}
         onClose={() => setLocationReportVisible(false)}
         onSubmit={async (reason, details) => {
           if (!session) return;
@@ -1757,11 +1751,9 @@ export default function LocationDetailScreen() {
         }}
       />
 
-      <ReportModal
+      <ReportSheet
         visible={reportingReviewId !== null}
-        title={t('location.reportReviewTitle')}
-        confirmationText={t('location.reportReviewConfirm')}
-        target="review"
+        title={t('redesign.reportThisReview')}
         onClose={() => setReportingReviewId(null)}
         /* The photos the review carries, shown inside the sheet. Reporting a
            review because of its picture meant describing the picture from
@@ -1785,16 +1777,15 @@ export default function LocationDetailScreen() {
               ))}
           </ScrollView>
         )}
-      </ReportModal>
+      </ReportSheet>
 
       {/* Reporting one photo, from the viewer it is open in.
           A photo belongs either to the place or to a review, so the report goes
           into whichever queue already owns it — carrying the photo's id so the
           moderator sees the picture instead of being told to go and find it. */}
-      <ReportModal
+      <ReportSheet
         visible={reportingPhoto !== null}
-        title={t('location.reportPhotoTitle')}
-        confirmationText={t('location.reportPhotoConfirm')}
+        title={t('redesign.reportThisPhoto')}
         onClose={() => setReportingPhoto(null)}
         onSubmit={async (reason, details) => {
           if (!session || !reportingPhoto) return;
@@ -1823,7 +1814,7 @@ export default function LocationDetailScreen() {
         {reportingPhoto && (
           <Image source={{ uri: reportingPhoto.url }} style={styles.reportPhotoThumb} contentFit="cover" />
         )}
-      </ReportModal>
+      </ReportSheet>
 
       <ShareModal
         visible={shareVisible}
@@ -1856,8 +1847,9 @@ export default function LocationDetailScreen() {
         />
       )}
 
-      <ClaimBusinessModal
+      <ClaimSheet
         visible={claimVisible}
+        isEvent={isActivity}
         onClose={() => setClaimVisible(false)}
         onSubmit={async (verificationNotes) => {
           if (!session) return;
@@ -1905,7 +1897,8 @@ export default function LocationDetailScreen() {
       <Modal
         visible={viewerIndex !== null}
         animationType="fade"
-        onRequestClose={() => setViewerIndex(null)}
+        // Android back closes the photo menu first, then the viewer.
+        onRequestClose={() => (photoMenuOpen ? setPhotoMenuOpen(false) : setViewerIndex(null))}
         onDismiss={handleViewerDismiss}
         supportedOrientations={['portrait', 'landscape']}>
         {/* A Modal is its own native window, so gestures inside it need a
@@ -1953,117 +1946,106 @@ export default function LocationDetailScreen() {
             ))}
           </ScrollView>
 
-          {/* Both pinned to the picture's corners rather than the screen's, so
-              they read as belonging to the photo. The inset is clamped to the
-              safe area at the top: a wide picture on a tall screen would
-              otherwise put the close button under the notch. */}
-          <Pressable
-            style={[
-              styles.viewerCloseButton,
-              styles.viewerCloseFloating,
-              { top: Math.max(photoInset.y + Spacing.two, insets.top + Spacing.two), right: photoInset.x + Spacing.two },
-            ]}
-            onPress={() => setViewerIndex(null)}
-            hitSlop={12}>
-            <Ionicons name="close" size={24} color="#ffffff" />
-          </Pressable>
-
-          <ThemedText
-            type="smallBold"
-            style={[
-              styles.viewerCount,
-              { bottom: photoInset.y + Spacing.two, right: photoInset.x + Spacing.two },
-            ]}>
-            {(viewerIndex ?? 0) + 1} / {photos.length}
-          </ThemedText>
-
-          <SafeAreaView style={styles.viewerFooter} edges={['bottom']} pointerEvents="box-none">
-            {/* Who took it and a way to complain about it, on the photo itself.
-                Reporting used to mean leaving the viewer, scrolling the reviews
-                to find the one this picture hangs off, and reporting that —
-                which on a place with a hundred reviews is a search. */}
-            {/* Credit sits on its own line, aligned right, so it reads as a
-                caption on the photo rather than as a label for the buttons. */}
-            {viewerPhoto?.uploaderName && (
-              <ThemedText type="small" style={styles.viewerCredit}>
-                {t('location.photoAddedBy', { name: viewerPhoto.uploaderName })}
-              </ThemedText>
+          {/* Close on the left and More on the right, over the top of the
+              picture (mockup: the photo viewer on Place). Clamped to the safe
+              area so neither ends up under the notch. */}
+          <View style={[s.viewerTop, { top: Math.max(photoInset.y, insets.top) + 8 }]} pointerEvents="box-none">
+            <Pressable
+              onPress={() => setViewerIndex(null)}
+              accessibilityRole="button"
+              accessibilityLabel={t('redesign.close')}
+              style={[s.viewerButton, { backgroundColor: palette.scrim }]}>
+              <CloseIcon color="#FFFFFF" size={21} />
+            </Pressable>
+            {viewerPhoto && (canPromoteCurrentPhoto || canReportCurrentPhoto || canDeleteCurrentPhoto) && (
+              <Pressable
+                onPress={() => setPhotoMenuOpen(true)}
+                accessibilityRole="button"
+                accessibilityLabel={t('redesign.more')}
+                style={[s.viewerButton, { backgroundColor: palette.scrim }]}>
+                <MoreIcon color="#FFFFFF" />
+              </Pressable>
             )}
+          </View>
 
-            {/* The moderator's two actions share a line, pushed to opposite
-                ends. Delete used to sit on the row below beside Report and
-                Block, and three pills did not fit — Block was cut off at the
-                screen edge. Up here it also stays as far from Report as the
-                row allows, which is the point: it is the only control in the
-                viewer that destroys anything. */}
-            {(canDeleteCurrentPhoto || canPromoteCurrentPhoto) && !viewerPhoto?.removedAt && (
-              <View style={styles.viewerModRow} pointerEvents="box-none">
-                {canDeleteCurrentPhoto ? (
-                  <Pressable style={styles.deletePhotoButton} onPress={handleDeletePhoto}>
-                    <Ionicons name="trash-outline" size={13} color="#ffffff" />
-                    <ThemedText type="smallBold" style={styles.deletePhotoText}>
-                      {t('location.deletePhoto')}
-                    </ThemedText>
-                  </Pressable>
-                ) : (
-                  <View />
-                )}
-                {canPromoteCurrentPhoto && (
-                  <Pressable style={styles.makeCoverButton} onPress={handleMakeCover}>
-                    <Ionicons name="star" size={13} color="#000000" />
-                    <ThemedText type="smallBold" style={styles.makeCoverText}>
-                      {t('location.makeCoverPhoto')}
-                    </ThemedText>
-                  </Pressable>
-                )}
-              </View>
-            )}
-
-            {/* Only a moderator ever sees a trashed photo at all — everyone
-                else has it filtered out before it reaches the gallery. */}
-            {canDeleteCurrentPhoto && viewerPhoto?.removedAt && (
-              <View style={styles.viewerCoverRow} pointerEvents="box-none">
-                <Pressable style={styles.makeCoverButton} onPress={handleRestorePhoto}>
-                  <Ionicons name="arrow-undo" size={13} color="#000000" />
-                  <ThemedText type="smallBold" style={styles.makeCoverText}>
-                    {t('admin.restore')}
-                  </ThemedText>
-                </Pressable>
-              </View>
-            )}
-
-            {/* Delete on the far left, away from the pair on the right. It is
-                the one control here that destroys something, and it should not
-                sit a thumb's width from Report. */}
-            <View style={styles.viewerActionRow} pointerEvents="box-none">
-              <View style={styles.viewerActionRight} pointerEvents="box-none">
-                {canReportCurrentPhoto && (
-                  <Pressable
-                    style={styles.reportPhotoButton}
-                    onPress={() => viewerPhoto && reportPhotoFromViewer(viewerPhoto)}
-                    hitSlop={8}>
-                    <Ionicons name="flag" size={13} color="#ffffff" />
-                    <ThemedText type="smallBold" style={styles.reportPhotoText}>
-                      {t('location.reportPhoto')}
-                    </ThemedText>
-                  </Pressable>
-                )}
-                {/* Same pairing as on a review: whoever can report this photo
-                    can also stop seeing its uploader entirely. */}
-                {canReportCurrentPhoto && viewerPhoto?.uploaderId && (
-                  <Pressable
-                    style={styles.reportPhotoButton}
-                    onPress={() => handleBlockPhotoUploader(viewerPhoto)}
-                    hitSlop={8}>
-                    <Ionicons name="ban" size={13} color="#ffffff" />
-                    <ThemedText type="smallBold" style={styles.reportPhotoText}>
-                      {t('safety.blockUser')}
-                    </ThemedText>
-                  </Pressable>
-                )}
-              </View>
-            </View>
+          <SafeAreaView style={s.viewerBottom} edges={['bottom']} pointerEvents="none">
+            <Text style={s.viewerCredit} numberOfLines={1}>
+              {viewerPhoto?.uploaderName ? t('redesign.addedBy', { name: viewerPhoto.uploaderName }) : ''}
+            </Text>
+            <Text style={s.viewerCredit}>
+              {(viewerIndex ?? 0) + 1}/{photos.length}
+            </Text>
           </SafeAreaView>
+
+          {/* Inside the viewer's own window: a second Modal would open behind it on iOS. */}
+          <Sheet
+            inline
+            visible={photoMenuOpen}
+            onClose={() => setPhotoMenuOpen(false)}
+            title={
+              viewerPhoto?.uploaderName ? t('redesign.photoBy', { name: viewerPhoto.uploaderName }) : t('redesign.photo')
+            }>
+            {canPromoteCurrentPhoto && !viewerPhoto?.removedAt && (
+              <SheetRow
+                first
+                icon={<PhotoIcon color={palette.text} />}
+                label={t('redesign.makeCoverPhoto')}
+                onPress={() => {
+                  setPhotoMenuOpen(false);
+                  void handleMakeCover();
+                }}
+              />
+            )}
+            {canReportCurrentPhoto && (
+              <SheetRow
+                first={!canPromoteCurrentPhoto}
+                icon={<FlagIcon color={palette.text} />}
+                label={t('redesign.reportPhoto')}
+                onPress={() => {
+                  setPhotoMenuOpen(false);
+                  if (viewerPhoto) reportPhotoFromViewer(viewerPhoto);
+                }}
+              />
+            )}
+            {canReportCurrentPhoto && viewerPhoto?.uploaderId && (
+              <SheetRow
+                icon={<BlockIcon color={palette.text} />}
+                label={t('redesign.blockName', { name: viewerPhoto.uploaderName ?? '' })}
+                onPress={() => {
+                  setPhotoMenuOpen(false);
+                  void handleBlockPhotoUploader(viewerPhoto);
+                }}
+              />
+            )}
+            {canDeleteCurrentPhoto && (
+              <>
+                <SheetSection label={t('redesign.adminsAndAmbassadors')} />
+                {viewerPhoto?.removedAt ? (
+                  // Only a moderator ever sees a trashed photo at all.
+                  <SheetRow
+                    first
+                    icon={<PhotoIcon color={palette.text} />}
+                    label={t('admin.restore')}
+                    onPress={() => {
+                      setPhotoMenuOpen(false);
+                      void handleRestorePhoto();
+                    }}
+                  />
+                ) : (
+                  <SheetRow
+                    first
+                    danger
+                    icon={<TrashIcon color={palette.dangerText} />}
+                    label={t('redesign.deletePhoto')}
+                    onPress={() => {
+                      setPhotoMenuOpen(false);
+                      void handleDeletePhoto();
+                    }}
+                  />
+                )}
+              </>
+            )}
+          </Sheet>
         </GestureHandlerRootView>
       </Modal>
     </View>
@@ -2881,6 +2863,18 @@ const s = StyleSheet.create({
   sortText: { fontSize: 14, fontFamily: Fonts.semibold },
   deleteLink: { alignSelf: 'center', paddingVertical: 12 },
   deleteText: { fontSize: 15, fontFamily: Fonts.semibold },
+  viewerTop: { position: 'absolute', left: 12, right: 12, flexDirection: 'row', justifyContent: 'space-between' },
+  viewerButton: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  viewerBottom: {
+    position: 'absolute',
+    left: 16,
+    right: 16,
+    bottom: 12,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: 12,
+  },
+  viewerCredit: { flexShrink: 1, color: '#FFFFFF', fontSize: 14, fontFamily: Fonts.semibold },
   sheetBody: { marginBottom: 14, fontSize: 15, lineHeight: 22, fontFamily: Fonts.regular },
   sheetLabel: { marginBottom: 9, fontSize: 15, lineHeight: 20, fontFamily: Fonts.semibold },
   sheetHint: { marginTop: 10, marginBottom: 16, fontSize: 14, lineHeight: 20, fontFamily: Fonts.regular },
