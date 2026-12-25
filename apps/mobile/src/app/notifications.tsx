@@ -1,67 +1,84 @@
 import {
+  acknowledgeWarning,
   deleteAllNotifications,
   deleteNotification,
+  fetchLocationsByIds,
   fetchNotifications,
-  fetchProfileStats,
-  markAllNotificationsRead,
+  fetchWarningsForUser,
   markNotificationRead,
   respondToRoleInvitation,
   type Notification,
-  type ProfileStats,
+  type SavedLocation,
+  type UserWarning,
 } from '@locastar/shared';
-import { Ionicons } from '@expo/vector-icons';
-import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { Image } from 'expo-image';
+import { Stack, useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useState, type ReactElement } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import Svg, { Path } from 'react-native-svg';
 
+import { BellIcon, CloseIcon } from '@/components/redesign/icons';
+import { ConfirmDialog, SheetButton } from '@/components/redesign/sheet';
 import { Seal } from '@/components/seal';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { MaxContentWidth, Spacing } from '@/constants/theme';
+import { Fonts } from '@/constants/design';
+import { usePalette } from '@/hooks/use-palette';
 import { useAuth } from '@/lib/auth-context';
-import { confirmAsync } from '@/lib/confirm';
+import { photoUrl } from '@/lib/location-adapters';
 import { useNotificationsBadge } from '@/lib/notifications-context';
 import { useSharedProfile } from '@/lib/profile-context';
 import { supabase } from '@/lib/supabase';
 
+/*
+ * Notifications (mockup: Notifications and its variants). One card each: the
+ * place's picture, a sentence with the names in bold, when, and a dot until
+ * it has been opened. Becoming an Ambassador, the invitation to, and a
+ * warning from the team get cards of their own. Each × deletes at once, as
+ * in the mockup; "Delete all" asks first.
+ */
 export default function NotificationsScreen() {
   const { session } = useAuth();
   const router = useRouter();
-  const { t } = useTranslation();
+  const palette = usePalette();
+  const { t, i18n } = useTranslation();
   const { refreshUnreadCount } = useNotificationsBadge();
   const { refreshProfile } = useSharedProfile();
-  // The invitation being answered, so its buttons cannot be pressed twice.
-  const [answering, setAnswering] = useState<string | null>(null);
-  const [answerFailed, setAnswerFailed] = useState<string | null>(null);
   const [notifications, setNotifications] = useState<Notification[]>([]);
+  const [places, setPlaces] = useState<Map<string, SavedLocation>>(new Map());
+  const [warnings, setWarnings] = useState<UserWarning[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
-  // The invitee's own numbers, shown on the Ambassador invitation: the reason
-  // they were asked, in their own figures. Only fetched when one is waiting.
-  const [myStats, setMyStats] = useState<ProfileStats | null>(null);
+  const [answering, setAnswering] = useState<string | null>(null);
+  const [answerFailed, setAnswerFailed] = useState<string | null>(null);
+  const [deleteAllAsk, setDeleteAllAsk] = useState(false);
+  // When the list was read: "today" and "yesterday" are asked of this, not of the clock.
+  const [loadedAt, setLoadedAt] = useState(0);
 
   const reload = useCallback(() => {
     if (!session) return;
-    setLoading(true);
     setLoadFailed(false);
     fetchNotifications(supabase, session.user.id)
-      .then((rows) => {
+      .then(async (rows) => {
         setNotifications(rows);
-        if (rows.some((n) => n.type === 'role_invite')) {
-          fetchProfileStats(supabase, session.user.id)
-            .then(setMyStats)
-            .catch(() => {});
-        }
+        setLoadedAt(Date.now());
+        // One query for every picture and for which shares are invitations.
+        const ids = Array.from(
+          new Set(rows.map((n) => (n.payload as { location_id?: string }).location_id).filter((id): id is string => Boolean(id)))
+        );
+        const found = await fetchLocationsByIds(supabase, ids).catch(() => []);
+        setPlaces(new Map(found.map((p) => [p.location_id, p])));
       })
       .catch((err) => {
-        // Emptying the list renders as "no notifications yet", which is a
-        // different and untrue statement.
+        // An empty list would say "no notifications", which is a different and untrue thing.
         console.error('Failed to load notifications', err);
         setLoadFailed(true);
       })
       .finally(() => setLoading(false));
+    fetchWarningsForUser(supabase, session.user.id)
+      .then((rows) => setWarnings(rows.filter((w) => !w.acknowledgedAt)))
+      .catch(() => {});
   }, [session]);
 
   useFocusEffect(
@@ -71,425 +88,381 @@ export default function NotificationsScreen() {
     }, [reload, refreshUnreadCount])
   );
 
-  const handleOpen = async (notification: Notification) => {
-    if (!notification.readAt) {
-      markNotificationRead(supabase, notification.id).catch(() => {});
-      setNotifications((current) =>
-        current.map((n) => (n.id === notification.id ? { ...n, readAt: new Date().toISOString() } : n))
-      );
+  const when = (iso: string) => {
+    const d = new Date(iso);
+    const locale = i18n.language === 'sv' ? 'sv-SE' : 'en-GB';
+    const time = d.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
+    const day = (ms: number) => Math.floor((ms - new Date(ms).getTimezoneOffset() * 60000) / 86400000);
+    const diff = day(loadedAt) - day(d.getTime());
+    if (diff === 0) return t('redesign.todayAt', { time });
+    if (diff === 1) return t('redesign.yesterdayAt', { time });
+    return `${d.toLocaleDateString(locale, { day: 'numeric', month: 'short' })} ${time}`;
+  };
+
+  const open = (n: Notification) => {
+    if (!n.readAt) {
+      markNotificationRead(supabase, n.id).catch(() => {});
+      setNotifications((cur) => cur.map((x) => (x.id === n.id ? { ...x, readAt: new Date().toISOString() } : x)));
       refreshUnreadCount();
     }
-    // A role grant has nowhere to navigate — reading it is the whole point —
-    // and an invitation is answered with its own buttons, not by opening it.
-    if (notification.type === 'role_granted' || notification.type === 'role_invite') return;
-    if (notification.type === 'friend_request' || notification.type === 'friend_accepted') {
-      router.push('/friends' as never);
-      return;
-    }
-    if (notification.type === 'list_share') {
-      router.push({ pathname: '/lists/[id]', params: { id: notification.payload.list_id, shared: '1' } });
-    } else {
-      router.push({ pathname: '/location/[id]', params: { id: notification.payload.location_id } });
-    }
-  };
-
-  /*
-   * Accepting or declining an invitation to become a Superuser (0169). The
-   * database deletes the invitation's notification once answered, and on
-   * accepting writes the usual "You're now a Superuser" one, so a reload shows
-   * exactly the right thing. refreshProfile makes the moderation tools appear
-   * on Profile without waiting for the next launch.
-   */
-  const handleAnswerInvite = async (notification: Notification, accept: boolean) => {
-    if (notification.type !== 'role_invite' || answering) return;
-    setAnswering(notification.id);
-    setAnswerFailed(null);
-    try {
-      await respondToRoleInvitation(supabase, notification.payload.invitation_id, accept);
-      if (accept) refreshProfile();
-      reload();
-      refreshUnreadCount();
-    } catch (err) {
-      console.error('Failed to answer the invitation', err);
-      setAnswerFailed(notification.id);
-    } finally {
-      setAnswering(null);
+    const p = n.payload as { location_id?: string; list_id?: string };
+    switch (n.type) {
+      case 'role_granted':
+      case 'role_invite':
+      case 'list_lost':
+      case 'ban_suggestion_answered':
+        return;
+      case 'appeal_answered':
+        router.push('/(tabs)/profile');
+        return;
+      case 'friend_request':
+      case 'friend_accepted':
+        router.push('/friends' as never);
+        return;
+      case 'list_share':
+        router.push({ pathname: '/lists/[id]', params: { id: p.list_id!, shared: '1' } });
+        return;
+      default:
+        if (p.location_id) router.push({ pathname: '/location/[id]', params: { id: p.location_id } });
     }
   };
 
-  const handleMarkAllRead = async () => {
+  const drop = (n: Notification) => {
+    setNotifications((cur) => cur.filter((x) => x.id !== n.id));
+    deleteNotification(supabase, n.id).catch(() => reload());
+    if (!n.readAt) refreshUnreadCount();
+  };
+
+  const deleteAll = async () => {
     if (!session) return;
-    setNotifications((current) => current.map((n) => ({ ...n, readAt: n.readAt ?? new Date().toISOString() })));
-    await markAllNotificationsRead(supabase, session.user.id).catch(() => {});
-    refreshUnreadCount();
-  };
-
-  const handleDelete = async (notification: Notification) => {
-    const confirmed = await confirmAsync(
-      t('notifications.deleteOneTitle'),
-      t('notifications.deleteOneBody'),
-      t('common.delete')
-    );
-    if (!confirmed) return;
-    setNotifications((current) => current.filter((n) => n.id !== notification.id));
-    deleteNotification(supabase, notification.id).catch(() => reload());
-    if (!notification.readAt) refreshUnreadCount();
-  };
-
-  const handleDeleteAll = async () => {
-    if (!session) return;
-    const count = notifications.length;
-    const confirmed = await confirmAsync(
-      t('notifications.deleteAllTitle', { count }),
-      t('notifications.deleteAllBody'),
-      t('notifications.deleteAll')
-    );
-    if (!confirmed) return;
-
+    setDeleteAllAsk(false);
     const previous = notifications;
     setNotifications([]);
     try {
       await deleteAllNotifications(supabase, session.user.id);
     } catch {
-      // Put the list back rather than leaving an empty screen that lies:
-      // a reload would do it too, but this keeps scroll position and costs
-      // no round trip.
+      // Put it back rather than leave an empty screen that lies.
       setNotifications(previous);
     }
     refreshUnreadCount();
   };
 
-  const hasUnread = notifications.some((n) => !n.readAt);
+  /*
+   * Accepting or declining an invitation to become an Ambassador (0169). The
+   * database deletes the invitation once answered and, on yes, writes the
+   * "You are now" one, so a reload shows the right thing.
+   */
+  const answerInvite = async (n: Notification, accept: boolean) => {
+    if (n.type !== 'role_invite' || answering) return;
+    setAnswering(n.id);
+    setAnswerFailed(null);
+    try {
+      await respondToRoleInvitation(supabase, n.payload.invitation_id, accept);
+      if (accept) refreshProfile();
+      reload();
+      refreshUnreadCount();
+    } catch (err) {
+      console.error('Failed to answer the invitation', err);
+      setAnswerFailed(n.id);
+    } finally {
+      setAnswering(null);
+    }
+  };
+
+  const bold = <Text style={{ fontFamily: Fonts.bold }} />;
+  const line = (key: string, values: Record<string, unknown>) => (
+    <Trans i18nKey={key} values={values} components={{ b: bold }} />
+  );
+  const fallbackEvent = t('notifications.reminderFallbackName');
+
+  /** The sentence, an optional second line, and whether it has a picture. */
+  const describe = (n: Notification): { text: ReactElement; extra?: string | null; icon?: 'list' | 'bell' } => {
+    switch (n.type) {
+      case 'share': {
+        const place = places.get(n.payload.location_id);
+        const name = n.payload.location_name ?? t('notifications.locationSharedFallback');
+        if (place?.visibility === 'private') {
+          return { text: line('redesign.nInvited', { name: n.payload.sender_name, event: name }), extra: n.payload.note && t('redesign.quoted', { text: n.payload.note }) };
+        }
+        return { text: line('redesign.nShared', { name: n.payload.sender_name, what: name }), extra: n.payload.note && t('redesign.quoted', { text: n.payload.note }) };
+      }
+      case 'list_share':
+        return { text: line('redesign.nShared', { name: n.payload.sender_name, what: n.payload.list_name ?? t('notifications.listSharedFallback') }), icon: 'list' };
+      case 'event_cancelled':
+        return {
+          text: line(n.payload.private ? 'redesign.nCancelledPrivate' : 'redesign.nCancelled', { event: n.payload.location_name ?? fallbackEvent }),
+          extra: n.payload.reason && t('redesign.quoted', { text: n.payload.reason }),
+        };
+      case 'event_changed':
+        return {
+          text: line(
+            n.payload.what.includes('date') && n.payload.what.includes('address')
+              ? 'redesign.nChangedBoth'
+              : n.payload.what.includes('date')
+                ? 'redesign.nChangedDate'
+                : 'redesign.nChangedAddress',
+            { event: n.payload.location_name ?? fallbackEvent }
+          ),
+        };
+      case 'event_handed_over':
+        return { text: line('redesign.nHandedOver', { event: n.payload.location_name ?? fallbackEvent }) };
+      case 'list_lost':
+        return { text: line('redesign.nListLost', { list: n.payload.list_name ?? t('notifications.listSharedFallback') }), icon: 'list' };
+      case 'report_fixed':
+        return { text: line('redesign.nReportFixed', { place: n.payload.location_name ?? t('notifications.locationSharedFallback') }) };
+      case 'claim_answered':
+        return {
+          text: line(n.payload.approved ? 'redesign.nClaimYes' : 'redesign.nClaimNo', { place: n.payload.location_name ?? t('notifications.locationSharedFallback') }),
+          extra: n.payload.answer && t('redesign.quoted', { text: n.payload.answer }),
+        };
+      case 'appeal_answered':
+        return {
+          text: line(n.payload.accepted ? 'redesign.nAppealYes' : 'redesign.nAppealNo', {}),
+          extra: n.payload.answer && t('redesign.quoted', { text: n.payload.answer }),
+          icon: 'bell',
+        };
+      case 'ban_suggestion_answered':
+        return { text: line(n.payload.banned ? 'redesign.nBanYes' : 'redesign.nBanNo', { name: n.payload.username ?? t('guests.someone') }), icon: 'bell' };
+      case 'cohost_invite':
+        return {
+          text: line('redesign.asksYouCohostBold', { name: n.payload.sender_name }),
+          extra: t('redesign.nCohostFor', { event: n.payload.location_name ?? fallbackEvent }),
+        };
+      case 'friend_request':
+        return { text: line('redesign.nFriendRequest', { name: n.payload.sender_name }), icon: 'bell' };
+      case 'friend_accepted':
+        return { text: line('redesign.nFriendAccepted', { name: n.payload.sender_name }), icon: 'bell' };
+      case 'activity_reminder': {
+        const event = n.payload.location_name ?? fallbackEvent;
+        const time = n.payload.starts_at
+          ? new Date(n.payload.starts_at).toLocaleTimeString(i18n.language === 'sv' ? 'sv-SE' : 'en-GB', { hour: '2-digit', minute: '2-digit' })
+          : '';
+        switch (n.payload.kind) {
+          case 'start_ask':
+            return { text: line('redesign.nTomorrowAsk', { event, time }) };
+          case 'same_day':
+            return { text: line('redesign.nToday', { event, time }) };
+          case 'last_day':
+            return { text: line('redesign.nLastDay', { event }) };
+          default:
+            // 'start', and rows from before kinds existed: the day before.
+            return { text: line(time && time !== '00:00' ? 'redesign.nTomorrow' : 'redesign.nTomorrowNoTime', { event, time }) };
+        }
+      }
+      default:
+        return { text: <Text>{t('notifications.locationSharedFallback')}</Text> };
+    }
+  };
+
+  const honour = (children: ReactElement, onDrop: () => void) => (
+    <View style={styles.honour}>
+      <LinearGradient colors={['#17545B', '#0B2E33']} style={StyleSheet.absoluteFill} />
+      {children}
+      <Pressable onPress={onDrop} accessibilityRole="button" accessibilityLabel={t('common.delete')} style={styles.drop}>
+        <CloseIcon color="#D5E0E1" size={20} />
+      </Pressable>
+    </View>
+  );
 
   return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea} edges={['bottom']}>
+    <View style={[styles.screen, { backgroundColor: palette.background }]}>
+      <Stack.Screen
+        options={{
+          headerTitle: t('menu.notifications'),
+          headerRight: () =>
+            notifications.length > 0 ? (
+              <Pressable onPress={() => setDeleteAllAsk(true)} accessibilityRole="button" hitSlop={8}>
+                <Text style={[styles.deleteAll, { color: palette.dangerText }]}>{t('notifications.deleteAll')}</Text>
+              </Pressable>
+            ) : null,
+        }}
+      />
+      <SafeAreaView edges={['bottom']} style={styles.screen}>
         {loading ? (
-          <ActivityIndicator style={styles.loadingIndicator} />
+          <ActivityIndicator color={palette.textMuted} style={{ marginTop: 40 }} />
         ) : loadFailed ? (
-          <ThemedText type="default" themeColor="textSecondary" style={styles.emptyText}>
-            {t('common.somethingWentWrong')}
-          </ThemedText>
-        ) : notifications.length === 0 ? (
-          <ThemedText type="default" themeColor="textSecondary" style={styles.emptyText}>
-            {t('notifications.empty')}
-          </ThemedText>
+          <Text style={[styles.empty, { color: palette.textMuted }]}>{t('common.somethingWentWrong')}</Text>
+        ) : notifications.length === 0 && warnings.length === 0 ? (
+          <View style={styles.emptyBox}>
+            <BellIcon color={palette.textMuted} size={36} />
+            <Text style={[styles.empty, { color: palette.textMuted }]}>{t('redesign.noNotifications')}</Text>
+          </View>
         ) : (
           <ScrollView contentContainerStyle={styles.content}>
-            <View style={styles.bulkActionsRow}>
-              {hasUnread ? (
-                <Pressable onPress={handleMarkAllRead} hitSlop={8}>
-                  <ThemedText type="linkPrimary">{t('notifications.markAllRead')}</ThemedText>
-                </Pressable>
-              ) : (
-                <View />
-              )}
-              <Pressable onPress={handleDeleteAll} hitSlop={8}>
-                <ThemedText type="smallBold" style={styles.deleteAllText}>
-                  {t('notifications.deleteAll')}
-                </ThemedText>
-              </Pressable>
-            </View>
-            {notifications.map((notification) => (
-              <View key={notification.id} style={styles.cardWrapper}>
-                <Pressable onPress={() => handleOpen(notification)}>
-                  <ThemedView
-                    type="backgroundElement"
-                    style={[
-                      styles.card,
-                      !notification.readAt && styles.cardUnread,
-                      (notification.type === 'role_invite' || notification.type === 'role_granted') && styles.cardHonour,
-                    ]}>
-                    {notification.type === 'role_granted' ? (
-                      <>
-                        <View style={styles.sealRow}>
-                          <Seal mark="ambassador" size={28} />
-                          <ThemedText type="default" style={[styles.noteText, styles.sealRowText]}>
-                            {t('notifications.roleGrantedTitle')}
-                          </ThemedText>
-                        </View>
-                        <ThemedText type="small" themeColor="textSecondary">
-                          {t('notifications.roleGrantedBody1')}
-                        </ThemedText>
-                        <ThemedText type="small" themeColor="textSecondary">
-                          {t('notifications.roleGrantedBody2')}
-                        </ThemedText>
-                      </>
-                    ) : notification.type === 'role_invite' ? (
-                      /* An honour, not a chore (owner, 2026-12-19): the seal they
-                         would carry, why they were asked, and their own numbers. */
-                      <>
-                        <View style={styles.sealRow}>
-                          <Seal mark="ambassador" size={36} />
-                          <ThemedText type="small" style={styles.inviteLabel}>
-                            {t('notifications.roleInviteLabel')}
-                          </ThemedText>
-                        </View>
-                        <ThemedText type="subtitle" style={styles.inviteTitle}>
-                          {t('notifications.roleInviteTitle')}
-                        </ThemedText>
-                        <ThemedText type="small" themeColor="textSecondary">
-                          {t('notifications.roleInviteBody', { name: notification.payload.sender_name })}
-                        </ThemedText>
-                        {myStats && (
-                          <>
-                            <ThemedText type="small" style={styles.inviteNumbersLabel}>
-                              {t('notifications.roleInviteNumbers')}
-                            </ThemedText>
-                            <View style={styles.inviteNumbers}>
-                              {[
-                                [myStats.added, 'notifications.roleInviteAdded'],
-                                [myStats.reviews, 'notifications.roleInviteReviews'],
-                                [myStats.contributions, 'notifications.roleInviteTotal'],
-                              ].map(([value, key]) => (
-                                <View key={key as string} style={styles.inviteNumber}>
-                                  <ThemedText type="subtitle" style={styles.inviteNumberValue}>
-                                    {String(value)}
-                                  </ThemedText>
-                                  <ThemedText type="small" themeColor="textSecondary">
-                                    {t(key as string)}
-                                  </ThemedText>
-                                </View>
-                              ))}
-                            </View>
-                          </>
-                        )}
-                        <View style={styles.inviteActions}>
-                          <Pressable
-                            style={[styles.inviteButton, styles.inviteAccept]}
-                            disabled={answering !== null}
-                            onPress={() => handleAnswerInvite(notification, true)}>
-                            <ThemedText type="smallBold" style={styles.inviteAcceptText}>
-                              {t('notifications.roleInviteAccept')}
-                            </ThemedText>
-                          </Pressable>
-                          <Pressable
-                            style={styles.inviteButton}
-                            disabled={answering !== null}
-                            onPress={() => handleAnswerInvite(notification, false)}>
-                            <ThemedText type="smallBold" themeColor="textSecondary">
-                              {t('notifications.roleInviteDecline')}
-                            </ThemedText>
-                          </Pressable>
-                          {answering === notification.id && <ActivityIndicator />}
-                        </View>
-                        {answerFailed === notification.id && (
-                          <ThemedText type="small" style={styles.inviteError}>
-                            {t('common.somethingWentWrong')}
-                          </ThemedText>
-                        )}
-                      </>
-                    ) : notification.type === 'cohost_invite' ? (
-                      // Answered on the event's page, which a tap opens (0176).
-                      <>
-                        <ThemedText type="default" style={styles.noteText}>
-                          {t('notifications.cohostInviteTitle', { name: notification.payload.sender_name })}
-                        </ThemedText>
-                        <ThemedText type="small" themeColor="textSecondary">
-                          {t('notifications.cohostInviteBody', {
-                            event: notification.payload.location_name ?? t('notifications.reminderFallbackName'),
-                          })}
-                        </ThemedText>
-                      </>
-                    ) : notification.type === 'friend_request' ? (
-                      <>
-                        <ThemedText type="default" style={styles.noteText}>
-                          {t('notifications.friendRequestTitle', { name: notification.payload.sender_name })}
-                        </ThemedText>
-                        <ThemedText type="small" themeColor="textSecondary">
-                          {t('notifications.friendRequestBody')}
-                        </ThemedText>
-                      </>
-                    ) : notification.type === 'friend_accepted' ? (
-                      <>
-                        <ThemedText type="default" style={styles.noteText}>
-                          {t('notifications.friendAcceptedTitle', { name: notification.payload.sender_name })}
-                        </ThemedText>
-                        <ThemedText type="small" themeColor="textSecondary">
-                          {t('notifications.friendAcceptedBody')}
-                        </ThemedText>
-                      </>
-                    ) : notification.type === 'activity_reminder' ? (
-                      <>
-                        <ThemedText type="default" style={styles.noteText}>
-                          {t(
-                            notification.payload.kind === 'last_day'
-                              ? 'notifications.lastDayTitle'
-                              : 'notifications.reminderTitle',
-                            {
-                              name:
-                                notification.payload.location_name ??
-                                t('notifications.reminderFallbackName'),
-                            }
-                          )}
-                        </ThemedText>
-                        <ThemedText type="small" themeColor="textSecondary">
-                          {t(
-                            notification.payload.kind === 'last_day'
-                              ? 'notifications.lastDayBody'
-                              : 'notifications.reminderBody'
-                          )}
-                        </ThemedText>
-                      </>
-                    ) : (
-                      <>
-                        <ThemedText type="default" style={styles.noteText}>
-                          {notification.type === 'list_share'
-                            ? t('notifications.listShared', {
-                                name: notification.payload.list_name ?? t('notifications.listSharedFallback'),
-                              })
-                            : notification.payload.note
-                              ? `“${notification.payload.note}”`
-                              : t('notifications.locationShared', {
-                                  name:
-                                    notification.payload.location_name ??
-                                    t('notifications.locationSharedFallback'),
-                                })}
-                        </ThemedText>
-                        <ThemedText type="small" themeColor="textSecondary">
-                          {t('notifications.sharedBy', { name: notification.payload.sender_name })}
-                        </ThemedText>
-                      </>
-                    )}
-                    <ThemedText type="small" themeColor="textSecondary" style={styles.dateText}>
-                      {new Date(notification.createdAt).toLocaleString()}
-                    </ThemedText>
-                  </ThemedView>
-                </Pressable>
-                <Pressable
-                  style={styles.deleteButton}
-                  onPress={() => handleDelete(notification)}
-                  hitSlop={8}>
-                  <Ionicons name="close-circle" size={20} color="#E05252" />
-                </Pressable>
+            {/* A warning from the team: said once, plainly, with the rules one tap away. */}
+            {warnings.map((w) => (
+              <View key={w.id} style={[styles.warning, { borderColor: palette.warnBorder, backgroundColor: palette.warnBg }]}>
+                <Text style={[styles.teamLabel, { color: palette.accentText }]}>{t('redesign.fromTeam')}</Text>
+                <Text style={[styles.warnTitle, { color: palette.text }]}>{t('redesign.gotWarning')}</Text>
+                <Text style={[styles.body, { color: palette.text }]}>{w.reason}</Text>
+                <Text style={[styles.body, { color: palette.textMuted }]}>{t('redesign.warningNothingElse')}</Text>
+                <View style={styles.warnActions}>
+                  <Pressable onPress={() => router.push('/legal/terms' as never)} accessibilityRole="link" style={styles.warnLink}>
+                    <Text style={[styles.link, { color: palette.tealBright }]}>{t('redesign.readRules')}</Text>
+                  </Pressable>
+                  <Pressable
+                    onPress={() => {
+                      setWarnings((cur) => cur.filter((x) => x.id !== w.id));
+                      acknowledgeWarning(supabase, w.id).catch(() => reload());
+                    }}
+                    accessibilityRole="button"
+                    style={styles.warnLink}>
+                    <Text style={[styles.link, { color: palette.tealBright }]}>{t('profile.warningDismiss')}</Text>
+                  </Pressable>
+                </View>
               </View>
             ))}
+
+            {notifications.map((n) => {
+              if (n.type === 'role_granted') {
+                return (
+                  <View key={n.id}>
+                    {honour(
+                      <View style={styles.honourBody}>
+                        <Seal mark="ambassador" size={64} />
+                        <Text style={styles.teamLabelGold}>{t('redesign.fromTeam')}</Text>
+                        <Text style={styles.honourTitle}>{t('redesign.nowAmbassador')}</Text>
+                        <Text style={styles.honourText}>{t('redesign.chosenForCommitment')}</Text>
+                        <Text style={styles.honourFine}>{t('redesign.ambassadorCanNow')}</Text>
+                        <Text style={styles.honourWhen}>{when(n.createdAt)}</Text>
+                      </View>,
+                      () => drop(n)
+                    )}
+                  </View>
+                );
+              }
+              if (n.type === 'role_invite') {
+                return (
+                  <View key={n.id}>
+                    {honour(
+                      <View style={styles.honourBody}>
+                        <Seal mark="ambassador" size={64} />
+                        <Text style={styles.teamLabelGold}>{t('redesign.teamInvites')}</Text>
+                        <Text style={styles.honourTitle}>{t('redesign.wantAmbassador')}</Text>
+                        <Text style={styles.honourText}>{t('redesign.ambassadorWhy')}</Text>
+                        <View style={styles.honourList}>
+                          {['ambassadorReports', 'ambassadorFeedback', 'ambassadorLogged', 'ambassadorVoluntary'].map((k) => (
+                            <Text key={k} style={styles.honourItem}>
+                              • {t(`redesign.${k}`)}
+                            </Text>
+                          ))}
+                        </View>
+                        <View style={{ alignSelf: 'stretch', gap: 9, marginTop: 14 }}>
+                          <SheetButton
+                            label={t('notifications.roleInviteAccept')}
+                            enabled={answering === null}
+                            onPress={() => void answerInvite(n, true)}
+                          />
+                          <SheetButton
+                            tone="quiet"
+                            label={t('notifications.roleInviteDecline')}
+                            enabled={answering === null}
+                            onPress={() => void answerInvite(n, false)}
+                          />
+                        </View>
+                        {answerFailed === n.id && <Text style={[styles.honourFine, { color: '#F58E92' }]}>{t('common.somethingWentWrong')}</Text>}
+                      </View>,
+                      () => drop(n)
+                    )}
+                  </View>
+                );
+              }
+
+              const { text, extra, icon } = describe(n);
+              const locId = (n.payload as { location_id?: string }).location_id;
+              const place = locId ? places.get(locId) : undefined;
+              const image = place ? photoUrl(place.cover_photo_path, place.category_slug) : null;
+              return (
+                <View key={n.id} style={[styles.card, { backgroundColor: palette.surface }]}>
+                  <Pressable onPress={() => open(n)} accessibilityRole="button" style={styles.cardPress}>
+                    {image && !icon ? (
+                      <Image source={{ uri: image }} style={styles.thumb} contentFit="cover" />
+                    ) : (
+                      <View style={[styles.thumb, styles.thumbIcon, { backgroundColor: palette.surfaceMuted }]}>
+                        {icon === 'list' ? (
+                          <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke={palette.textMuted} strokeWidth={2} strokeLinecap="round">
+                            <Path d="M9 6h11M9 12h11M9 18h11M4.5 6v.1M4.5 12v.1M4.5 18v.1" />
+                          </Svg>
+                        ) : (
+                          <BellIcon color={palette.textMuted} size={24} />
+                        )}
+                      </View>
+                    )}
+                    <View style={styles.cardText}>
+                      <Text style={[styles.body, { color: palette.text }]}>{text}</Text>
+                      {extra ? (
+                        <Text style={[styles.small, { color: palette.textMuted }]} numberOfLines={3}>
+                          {extra}
+                        </Text>
+                      ) : null}
+                      <View style={styles.whenRow}>
+                        {!n.readAt && <View accessibilityLabel={t('redesign.new')} style={[styles.dot, { backgroundColor: palette.tealBright }]} />}
+                        <Text style={[styles.small, { color: palette.textMuted }]}>{when(n.createdAt)}</Text>
+                      </View>
+                    </View>
+                  </Pressable>
+                  <Pressable onPress={() => drop(n)} accessibilityRole="button" accessibilityLabel={t('common.delete')} style={styles.drop}>
+                    <CloseIcon color={palette.textMuted} size={18} />
+                  </Pressable>
+                </View>
+              );
+            })}
           </ScrollView>
         )}
       </SafeAreaView>
-    </ThemedView>
+
+      <ConfirmDialog
+        visible={deleteAllAsk}
+        title={t('notifications.deleteAllTitle', { count: notifications.length })}
+        body={t('notifications.deleteAllBody')}
+        confirmLabel={t('notifications.deleteAll')}
+        cancelLabel={t('common.cancel')}
+        onCancel={() => setDeleteAllAsk(false)}
+        onConfirm={() => void deleteAll()}
+      />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
+  screen: { flex: 1 },
+  content: { paddingTop: 6, paddingHorizontal: 16, paddingBottom: 26, gap: 12 },
+  deleteAll: { fontSize: 15, fontFamily: Fonts.semibold, paddingHorizontal: 4 },
+  emptyBox: { alignItems: 'center', marginTop: 64, gap: 12 },
+  empty: { fontSize: 15, fontFamily: Fonts.regular, textAlign: 'center', marginTop: 8 },
+  card: { minHeight: 80, borderRadius: 18 },
+  cardPress: { paddingVertical: 12, paddingLeft: 12, paddingRight: 44, flexDirection: 'row', alignItems: 'center', gap: 13 },
+  thumb: { width: 56, height: 56, borderRadius: 12 },
+  thumbIcon: { alignItems: 'center', justifyContent: 'center' },
+  cardText: { flex: 1, minWidth: 0, gap: 3 },
+  body: { fontSize: 15, lineHeight: 20, fontFamily: Fonts.regular },
+  small: { fontSize: 13, lineHeight: 18, fontFamily: Fonts.regular },
+  whenRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  dot: { width: 9, height: 9, borderRadius: 5 },
+  drop: { position: 'absolute', top: 2, right: 2, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  warning: { borderWidth: 1.5, borderRadius: 18, padding: 16, gap: 6 },
+  teamLabel: { fontSize: 14, fontFamily: Fonts.semibold },
+  warnTitle: { fontSize: 18, lineHeight: 24, fontFamily: Fonts.bold },
+  warnActions: { flexDirection: 'row', gap: 20 },
+  warnLink: { minHeight: 44, justifyContent: 'center' },
+  link: { fontSize: 15, fontFamily: Fonts.semibold },
+  honour: { borderRadius: 22, borderWidth: 1.5, borderColor: '#E8A93B', overflow: 'hidden' },
+  honourBody: { paddingTop: 22, paddingHorizontal: 20, paddingBottom: 18, alignItems: 'center' },
+  teamLabelGold: { marginTop: 12, color: '#F0BC5E', fontSize: 14, lineHeight: 19, fontFamily: Fonts.semibold },
+  honourTitle: { marginTop: 4, color: '#FFFFFF', fontSize: 24, lineHeight: 30, fontFamily: Fonts.bold, textAlign: 'center', letterSpacing: -0.4 },
+  honourText: { marginTop: 10, color: '#FFFFFF', fontSize: 16, lineHeight: 23, fontFamily: Fonts.regular, textAlign: 'center' },
+  honourFine: {
+    alignSelf: 'stretch',
+    marginTop: 14,
+    paddingTop: 14,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(232,169,59,0.45)',
+    color: '#D5E0E1',
+    fontSize: 14,
+    lineHeight: 21,
+    fontFamily: Fonts.regular,
   },
-  safeArea: {
-    flex: 1,
-    width: '100%',
-    maxWidth: MaxContentWidth,
-    alignSelf: 'center',
-    paddingHorizontal: Spacing.three,
-  },
-  loadingIndicator: {
-    marginTop: Spacing.six,
-  },
-  emptyText: {
-    textAlign: 'center',
-    marginTop: Spacing.six,
-  },
-  content: {
-    paddingTop: Spacing.three,
-    paddingBottom: Spacing.four,
-    gap: Spacing.two,
-  },
-  bulkActionsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginBottom: Spacing.one,
-  },
-  deleteAllText: {
-    color: '#E05252',
-  },
-  cardWrapper: {
-    position: 'relative',
-  },
-  card: {
-    borderRadius: Spacing.two,
-    padding: Spacing.three,
-    paddingRight: Spacing.five,
-    gap: Spacing.half,
-  },
-  cardUnread: {
-    borderWidth: 1,
-    borderColor: '#14747A',
-  },
-  deleteButton: {
-    position: 'absolute',
-    top: Spacing.two,
-    right: Spacing.two,
-  },
-  noteText: {
-    fontWeight: '700',
-  },
-  dateText: {
-    fontSize: 10,
-    lineHeight: 14,
-  },
-  inviteActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
-    marginTop: Spacing.two,
-  },
-  inviteButton: {
-    borderRadius: Spacing.two,
-    paddingVertical: Spacing.two,
-    paddingHorizontal: Spacing.three,
-  },
-  // Gold, the seal's own colour: these two cards are the honour, not news.
-  cardHonour: {
-    borderWidth: 1.5,
-    borderColor: '#E8A93B',
-  },
-  sealRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
-  },
-  sealRowText: {
-    flex: 1,
-  },
-  inviteLabel: {
-    color: '#E8A93B',
-    fontWeight: '700',
-  },
-  inviteTitle: {
-    marginTop: Spacing.one,
-    fontSize: 20,
-    lineHeight: 26,
-  },
-  inviteNumbersLabel: {
-    marginTop: Spacing.two,
-    fontWeight: '700',
-  },
-  inviteNumbers: {
-    flexDirection: 'row',
-    gap: Spacing.two,
-  },
-  inviteNumber: {
-    flex: 1,
-    alignItems: 'center',
-    paddingVertical: Spacing.two,
-    borderRadius: Spacing.two,
-    borderWidth: 1,
-    borderColor: 'rgba(232,169,59,0.4)',
-  },
-  inviteNumberValue: {
-    color: '#E8A93B',
-    fontSize: 22,
-    lineHeight: 28,
-  },
-  inviteAccept: {
-    backgroundColor: '#E8A93B',
-  },
-  inviteAcceptText: {
-    color: '#1A1400',
-  },
-  inviteError: {
-    color: '#E05252',
-    marginTop: Spacing.one,
-  },
+  honourWhen: { alignSelf: 'flex-start', marginTop: 10, color: '#B9CBCD', fontSize: 13, lineHeight: 18, fontFamily: Fonts.regular },
+  honourList: { alignSelf: 'stretch', marginTop: 12, gap: 6 },
+  honourItem: { color: '#D5E0E1', fontSize: 14, lineHeight: 20, fontFamily: Fonts.regular },
 });

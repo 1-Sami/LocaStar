@@ -47,6 +47,8 @@ export type SavedLocation = {
   avg_rating: number;
   review_count: number;
   kind: "place" | "activity";
+  /** So a share of a private event can read as an invitation. */
+  visibility: "public" | "private";
   category_slug: string | null;
   /** Storage path of the location's first photo, if it has one. */
   cover_photo_path: string | null;
@@ -67,7 +69,7 @@ export type SavedLocation = {
 };
 
 const JOINED_LOCATION_SELECT =
-  "location:locations(id, name, description, address, city, country, avg_rating, review_count, kind, starts_at, lat, lng, location_categories(categories(slug)), location_photos(storage_path, created_at))";
+  "location:locations(id, name, description, address, city, country, avg_rating, review_count, kind, visibility, starts_at, lat, lng, location_categories(categories(slug)), location_photos(storage_path, created_at))";
 
 type JoinedLocationRow = {
   location: {
@@ -80,6 +82,7 @@ type JoinedLocationRow = {
     avg_rating: number;
     review_count: number;
     kind: "place" | "activity";
+    visibility: "public" | "private";
     starts_at: string | null;
     lat: number | null;
     lng: number | null;
@@ -109,6 +112,7 @@ function mapJoinedLocation(row: JoinedLocationRow): SavedLocation | null {
     avg_rating: location.avg_rating,
     review_count: location.review_count,
     kind: location.kind,
+    visibility: location.visibility,
     category_slug: location.location_categories?.[0]?.categories?.slug ?? null,
     cover_photo_path: coverPhotoPath(location.location_photos),
     starts_at: location.starts_at,

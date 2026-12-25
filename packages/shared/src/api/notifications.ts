@@ -59,8 +59,51 @@ export type ActivityReminderNotificationPayload = {
    * Optional because rows written before the last-day reminder existed carry no
    * kind at all, and they should keep reading as what they were.
    */
-  kind?: 'start' | 'last_day';
+  kind?: 'start' | 'last_day' | 'start_ask' | 'same_day';
 };
+
+/*
+ * The redesign's notifications (0192–0194), each written by the database
+ * function named beside it. Only sent once the redesign switch is on.
+ */
+
+/** cancel_event, or hand_over_private_events when no co-host is left. */
+export type EventCancelledNotificationPayload = {
+  location_id?: string;
+  location_name: string | null;
+  private: boolean;
+  reason: string | null;
+};
+
+/** notify_event_changed: the date or the address moved. */
+export type EventChangedNotificationPayload = {
+  location_id: string;
+  location_name: string | null;
+  what: ("date" | "address")[];
+};
+
+/** hand_over_private_events: the host deleted their account and you co-hosted longest. */
+export type EventHandedOverNotificationPayload = { location_id: string; location_name: string | null };
+
+/** notify_list_lost: a list you had saved or been sent was made private or deleted. */
+export type ListLostNotificationPayload = { list_name: string | null };
+
+/** mark_report_fixed. */
+export type ReportFixedNotificationPayload = { location_id: string; location_name: string | null };
+
+/** clear_answered_claim_notes: an admin answered your claim. */
+export type ClaimAnsweredNotificationPayload = {
+  location_id: string;
+  location_name: string | null;
+  approved: boolean;
+  answer: string | null;
+};
+
+/** answer_ban_appeal. */
+export type AppealAnsweredNotificationPayload = { accepted: boolean; answer: string | null };
+
+/** notify_ban_suggestion_answered: what the admins did with an ambassador's suggestion. */
+export type BanSuggestionAnsweredNotificationPayload = { username: string | null; banned: boolean };
 
 export type Notification =
   | {
@@ -116,6 +159,62 @@ export type Notification =
       id: string;
       type: "activity_reminder";
       payload: ActivityReminderNotificationPayload;
+      readAt: string | null;
+      createdAt: string;
+    }
+  | {
+      id: string;
+      type: "event_cancelled";
+      payload: EventCancelledNotificationPayload;
+      readAt: string | null;
+      createdAt: string;
+    }
+  | {
+      id: string;
+      type: "event_changed";
+      payload: EventChangedNotificationPayload;
+      readAt: string | null;
+      createdAt: string;
+    }
+  | {
+      id: string;
+      type: "event_handed_over";
+      payload: EventHandedOverNotificationPayload;
+      readAt: string | null;
+      createdAt: string;
+    }
+  | {
+      id: string;
+      type: "list_lost";
+      payload: ListLostNotificationPayload;
+      readAt: string | null;
+      createdAt: string;
+    }
+  | {
+      id: string;
+      type: "report_fixed";
+      payload: ReportFixedNotificationPayload;
+      readAt: string | null;
+      createdAt: string;
+    }
+  | {
+      id: string;
+      type: "claim_answered";
+      payload: ClaimAnsweredNotificationPayload;
+      readAt: string | null;
+      createdAt: string;
+    }
+  | {
+      id: string;
+      type: "appeal_answered";
+      payload: AppealAnsweredNotificationPayload;
+      readAt: string | null;
+      createdAt: string;
+    }
+  | {
+      id: string;
+      type: "ban_suggestion_answered";
+      payload: BanSuggestionAnsweredNotificationPayload;
       readAt: string | null;
       createdAt: string;
     };
