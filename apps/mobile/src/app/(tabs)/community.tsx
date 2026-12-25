@@ -10,6 +10,7 @@ import Svg, { Path } from 'react-native-svg';
 
 import { HeartIcon, PinIcon } from '@/components/redesign/icons';
 import { Chips } from '@/components/redesign/profile-parts';
+import { TabHeader } from '@/components/redesign/tab-header';
 import { Fonts } from '@/constants/design';
 import { BottomTabInset } from '@/constants/theme';
 import { usePalette } from '@/hooks/use-palette';
@@ -81,9 +82,7 @@ export default function CommunityScreen() {
 
   return (
     <SafeAreaView edges={['top']} style={[styles.screen, { backgroundColor: palette.background }]}>
-      <Text accessibilityRole="header" style={[styles.title, { color: palette.text }]}>
-        {t('tabs.community')}
-      </Text>
+      <TabHeader title={t('tabs.community')} />
       <ScrollView contentContainerStyle={{ paddingBottom: BottomTabInset + 24 }}>
         <Chips
           options={[
