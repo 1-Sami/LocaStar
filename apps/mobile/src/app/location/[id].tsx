@@ -33,6 +33,7 @@ import {
   type OpeningHours,
   type RemovalReason,
   type Review,
+  cancelEvent,
 } from '@locastar/shared';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
@@ -99,13 +100,16 @@ import {
   ShareIcon,
   SortIcon,
   StarIcon,
+  StarOutlineIcon,
   StarRow,
   TrashIcon,
   VerifiedIcon,
 } from '@/components/redesign/icons';
+import { CancelEventSheet } from '@/components/redesign/cancel-event-sheet';
 import { ClaimSheet } from '@/components/redesign/claim-sheet';
 import { ReportSheet } from '@/components/redesign/report-sheet';
 import { ReviewArticle } from '@/components/redesign/review-article';
+import { Toast } from '@/components/redesign/toast';
 import { ConfirmDialog, RadioRow, Sheet, SheetButton, SheetRow, SheetSection, useSheetHandoff } from '@/components/redesign/sheet';
 import { Fonts } from '@/constants/design';
 import { usePalette } from '@/hooks/use-palette';
@@ -114,7 +118,8 @@ import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useSaves } from '@/hooks/use-saves';
 import { useTheme } from '@/hooks/use-theme';
 import { useUserLocation } from '@/hooks/use-user-location';
-import { activityWhen, activityWhenLabel, formatActivityRange } from '@/lib/activity-dates';
+import { formatActivityRange } from '@/lib/activity-dates';
+import { dailyHours, eventStatus } from '@/lib/event-status';
 import { useAuth } from '@/lib/auth-context';
 import { categoryLabelFromName } from '@/lib/categories';
 import { confirmAsync } from '@/lib/confirm';
@@ -411,6 +416,9 @@ export default function LocationDetailScreen() {
   // Read once: the clock may not be called during render, and a page left
   // open across the end of the 48 hours only loses the button on next open.
   const [openedAt] = useState(() => Date.now());
+  const [cancelVisible, setCancelVisible] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+  const hideToast = useCallback(() => setToast(null), []);
 
   useFocusEffect(
     useCallback(() => {
@@ -632,7 +640,6 @@ export default function LocationDetailScreen() {
   const dateRange = isActivity
     ? formatActivityRange(location.starts_at, location.expires_at, i18n.language, t)
     : null;
-  const whenNow = isActivity ? activityWhen(location.starts_at, location.expires_at) : null;
 
   const viewerPhoto = viewerIndex !== null ? photos[viewerIndex] : null;
 
@@ -772,6 +779,28 @@ export default function LocationDetailScreen() {
    * and "last day" reminders.
    */
   const isPrivateEvent = location.visibility === 'private';
+
+  // Events: the date box, the cancelled state, and when reviews are open.
+  const isCancelled = isActivity && Boolean(location.cancelled_at);
+  const status = isActivity ? eventStatus(location.starts_at, location.expires_at, openedAt, t) : null;
+  const notStarted = status?.phase === 'upcoming';
+  const daily = isActivity ? dailyHours(location.hours, location.hours_not_applicable) : null;
+  const shortDate = (ms: number) =>
+    new Date(ms).toLocaleDateString(i18n.language === 'sv' ? 'sv-SE' : 'en-GB', { day: 'numeric', month: 'short' });
+  const WEEK = 7 * 24 * 60 * 60 * 1000;
+  // Likers and bookmarkers can review an ended event for 7 days (0194).
+  const reviewUntil = status?.phase === 'ended' && location.expires_at ? shortDate(Date.parse(location.expires_at) + WEEK) : null;
+  const removedOn = location.cancelled_at ? shortDate(Date.parse(location.cancelled_at) + WEEK) : null;
+  // Nobody reviews what has not happened, or what was called off.
+  const reviewsClosed = notStarted || isCancelled;
+  // Mirrors cancel_event (0193): the host of a private event; whoever added a
+  // public one or manages it; and only while it is still to come or running.
+  const canCancelEvent =
+    isActivity &&
+    !isCancelled &&
+    location.status === 'active' &&
+    status?.phase !== 'ended' &&
+    (isPrivateEvent ? isCreator : isCreator || orgPowers);
   const canShare =
     location.visibility !== 'private' || session?.user.id === location.created_by || eventRole === 'cohost';
   const canCopyLink = location.visibility !== 'private';
@@ -1168,12 +1197,14 @@ export default function LocationDetailScreen() {
                   </View>
                 )}
               </View>
-              {canEditLocation && (
+              {canEditLocation && !isCancelled && (
                 <View style={s.editWrap}>
                   {editUntilText ? (
                     <Text style={[s.editUntil, { color: palette.textMuted }]}>
                       {t('redesign.youCanEditUntil', { date: editUntilText })}
                     </Text>
+                  ) : isActivity && isCreator && !location.organisation_id && !staffMayEdit ? (
+                    <Text style={[s.editUntil, { color: palette.textMuted }]}>{t('redesign.youCanEditUntilEnd')}</Text>
                   ) : null}
                   <Pressable
                     onPress={() => router.push({ pathname: '/edit-location', params: { id: location.id } })}
@@ -1240,20 +1271,39 @@ export default function LocationDetailScreen() {
               </View>
             )}
 
-            {location.status === 'past' && (
+            {location.status === 'past' && isCreator && (
               <Text style={[s.infoText, { color: palette.textMuted }]}>{t('location.activityEndedOnlyYou')}</Text>
             )}
-            {dateRange && (
-              <View style={[s.dateBox, { borderColor: palette.accent }]}>
-                <CalendarIcon color={palette.accent} size={20} />
-                <View style={{ flex: 1 }}>
-                  <Text style={[s.dateText, { color: palette.text }]}>{dateRange}</Text>
-                  {whenNow && (
-                    <Text style={[s.dateWhen, { color: palette.accent }]}>{activityWhenLabel(whenNow, location.starts_at, t)}</Text>
-                  )}
+            {isCancelled ? (
+              <View style={[s.eventBox, { borderColor: palette.danger, backgroundColor: palette.dangerBg }]}>
+                <BlockIcon color={palette.dangerText} size={26} />
+                <View style={s.eventLines}>
+                  {dateRange ? <Text style={[s.eventRange, s.struck, { color: palette.text }]}>{dateRange}</Text> : null}
+                  <Text style={[s.eventStatus, { color: palette.dangerText }]}>{t('redesign.cancelled')}</Text>
+                  {location.cancel_reason ? (
+                    <Text style={[s.eventReason, { color: palette.text }]}>{location.cancel_reason}</Text>
+                  ) : null}
+                  {removedOn ? (
+                    <Text style={[s.eventSmall, { color: palette.textMuted }]}>{t('redesign.pageRemovedOn', { date: removedOn })}</Text>
+                  ) : null}
                 </View>
               </View>
-            )}
+            ) : dateRange ? (
+              <View style={[s.eventBox, { borderColor: palette.warnBorder, backgroundColor: palette.warnBg }]}>
+                <CalendarIcon color={palette.accentText} size={26} />
+                <View style={s.eventLines}>
+                  {/* Before it starts the hours ride on the date line; once it
+                      runs they get a line of their own (mockup). */}
+                  <Text style={[s.eventRange, { color: palette.text }]}>{notStarted && daily ? `${dateRange} · ${daily}` : dateRange}</Text>
+                  {status ? <Text style={[s.eventStatus, { color: palette.accentText }]}>{status.label}</Text> : null}
+                  {reviewUntil ? (
+                    <Text style={[s.eventLine, { color: palette.text }]}>{t('redesign.reviewUntil', { date: reviewUntil })}</Text>
+                  ) : status?.phase === 'running' && daily ? (
+                    <Text style={[s.eventLine, { color: palette.text }]}>{t('redesign.everyDay', { time: daily })}</Text>
+                  ) : null}
+                </View>
+              </View>
+            ) : null}
 
             <View style={s.infoRows}>
               {location.address ? (
@@ -1316,23 +1366,25 @@ export default function LocationDetailScreen() {
 
           {/* Actions ----------------------------------------------------------- */}
           <View style={s.actions}>
-            <Pressable
-              onPress={() => {
-                void recordPlaceEvent(supabase, location.id, 'directions');
-                openDirections({ lat: location.lat, lng: location.lng }, location.name);
-              }}
-              accessibilityRole="button"
-              style={[s.directions, { backgroundColor: palette.teal }]}>
-              <NavigateIcon color="#FFFFFF" size={20} strokeWidth={2} />
-              <Text style={s.directionsText}>{t('components.directions')}</Text>
-            </Pressable>
+            {!isCancelled && (
+              <Pressable
+                onPress={() => {
+                  void recordPlaceEvent(supabase, location.id, 'directions');
+                  openDirections({ lat: location.lat, lng: location.lng }, location.name);
+                }}
+                accessibilityRole="button"
+                style={[s.directions, { backgroundColor: palette.teal }]}>
+                <NavigateIcon color="#FFFFFF" size={20} strokeWidth={2} />
+                <Text style={s.directionsText}>{t('components.directions')}</Text>
+              </Pressable>
+            )}
             {!isPrivateEvent && (
               <Pressable
                 onPress={() => toggleFavorite(location.id)}
                 accessibilityRole="button"
                 accessibilityLabel={t('redesign.like')}
                 accessibilityState={{ selected: isFavorite }}
-                style={[s.square, { borderColor: palette.border, backgroundColor: palette.surfaceRaised }]}>
+                style={[s.square, isCancelled && s.squareWide, { borderColor: palette.border, backgroundColor: palette.surfaceRaised }]}>
                 <HeartIcon color={isFavorite ? palette.like : palette.text} filled={isFavorite} size={24} />
               </Pressable>
             )}
@@ -1341,14 +1393,14 @@ export default function LocationDetailScreen() {
               accessibilityRole="button"
               accessibilityLabel={t('redesign.bookmark')}
               accessibilityState={{ selected: isBucketListed }}
-              style={[s.square, { borderColor: palette.border, backgroundColor: palette.surfaceRaised }]}>
+              style={[s.square, isCancelled && s.squareWide, { borderColor: palette.border, backgroundColor: palette.surfaceRaised }]}>
               <BookmarkIcon color={isBucketListed ? palette.accent : palette.text} filled={isBucketListed} fillColor={palette.accent} size={24} />
             </Pressable>
             <Pressable
               onPress={() => (isPrivateEvent ? handleOpenLocationReport() : setMenuVisible(true))}
               accessibilityRole="button"
               accessibilityLabel={isPrivateEvent ? t('common.report') : t('redesign.more')}
-              style={[s.square, { borderColor: palette.border, backgroundColor: palette.surfaceRaised }]}>
+              style={[s.square, isCancelled && s.squareWide, { borderColor: palette.border, backgroundColor: palette.surfaceRaised }]}>
               {isPrivateEvent ? <FlagIcon color={palette.dangerText} /> : <MoreIcon color={palette.text} />}
             </Pressable>
           </View>
@@ -1386,7 +1438,7 @@ export default function LocationDetailScreen() {
             </View>
           ) : null}
 
-          {!isTemporarilyClosed(location) && hasHours && hoursStatus && (
+          {!isTemporarilyClosed(location) && hasHours && hoursStatus && !daily && (
             <View style={[s.hoursCard, { borderColor: palette.border }]}>
               <Pressable
                 onPress={() => setHoursExpanded((v) => !v)}
@@ -1439,6 +1491,7 @@ export default function LocationDetailScreen() {
                 </Text>
                 {/* People who manage a place do not review it (0182). */}
                 {!orgPowers &&
+                  !reviewsClosed &&
                   (restriction.restricted ? (
                     <Pressable
                       onPress={() => setLockTitle(t('redesign.youCantWriteReviews'))}
@@ -1512,7 +1565,27 @@ export default function LocationDetailScreen() {
                   </View>
                 </>
               ) : (
-                <Text style={[s.infoText, { color: palette.textMuted }]}>{t('redesign.beFirstToReview')}</Text>
+                reviewsClosed ? (
+                  <View style={s.emptyReviews}>
+                    <View style={{ flexDirection: 'row', gap: 5 }}>
+                      {[1, 2, 3, 4, 5].map((n) => (
+                        <StarOutlineIcon key={n} color={palette.accent} size={27} />
+                      ))}
+                    </View>
+                    <Text style={[s.emptyTitle, { color: palette.text }]}>
+                      {isCancelled ? t('redesign.noReviews') : t('redesign.notStartedYet')}
+                    </Text>
+                    <Text style={[s.emptyBody, { color: palette.textMuted }]}>
+                      {isCancelled
+                        ? t('redesign.cancelledBeforeStart')
+                        : location.starts_at
+                          ? t('redesign.reviewFrom', { date: shortDate(Date.parse(location.starts_at)) })
+                          : null}
+                    </Text>
+                  </View>
+                ) : (
+                  <Text style={[s.infoText, { color: palette.textMuted }]}>{t('redesign.beFirstToReview')}</Text>
+                )
               )}
             </View>
           ) : null}
@@ -1527,6 +1600,7 @@ export default function LocationDetailScreen() {
             </Pressable>
           )}
         </ScrollView>
+        <Toast message={toast} onHide={hideToast} />
       </SafeAreaView>
 
       {/* More ---------------------------------------------------------------- */}
@@ -1584,6 +1658,18 @@ export default function LocationDetailScreen() {
           label={t('common.report')}
           onPress={() => handoff.handOff(() => setMenuVisible(false), handleOpenLocationReport)}
         />
+        {canCancelEvent && !isPrivateEvent && (
+          <>
+            <SheetSection label={t('redesign.yourEvent')} />
+            <SheetRow
+              first
+              danger
+              icon={<BlockIcon color={palette.dangerText} />}
+              label={t('redesign.cancelEvent')}
+              onPress={() => handoff.handOff(() => setMenuVisible(false), () => setCancelVisible(true))}
+            />
+          </>
+        )}
         {staffMayRemove && (
           <>
             <SheetSection label={isAdmin ? t('redesign.admin') : t('redesign.ambassador')} />
@@ -1597,6 +1683,20 @@ export default function LocationDetailScreen() {
           </>
         )}
       </Sheet>
+
+      {/* Cancel an event (0193) ---------------------------------------------------- */}
+      <CancelEventSheet
+        visible={cancelVisible}
+        onClose={() => setCancelVisible(false)}
+        removedOn={shortDate(openedAt + WEEK)}
+        onConfirm={async (reason) => {
+          await cancelEvent(supabase, location.id, reason);
+          setLocation((current) =>
+            current ? { ...current, cancelled_at: new Date().toISOString(), cancel_reason: reason } : current
+          );
+          setToast(t('redesign.eventCancelledToast'));
+        }}
+      />
 
       {/* Remove, with a reason (0192) ------------------------------------------ */}
       <Sheet
@@ -2799,17 +2899,6 @@ const s = StyleSheet.create({
   },
   closedTitle: { fontSize: 16, lineHeight: 22, fontFamily: Fonts.bold },
   closedWhen: { fontSize: 15, lineHeight: 20, fontFamily: Fonts.semibold },
-  dateBox: {
-    paddingVertical: 12,
-    paddingHorizontal: 14,
-    borderWidth: 1.5,
-    borderRadius: 15,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  dateText: { fontSize: 16, lineHeight: 22, fontFamily: Fonts.semibold },
-  dateWhen: { fontSize: 14, lineHeight: 20, fontFamily: Fonts.semibold },
   infoRows: { paddingTop: 5, gap: 9 },
   infoRow: { minHeight: 24, flexDirection: 'row', alignItems: 'center', gap: 11 },
   infoText: { fontSize: 15, lineHeight: 21, fontFamily: Fonts.regular },
@@ -2863,6 +2952,27 @@ const s = StyleSheet.create({
   sortText: { fontSize: 14, fontFamily: Fonts.semibold },
   deleteLink: { alignSelf: 'center', paddingVertical: 12 },
   deleteText: { fontSize: 15, fontFamily: Fonts.semibold },
+  eventBox: {
+    marginTop: 4,
+    paddingVertical: 13,
+    paddingHorizontal: 15,
+    borderWidth: 1.5,
+    borderRadius: 15,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 14,
+  },
+  eventLines: { flex: 1, gap: 2 },
+  eventRange: { fontSize: 16, lineHeight: 22, fontFamily: Fonts.bold },
+  struck: { textDecorationLine: 'line-through' },
+  eventStatus: { fontSize: 15, lineHeight: 20, fontFamily: Fonts.semibold },
+  eventLine: { fontSize: 15, lineHeight: 21, fontFamily: Fonts.regular },
+  eventReason: { marginTop: 5, fontSize: 15, lineHeight: 22, fontFamily: Fonts.regular },
+  eventSmall: { marginTop: 4, fontSize: 14, lineHeight: 20, fontFamily: Fonts.regular },
+  squareWide: { flex: 1 },
+  emptyReviews: { alignItems: 'center', paddingTop: 10, paddingHorizontal: 14, paddingBottom: 4 },
+  emptyTitle: { marginTop: 15, fontSize: 18, lineHeight: 25, fontFamily: Fonts.bold, textAlign: 'center' },
+  emptyBody: { marginTop: 5, fontSize: 15, lineHeight: 22, fontFamily: Fonts.regular, textAlign: 'center' },
   viewerTop: { position: 'absolute', left: 12, right: 12, flexDirection: 'row', justifyContent: 'space-between' },
   viewerButton: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   viewerBottom: {

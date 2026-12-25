@@ -53,6 +53,8 @@ export const Palette = {
     /** "Temporarily closed": an amber outline on a dark amber wash. */
     warnBorder: '#B98630',
     warnBg: '#2A2110',
+    /** A cancelled event's box. */
+    dangerBg: '#2E1517',
     /** "Your claim is sent" and other quiet notices. */
     noticeBg: '#2D2412',
     /** Centred dialogs ("Remove your name?"). */
@@ -96,6 +98,8 @@ export const Palette = {
     chipTealText: '#0F5E63',
     warnBorder: '#B98630',
     warnBg: '#FCF3E1',
+    // Not drawn in the mockup's light screens; the pale twin of warnBg.
+    dangerBg: '#FCEBEC',
     noticeBg: '#FDF1DE',
     dialog: '#FFFFFF',
     dialogScrim: 'rgba(4,4,6,0.66)',

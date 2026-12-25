@@ -243,6 +243,12 @@ export type LocationDetail = {
   /** true free, false costs money, null nobody has said. */
   is_free: boolean | null;
   other_category_detail: string | null;
+  /**
+   * Set when the event was cancelled (0193). The page stays up for a week so
+   * people can see why, then the daily cleanup removes it.
+   */
+  cancelled_at: string | null;
+  cancel_reason: string | null;
   /** From generated columns on locations, so the screen can show how far away it is. */
   lat: number;
   lng: number;
@@ -289,6 +295,8 @@ type LocationDetailRow = {
   available_winter: boolean;
   is_free: boolean | null;
   other_category_detail: string | null;
+  cancelled_at: string | null;
+  cancel_reason: string | null;
 };
 
 export type LocationSubmission = {
@@ -621,7 +629,7 @@ export async function fetchLocationById(client: SupabaseClient, id: string): Pro
   const { data, error } = await client
     .from("locations")
     .select(
-      "id, kind, name, description, address, city, country, phone, email, website, hours, hours_not_applicable, temporarily_closed, closed_until, avg_rating, review_count, created_by, creator_visible, visibility, status, starts_at, publish_at, created_at, expires_at, is_boosted, is_verified, claimed_by, available_summer, available_winter, is_free, other_category_detail, lat, lng, organisation_id, creator:profiles!locations_created_by_fkey(username, role), owner:profiles!locations_claimed_by_fkey(username), organisation:organisations!locations_organisation_id_fkey(slug, name), location_categories(categories(slug, name))"
+      "id, kind, name, description, address, city, country, phone, email, website, hours, hours_not_applicable, temporarily_closed, closed_until, avg_rating, review_count, created_by, creator_visible, visibility, status, starts_at, publish_at, created_at, expires_at, is_boosted, is_verified, claimed_by, available_summer, available_winter, is_free, other_category_detail, cancelled_at, cancel_reason, lat, lng, organisation_id, creator:profiles!locations_created_by_fkey(username, role), owner:profiles!locations_claimed_by_fkey(username), organisation:organisations!locations_organisation_id_fkey(slug, name), location_categories(categories(slug, name))"
     )
     .eq("id", id)
     .maybeSingle();
@@ -670,6 +678,8 @@ export async function fetchLocationById(client: SupabaseClient, id: string): Pro
     available_winter: row.available_winter,
     is_free: row.is_free,
     other_category_detail: row.other_category_detail,
+    cancelled_at: row.cancelled_at,
+    cancel_reason: row.cancel_reason,
     lat: row.lat,
     lng: row.lng,
   };

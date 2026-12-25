@@ -196,17 +196,19 @@ export function SheetButton({
   label: string;
   onPress: () => void;
   enabled?: boolean;
-  tone?: 'primary' | 'danger';
+  /** quiet: the grey second button, e.g. "Keep event" under a danger one. */
+  tone?: 'primary' | 'danger' | 'quiet';
 }) {
   const palette = usePalette();
-  const bg = !enabled ? palette.surfaceMuted : tone === 'danger' ? palette.danger : palette.teal;
+  const bg = !enabled || tone === 'quiet' ? palette.surfaceMuted : tone === 'danger' ? palette.danger : palette.teal;
+  const fg = !enabled ? palette.textMuted : tone === 'quiet' ? palette.text : '#FFFFFF';
   return (
     <Pressable
       onPress={enabled ? onPress : undefined}
       accessibilityRole="button"
       accessibilityState={{ disabled: !enabled }}
       style={[styles.button, { backgroundColor: bg }]}>
-      <Text style={[styles.buttonText, { color: enabled ? '#FFFFFF' : palette.textMuted }]}>{label}</Text>
+      <Text style={[styles.buttonText, { color: fg }]}>{label}</Text>
     </Pressable>
   );
 }
