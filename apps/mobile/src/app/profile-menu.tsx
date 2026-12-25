@@ -18,11 +18,11 @@ import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Avatar } from '@/components/avatar';
+import { SquareAvatar } from '@/components/redesign/profile-parts';
 import { BadgeArt } from '@/components/redesign/badge-parts';
 import { ChevronRightIcon } from '@/components/redesign/icons';
 import { ConfirmDialog } from '@/components/redesign/sheet';
-import { Seal, WithSeal } from '@/components/seal';
+import { Seal } from '@/components/seal';
 import { Fonts } from '@/constants/design';
 import { usePalette } from '@/hooks/use-palette';
 import { useAuth } from '@/lib/auth-context';
@@ -113,9 +113,7 @@ export default function ProfileMenuScreen() {
                 onPress={() => router.push('/settings/account' as never)}
                 accessibilityRole="button"
                 accessibilityLabel={t('redesign.changePhoto')}>
-                <WithSeal mark={markForRole(role)} size={64}>
-                  <Avatar url={avatarUrl} size={64} />
-                </WithSeal>
+                <SquareAvatar url={avatarUrl} size={72} mark={markForRole(role)} />
               </Pressable>
               <View style={{ flex: 1, gap: 4 }}>
                 <Text style={[styles.name, { color: palette.text }]} numberOfLines={1}>

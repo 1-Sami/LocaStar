@@ -687,6 +687,7 @@ export default function AdminUsersScreen() {
         title={confirmText.title}
         body={confirmText.body}
         confirmLabel={confirmText.label}
+        cancelLabel={t('common.cancel')}
         tone={confirmText.danger ? 'danger' : 'primary'}
         onConfirm={runConfirm}
         onCancel={() => setConfirm(null)}

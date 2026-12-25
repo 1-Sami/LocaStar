@@ -15,7 +15,7 @@ import {
 } from '@expo-google-fonts/inter';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
 
@@ -158,10 +158,22 @@ export default function RootLayout() {
     loadStoredLanguage();
   }, []);
 
-  // The redesign's typeface (constants/design.ts). Not awaited: until it is in,
-  // text falls back to the system font, which beats holding the splash screen
-  // on a slow first launch.
-  useFonts({ Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold });
+  /*
+   * The redesign's typeface (constants/design.ts), waited for behind the
+   * splash screen. It used not to be: text drew in the system font first, and
+   * Android kept the widths it measured then — so once the wider Inter
+   * arrived, labels were clipped ("He…", "Grati") on the first test build.
+   * The fonts ship inside the bundle, so this is a few hundred milliseconds;
+   * the timer is only there so a font that never loads cannot keep the splash
+   * up for ever (and then the clipping is the lesser evil).
+   */
+  const [fontsLoaded, fontError] = useFonts({ Inter_400Regular, Inter_500Medium, Inter_600SemiBold, Inter_700Bold });
+  const [fontWaitOver, setFontWaitOver] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setFontWaitOver(true), 4000);
+    return () => clearTimeout(timer);
+  }, []);
+  if (!fontsLoaded && !fontError && !fontWaitOver) return null;
 
   return (
     <AuthProvider>

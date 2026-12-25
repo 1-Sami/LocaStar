@@ -40,7 +40,6 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
-import { Avatar } from '@/components/avatar';
 import { BadgeArt, LevelShield } from '@/components/redesign/badge-parts';
 import { Input } from '@/components/redesign/form';
 import { LetterTile } from '@/components/redesign/private-event';
@@ -56,12 +55,11 @@ import {
   StarIcon,
   StarRow,
 } from '@/components/redesign/icons';
-import { Chips, EmptyTab, GridCard, NewListTile, RowCard, StackListCard } from '@/components/redesign/profile-parts';
+import { Chips, EmptyTab, GridCard, NewListTile, RowCard, SquareAvatar, StackListCard } from '@/components/redesign/profile-parts';
 import { tileColor } from '@/components/redesign/place-tile';
 import { ConfirmDialog, Sheet, SheetButton } from '@/components/redesign/sheet';
 import { Toast } from '@/components/redesign/toast';
 import { ShareModal } from '@/components/share-modal';
-import { WithSeal } from '@/components/seal';
 import { Fonts } from '@/constants/design';
 import { BottomTabInset } from '@/constants/theme';
 import { usePalette } from '@/hooks/use-palette';
@@ -217,7 +215,11 @@ export default function ProfileScreen() {
         if (cancelled) return;
         const summary = summariseV2(counts, Date.now());
         setMyLevel(summary.level);
-        setPictureBadges(featuredV2(summary, profile.featured_badges));
+        // Nothing chosen yet — including choices made in the old app, whose
+        // badge names no longer exist — shows three you have earned, so the
+        // column the mockup draws is there from the first badge on.
+        const chosen = featuredV2(summary, profile.featured_badges);
+        setPictureBadges(chosen.length > 0 ? chosen : summary.badges.filter((b) => b.earned).slice(0, 3));
       })
       .catch(() => {});
     return () => {
@@ -550,11 +552,7 @@ export default function ProfileScreen() {
                 ))}
               </View>
             )}
-            <View style={{ width: 82, height: 82 }}>
-              <WithSeal mark={markForRole(myRole)} size={82}>
-                <Avatar url={avatarUrl} size={82} />
-              </WithSeal>
-            </View>
+            <SquareAvatar url={avatarUrl} size={94} mark={markForRole(myRole)} />
             <View style={styles.headerText}>
               <Text style={[styles.name, { color: palette.text }]} numberOfLines={1}>
                 {username ?? ''}

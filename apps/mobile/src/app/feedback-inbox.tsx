@@ -435,6 +435,7 @@ export default function FeedbackInboxScreen() {
         title={t('redesign.fbDeleteQ')}
         body={t('redesign.fbDeleteQBody')}
         confirmLabel={t('redesign.fbDelete')}
+        cancelLabel={t('common.cancel')}
         tone="danger"
         onCancel={() => setDeleting(null)}
         onConfirm={() => {

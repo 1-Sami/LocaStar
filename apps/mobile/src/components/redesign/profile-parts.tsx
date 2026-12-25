@@ -1,9 +1,11 @@
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
+import type { PublicMark } from '@locastar/shared';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Path } from 'react-native-svg';
 
+import { Seal } from '@/components/seal';
 import { Fonts } from '@/constants/design';
 import { usePalette } from '@/hooks/use-palette';
 
@@ -16,6 +18,40 @@ import { StarIcon, StarOutlineIcon } from './icons';
  */
 
 /** A place or event in the two-column grid, with one round button in its corner. */
+/**
+ * Your own picture as the redesign draws it (mockup: Profile, ProfileMenu): a
+ * rounded square, a gold square ring around it for staff, and the seal on
+ * the corner. Everywhere else people stay round; this is the "you" picture.
+ */
+export function SquareAvatar({ url, size, mark }: { url: string | null; size: number; mark: PublicMark | null }) {
+  const palette = usePalette();
+  const inner = size - 10;
+  return (
+    <View style={{ width: size, height: size }}>
+      {mark && (
+        <View
+          pointerEvents="none"
+          style={[StyleSheet.absoluteFill, { borderRadius: size * 0.245, borderWidth: 3, borderColor: palette.accent }]}
+        />
+      )}
+      <View style={{ position: 'absolute', left: 5, top: 5, width: inner, height: inner, borderRadius: inner * 0.226, overflow: 'hidden', backgroundColor: palette.surfaceMuted, alignItems: 'center', justifyContent: 'center' }}>
+        {url ? (
+          <Image source={{ uri: url }} style={{ width: inner, height: inner }} contentFit="cover" />
+        ) : (
+          <Svg width={inner * 0.5} height={inner * 0.5} viewBox="0 0 24 24" fill={palette.textMuted}>
+            <Path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zm0 2c-4.4 0-8 2.2-8 5v1h16v-1c0-2.8-3.6-5-8-5z" />
+          </Svg>
+        )}
+      </View>
+      {mark && (
+        <View style={{ position: 'absolute', right: -8, bottom: -8 }}>
+          <Seal mark={mark} size={Math.round(size * 0.34)} />
+        </View>
+      )}
+    </View>
+  );
+}
+
 export function GridCard({
   name,
   type,
