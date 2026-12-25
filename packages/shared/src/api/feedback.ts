@@ -83,6 +83,17 @@ export type FeedbackRow = {
   /** Who is dealing with it. Never who sent it — feedback has no sender. */
   assignedTo: string | null;
   assignedToName: string | null;
+  /**
+   * Who may see it besides admins (0190): 'admin' only, 'ambassadors' (the
+   * shared pool, where whoever takes it holds it for 24 hours), or 'person'
+   * (handed to one ambassador, no time limit).
+   */
+  audience: "admin" | "ambassadors" | "person";
+  /** When the current holder took it, which is what the 24 hours count from. */
+  assignedAt: string | null;
+  /** An ambassador's note when they sent it back to the admins (0192, 0198). */
+  returnedNote: string | null;
+  returnedByName: string | null;
 };
 
 /** Somebody a piece of feedback can be handed to. */
@@ -117,12 +128,14 @@ export async function fetchFeedback(client: SupabaseClient, limit = 200): Promis
   const { data, error } = await client
     .from("feedback")
     .select(
-      "id, created_at, category, message, app_release, platform, done_at, assigned_to, assignee:profiles!feedback_assigned_to_fkey(username, display_name)"
+      "id, created_at, category, message, app_release, platform, done_at, assigned_to, audience, assigned_at, returned_note, " +
+        "assignee:profiles!feedback_assigned_to_fkey(username, display_name), " +
+        "returner:profiles!feedback_returned_by_fkey(username, display_name)"
     )
     .order("created_at", { ascending: false })
     .limit(limit);
   if (error) throw error;
-  return ((data ?? []) as Record<string, unknown>[]).map((row) => ({
+  return ((data ?? []) as unknown as Record<string, unknown>[]).map((row) => ({
     id: row.id as string,
     createdAt: row.created_at as string,
     category: row.category as FeedbackCategory,
@@ -132,6 +145,10 @@ export async function fetchFeedback(client: SupabaseClient, limit = 200): Promis
     doneAt: (row.done_at as string | null) ?? null,
     assignedTo: (row.assigned_to as string | null) ?? null,
     assignedToName: assigneeName(row.assignee),
+    audience: ((row.audience as string | null) ?? "admin") as FeedbackRow["audience"],
+    assignedAt: (row.assigned_at as string | null) ?? null,
+    returnedNote: (row.returned_note as string | null) ?? null,
+    returnedByName: assigneeName(row.returner),
   }));
 }
 
@@ -163,6 +180,19 @@ export async function setFeedbackDone(
   const { error } = await client
     .from("feedback")
     .update({ done_at: done ? new Date().toISOString() : null })
+    .eq("id", id);
+  if (error) throw error;
+}
+
+/**
+ * Admins: back to nobody — out of the pool, off whoever had it, and the
+ * sent-back note cleared, which is what choosing "Nobody" means in the
+ * redesign. route_feedback covers the other two choices.
+ */
+export async function unrouteFeedback(client: SupabaseClient, id: string): Promise<void> {
+  const { error } = await client
+    .from("feedback")
+    .update({ audience: "admin", assigned_to: null, assigned_at: null, returned_note: null, returned_at: null, returned_by: null })
     .eq("id", id);
   if (error) throw error;
 }

@@ -72,7 +72,7 @@ export default function SettingsScreen() {
 
   return (
     <View style={[styles.screen, { backgroundColor: palette.background }]}>
-      <Stack.Screen options={{ title: t('menu.settings') }} />
+      <Stack.Screen options={{ headerTitle: t('menu.settings') }} />
       <SafeAreaView edges={['bottom']} style={styles.screen}>
         <ScrollView contentContainerStyle={styles.content}>
           {session && (

@@ -735,7 +735,7 @@ export default function AdminReportsScreen() {
 
   return (
     <View style={[styles.screen, { backgroundColor: palette.background }]}>
-      <Stack.Screen options={{ title: t('redesign.reports') }} />
+      <Stack.Screen options={{ headerTitle: t('redesign.reports') }} />
       <SafeAreaView edges={['bottom']} style={styles.screen}>
         <View style={[styles.tabs, { backgroundColor: palette.surfaceMuted }]}>
           {tabs.map((tb) => {

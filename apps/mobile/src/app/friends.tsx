@@ -165,7 +165,7 @@ export default function FriendsScreen() {
 
   return (
     <View style={[styles.screen, { backgroundColor: palette.background }]}>
-      <Stack.Screen options={{ title: t('menu.friends') }} />
+      <Stack.Screen options={{ headerTitle: t('menu.friends') }} />
       <SafeAreaView edges={['bottom']} style={styles.screen}>
         {loading ? (
           <ActivityIndicator color={palette.textMuted} style={{ marginTop: 40 }} />

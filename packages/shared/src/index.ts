@@ -144,6 +144,7 @@ export {
   FEEDBACK_MAX_LENGTH,
   setFeedbackDone,
   setFeedbackAssignee,
+  unrouteFeedback,
   deleteFeedback,
   fetchFeedbackAssignees,
 } from "./api/feedback";

@@ -152,7 +152,7 @@ export default function AchievementsScreen() {
   if (failed || !data) {
     return (
       <View style={[styles.screen, { backgroundColor: palette.background }]}>
-        <Stack.Screen options={{ title: t('redesign.badges') }} />
+        <Stack.Screen options={{ headerTitle: t('redesign.badges') }} />
         {failed ? (
           <Text style={[styles.body, styles.center, { color: palette.textMuted, marginTop: 40 }]}>{t('common.somethingWentWrong')}</Text>
         ) : (
@@ -190,7 +190,7 @@ export default function AchievementsScreen() {
 
   return (
     <View style={[styles.screen, { backgroundColor: palette.background }]}>
-      <Stack.Screen options={{ title: t('redesign.badges') }} />
+      <Stack.Screen options={{ headerTitle: t('redesign.badges') }} />
       <SafeAreaView edges={['bottom']} style={styles.screen}>
         <ScrollView contentContainerStyle={styles.content}>
           <View accessibilityRole="tablist" style={[styles.segment, { backgroundColor: palette.surfaceMuted }]}>

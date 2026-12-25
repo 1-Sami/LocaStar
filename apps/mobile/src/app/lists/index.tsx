@@ -84,7 +84,7 @@ export default function MyListsScreen() {
 
   return (
     <View style={[styles.screen, { backgroundColor: palette.background }]}>
-      <Stack.Screen options={{ title: t('redesign.tabMyLists') }} />
+      <Stack.Screen options={{ headerTitle: t('redesign.tabMyLists') }} />
       <SafeAreaView edges={['bottom']} style={styles.screen}>
         {loading ? (
           <ActivityIndicator color={palette.textMuted} style={{ marginTop: 40 }} />

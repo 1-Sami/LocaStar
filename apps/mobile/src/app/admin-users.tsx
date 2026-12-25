@@ -287,7 +287,7 @@ export default function AdminUsersScreen() {
   if (!session || (!loading && !isModeratorRole(myRole))) {
     return (
       <View style={[styles.screen, { backgroundColor: palette.background }]}>
-        <Stack.Screen options={{ title: t('redesign.peopleAndBans') }} />
+        <Stack.Screen options={{ headerTitle: t('redesign.peopleAndBans') }} />
         <Text style={[styles.body, styles.center, { color: palette.textMuted, marginTop: 40 }]}>{t('admin.noAccess')}</Text>
       </View>
     );
@@ -404,7 +404,7 @@ export default function AdminUsersScreen() {
 
   return (
     <View style={[styles.screen, { backgroundColor: palette.background }]}>
-      <Stack.Screen options={{ title: t('redesign.peopleAndBans') }} />
+      <Stack.Screen options={{ headerTitle: t('redesign.peopleAndBans') }} />
       <SafeAreaView edges={['bottom']} style={styles.screen}>
         <View style={[styles.tabs, { backgroundColor: palette.surfaceMuted }]}>
           {tabs.map((tb) => {

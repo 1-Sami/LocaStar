@@ -51,7 +51,7 @@ export default function AdminMenuScreen() {
 
   return (
     <View style={[styles.screen, { backgroundColor: palette.background }]}>
-      <Stack.Screen options={{ title: t('menu.admin') }} />
+      <Stack.Screen options={{ headerTitle: t('menu.admin') }} />
       <SafeAreaView edges={['bottom']} style={styles.screen}>
         <ScrollView contentContainerStyle={styles.content}>
           <Text style={[styles.group, { color: palette.textMuted }]}>{t('redesign.waitingForYou')}</Text>
