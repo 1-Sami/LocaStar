@@ -600,13 +600,19 @@ export async function reviewBan(
   if (error) throw error;
 }
 
-/** The signed-in user's restriction, if any — drives the banned notice. */
+/**
+ * The signed-in user's restriction, if any — drives the banned notice.
+ *
+ * Active bans only: since the redesign an ambassador's suggestion restricts
+ * nobody until an admin says yes (0199, behind the 'redesign' flag), and the
+ * person is not told about a suggestion at all.
+ */
 export async function fetchMyActiveBan(client: SupabaseClient, userId: string): Promise<UserBan | null> {
   const { data, error } = await client
     .from("user_bans")
     .select(BAN_SELECT)
     .eq("user_id", userId)
-    .in("status", ["pending", "active"])
+    .eq("status", "active")
     .order("created_at", { ascending: false });
   if (error) throw error;
 
