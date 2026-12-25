@@ -12,30 +12,27 @@ import {
   type NearbyLocation,
   type OpeningHours,
 } from '@locastar/shared';
-import { Ionicons } from '@expo/vector-icons';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import * as Location from 'expo-location';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Modal, Pressable, ScrollView, StyleSheet, Switch, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { DateField } from '@/components/date-field';
-import { FieldHelp } from '@/components/field-help';
+import { HeaderBackButton } from '@/components/header-back-button';
 import { MapPinPicker, type MapCoords } from '@/components/map-pin-picker';
 import { OpeningHoursEditor } from '@/components/opening-hours-editor';
-import { HeaderBackButton } from '@/components/header-back-button';
 import { PhotoPicker } from '@/components/photo-picker';
-import { ScreenTitle } from '@/components/screen-title';
-import { SheetRoot } from '@/components/sheet-root';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { YesNoRow } from '@/components/yes-no-row';
-import { Colors, MaxContentWidth, Spacing } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
+import { DateOnlyField, DateTimeField, Field, Fold, Input, PickButton, Pill, RadioCard, SwitchRow, YesNo } from '@/components/redesign/form';
+import { CheckIcon, ChevronDownIcon, ChevronRightIcon, ChevronUpIcon, VerifiedIcon } from '@/components/redesign/icons';
+import { categoryTint } from '@/components/redesign/place-tile';
+import { LetterTile } from '@/components/redesign/private-event';
+import { Sheet, SheetButton } from '@/components/redesign/sheet';
+import { Fonts } from '@/constants/design';
 import { useDiscardWarning } from '@/hooks/use-discard-warning';
+import { usePalette } from '@/hooks/use-palette';
 import { useUserLocation } from '@/hooks/use-user-location';
-import { endOfLocalDay, startOfLocalDay } from '@/lib/activity-dates';
+import { startOfLocalDay } from '@/lib/activity-dates';
 import { formatCityLine, formatStreetLine, resolveCity } from '@/lib/address-format';
 import { useAuth } from '@/lib/auth-context';
 import { locationPhotoPath } from '@/lib/media-path';
@@ -44,6 +41,7 @@ import { categoryLabel, categoryLabelFromName } from '@/lib/categories';
 import { useSharedProfile } from '@/lib/profile-context';
 import { writeFailureMessage } from '@/lib/restriction';
 import { supabase } from '@/lib/supabase';
+import { useThemeMode } from '@/lib/theme-mode-context';
 
 // Roughly a city block. Wide enough to catch the same court pinned slightly
 // differently, tight enough not to list every place in the neighbourhood.
@@ -55,10 +53,11 @@ export default function AddLocationScreen() {
   const { t } = useTranslation();
   const { kind, private: privateParam } = useLocalSearchParams<{ kind: LocationKind; private?: string }>();
   const router = useRouter();
-  const theme = useTheme();
+  const palette = usePalette();
+  const { resolvedScheme } = useThemeMode();
   const { session } = useAuth();
   const { coords } = useUserLocation();
-  const { role } = useSharedProfile();
+  const { role, username: myName } = useSharedProfile();
 
   // Admins seed places nobody has photographed yet — an imported court, an
   // activity announced before there is anything to shoot. Everyone else still
@@ -93,9 +92,6 @@ export default function AddLocationScreen() {
    * word can be substituted and still leave a grammatical sentence.
    */
   const kindKey = isActivity ? 'activity' : 'place';
-  // The icon and colour used to be repeated here alongside the label. They were
-  // already in MENU_ICONS under the same two ids, and nothing read the copies.
-  const headerKey = isActivity ? 'addActivity' : 'addLocation';
 
   const [categories, setCategories] = useState<Category[]>([]);
   const [categoryIds, setCategoryIds] = useState<string[]>([]);
@@ -138,6 +134,12 @@ export default function AddLocationScreen() {
   const [startDate, setStartDate] = useState<Date | null>(null);
   const [endDate, setEndDate] = useState<Date | null>(null);
   const [publishDate, setPublishDate] = useState<Date | null>(null);
+  const [startTime, setStartTime] = useState<string | null>(null);
+  const [endTime, setEndTime] = useState<string | null>(null);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [rulesOpen, setRulesOpen] = useState(false);
+  // Today, read once: the earliest date the pickers offer.
+  const [openedOn] = useState(() => startOfLocalDay(new Date()));
   /**
    * Has this person actually started, or did the form just fill itself in?
    *
@@ -160,6 +162,8 @@ export default function AddLocationScreen() {
     availableWinter ||
     isFree !== null ||
     startDate !== null ||
+    startTime !== null ||
+    endTime !== null ||
     endDate !== null ||
     publishDate !== null ||
     visibleAsCreator !== null ||
@@ -216,7 +220,13 @@ export default function AddLocationScreen() {
     if (!session) return;
     fetchMyOrganisations(supabase)
       // The same rule as org_may_manage, which the insert policy asks.
-      .then((orgs) => setMyOrg(orgs.find((o) => o.role === 'admin' || o.plan !== 'ended') ?? null))
+      .then((orgs) => {
+        const org = orgs.find((o) => o.role === 'admin' || o.plan !== 'ended') ?? null;
+        setMyOrg(org);
+        // Preselected, as in the mockup: someone with an organisation is
+        // usually adding for it, and the other card is one tap away.
+        if (org) setAsOrg((current) => current ?? true);
+      })
       // Not worth a message: without it the form is the ordinary one.
       .catch((err) => console.error('Failed to load organisations', err));
   }, [session]);
@@ -367,7 +377,7 @@ export default function AddLocationScreen() {
   const hasPhoto = photoUris.length > 0;
   // Optional, but has to be an address if given: a contact nobody can reach is
   // worse than no contact at all.
-  const emailValid = !isActivity || email.trim() === '' || EMAIL_PATTERN.test(email.trim());
+  const emailValid = email.trim() === '' || EMAIL_PATTERN.test(email.trim());
   const otherCategoryValid = !hasOtherCategory || otherCategoryDetail.trim().length > 0;
   let dateError: string | null = null;
   let expiresAtIso: string | null = null;
@@ -375,25 +385,33 @@ export default function AddLocationScreen() {
   let publishAtIso: string | null = null;
 
   if (isActivity) {
-    // Pinned to the edges of the chosen day. The pickers are date-only, so the
-    // time of day a raw Date carries is whatever the clock said while the form
-    // was open — and an hourly cron deletes activities past expires_at, which
-    // is how a festival disappeared at 19:12 on its last day. See lib/activity-dates.
-    startsAtIso = startDate ? startOfLocalDay(startDate).toISOString() : null;
+    /*
+     * A date and a time each (redesign, 2026-12-25). The pickers used to be
+     * date-only, so both ends were pinned to the edges of the day: a raw Date
+     * carries whatever the clock said while the form was open, which is how a
+     * festival vanished at 19:12 on its last day (see lib/activity-dates). Now
+     * the time is chosen, so it is meant — the event ends when it says, and
+     * the reminders (0194) can say when it starts.
+     */
+    const at = (day: Date, hm: string) => {
+      const d = new Date(day);
+      const [h, m] = hm.split(':').map(Number);
+      d.setHours(h, m, 0, 0);
+      return d;
+    };
+    const start = startDate && startTime ? at(startDate, startTime) : null;
+    const end = endDate && endTime ? at(endDate, endTime) : null;
+    startsAtIso = start ? start.toISOString() : null;
 
-    if (endDate && startDate) {
-      // Compared as whole days for the same reason: two dates picked as "today"
-      // and "today" differ only by the seconds between the two taps.
-      const startDay = startOfLocalDay(startDate).getTime();
-      const endDay = startOfLocalDay(endDate).getTime();
-      if (endDay < startDay) {
+    if (start && end) {
+      if (end.getTime() <= start.getTime()) {
         dateError = t('addLocation.endBeforeStart');
       } else {
-        const daysOut = (endDay - startDay) / (1000 * 60 * 60 * 24);
+        const daysOut = (startOfLocalDay(end).getTime() - startOfLocalDay(start).getTime()) / (1000 * 60 * 60 * 24);
         if (daysOut > MAX_ACTIVITY_DAYS) {
           dateError = t('addLocation.tooLong', { days: MAX_ACTIVITY_DAYS });
         } else {
-          expiresAtIso = endOfLocalDay(endDate).toISOString();
+          expiresAtIso = end.toISOString();
         }
       }
     }
@@ -409,20 +427,35 @@ export default function AddLocationScreen() {
     }
   }
 
+  /*
+   * What still stands between this form and Submit, in the words of the
+   * owner's doc: "Still missing: photo, name and category". The button stays
+   * grey until the list is empty, so it says why instead of just refusing.
+   */
+  const missing: string[] = [];
+  if (!hasPhoto && !photoOptional) missing.push(t('redesign.missPhoto'));
+  if (!name.trim()) missing.push(t('redesign.missName'));
+  if (!isPrivate && categoryIds.length === 0) missing.push(t('redesign.missCategory'));
+  if (isActivity && !(startDate && startTime && endDate && endTime)) missing.push(t('redesign.missDateTime'));
+  if (!addressLine1.trim()) missing.push(t('redesign.missStreet'));
+  if (!isPrivate && !addingAsOrg) {
+    if (visibleAsCreator === null && isOwner === null) missing.push(t('redesign.missBothQuestions'));
+    else if (visibleAsCreator === null) missing.push(t('redesign.missCreator'));
+    else if (isOwner === null) missing.push(t(isActivity ? 'redesign.missOwnerEvent' : 'redesign.missOwnerPlace'));
+  }
+  const missingText =
+    missing.length > 1 ? `${missing.slice(0, -1).join(', ')} ${t('redesign.and')} ${missing[missing.length - 1]}` : (missing[0] ?? '');
+
   const canSubmit =
+    missing.length === 0 &&
     Boolean(
-      name.trim() &&
-        addressLine1.trim() &&
-        addressLine2.trim() &&
-        (isPrivate || categoryIds.length > 0) &&
-        (hasPhoto || photoOptional) &&
-        pinCoords &&
+      pinCoords &&
         emailValid &&
         (isPrivate || otherCategoryValid) &&
         (isPrivate || myOrg === null || asOrg !== null) &&
-        (isPrivate || (visibleAsCreator !== null && (addingAsOrg || isOwner !== null))) &&
-        (!isActivity || (startDate && endDate && !dateError))
-    ) && !submitting;
+        (!isActivity || (expiresAtIso && !dateError))
+    ) &&
+    !submitting;
 
   const handleSubmit = async () => {
     if (!session || !pinCoords || !canSubmit) return;
@@ -445,7 +478,7 @@ export default function AddLocationScreen() {
         userId: session.user.id,
         phone: isActivity ? null : phone.trim() || null,
         website: website.trim() || null,
-        email: isActivity ? email.trim() || null : null,
+        email: email.trim() || null,
         hours: Object.keys(hours).length === 0 ? null : hours,
         hoursNotApplicable: false,
         creatorVisible: isPrivate || visibleAsCreator === true,
@@ -505,23 +538,31 @@ export default function AddLocationScreen() {
     }
   };
 
+  const kindTone = isPrivate
+    ? { title: resolvedScheme === 'dark' ? '#8FAEE6' : '#34507F', border: '#6A86BB', bg: resolvedScheme === 'dark' ? '#162032' : '#E8EEF8' }
+    : isActivity
+      ? { title: resolvedScheme === 'dark' ? palette.accent : palette.accentText, border: palette.warnBorder, bg: palette.warnBg }
+      : { title: resolvedScheme === 'dark' ? '#C980CB' : '#69316B', border: '#A65FA9', bg: resolvedScheme === 'dark' ? '#261728' : '#F5EAF5' };
+  const titleText = t(isPrivate ? 'redesign.addPrivateTitle' : isActivity ? 'redesign.addEventTitle' : 'redesign.addPlaceTitle');
+  const screenOptions = {
+    headerTitle: () => (
+      <Text accessibilityRole="header" style={[s.headerTitle, { color: kindTone.title }]}>
+        {titleText}
+      </Text>
+    ),
+    headerLeft: () => <HeaderBackButton onPress={onBack} />,
+    // A half-filled form should not be dismissable by a stray swipe.
+    gestureEnabled: !hasStarted,
+  };
+
   if (submitted) {
     return (
-      <ThemedView style={styles.container}>
-        <Stack.Screen
-        options={{
-          headerTitle: () => <ScreenTitle titleKey={headerKey} />,
-          headerLeft: () => <HeaderBackButton onPress={onBack} />,
-          // A half-filled form should not be dismissable by a stray swipe.
-          gestureEnabled: !hasStarted,
-        }}
-      />
-        <SafeAreaView style={styles.safeArea} edges={['bottom']}>
-          <View style={styles.confirmation}>
-            <ThemedText type="subtitle" style={styles.confirmationTitle}>
-              {t('addLocation.thanks')}
-            </ThemedText>
-            <ThemedText type="default" themeColor="textSecondary" style={styles.centerText}>
+      <View style={[s.screen, { backgroundColor: palette.background }]}>
+        <Stack.Screen options={screenOptions} />
+        <SafeAreaView style={s.screen} edges={['bottom']}>
+          <View style={s.confirmation}>
+            <Text style={[s.confirmTitle, { color: palette.text }]}>{t('addLocation.thanks')}</Text>
+            <Text style={[s.body, s.center, { color: palette.textMuted }]}>
               {/* There is no approval queue: the insert policy requires
                   status = 'active', and the read policy shows an active,
                   published location straight away. Saying it was "submitted
@@ -529,788 +570,422 @@ export default function AddLocationScreen() {
                   both the database and the disclaimer on the form itself, and
                   left people waiting for an email that was never coming. */}
               {isPrivate
-                ? t('addLocation.privateCreated')
+                ? t('redesign.privateCreated')
                 : publishAtIso
                   ? t(`addLocation.scheduled.${kindKey}`, { date: new Date(publishAtIso).toLocaleDateString() })
                   : t(`addLocation.liveNow.${kindKey}`)}
-            </ThemedText>
+            </Text>
             {claimFailed && (
-              <ThemedText type="small" style={[styles.errorText, styles.centerText]}>
-                {t(`addLocation.claimFailed.${kindKey}`)}
-              </ThemedText>
+              <Text style={[s.body, s.center, { color: palette.dangerText }]}>{t(`addLocation.claimFailed.${kindKey}`)}</Text>
             )}
-            {isPrivate && createdId ? (
-              // Straight to the event, where the Guests section is: inviting
-              // is the whole point of having made it.
-              <Pressable
-                style={styles.submitButton}
-                onPress={() =>
-                  router.replace({ pathname: '/location/[id]', params: { id: createdId } })
-                }>
-                <ThemedText type="smallBold" style={styles.submitButtonText}>
-                  {t('addLocation.inviteNow')}
-                </ThemedText>
-              </Pressable>
-            ) : (
-              <Pressable style={styles.submitButton} onPress={() => router.back()}>
-                <ThemedText type="smallBold" style={styles.submitButtonText}>
-                  {t('form.done')}
-                </ThemedText>
-              </Pressable>
-            )}
+            <View style={{ alignSelf: 'stretch' }}>
+              {isPrivate && createdId ? (
+                // Straight to the event, where Invite is: inviting is the
+                // whole point of having made it.
+                <SheetButton
+                  label={t('redesign.invitePeople')}
+                  onPress={() => router.replace({ pathname: '/location/[id]', params: { id: createdId } })}
+                />
+              ) : (
+                <SheetButton label={t('form.done')} onPress={() => router.back()} />
+              )}
+            </View>
           </View>
         </SafeAreaView>
-      </ThemedView>
+      </View>
     );
   }
 
+  const moreSummary = moreOpen
+    ? t('redesign.canSkipAll')
+    : t(isPrivate ? 'redesign.moreSummaryPrivate' : isActivity ? 'redesign.moreSummaryEvent' : 'redesign.moreSummaryPlace');
+
   return (
-    <ThemedView style={styles.container}>
-      <Stack.Screen
-        options={{
-          headerTitle: () => <ScreenTitle titleKey={headerKey} />,
-          headerLeft: () => <HeaderBackButton onPress={onBack} />,
-          // A half-filled form should not be dismissable by a stray swipe.
-          gestureEnabled: !hasStarted,
-        }}
-      />
-      <SafeAreaView style={styles.safeArea} edges={['bottom']}>
-        <ScrollView contentContainerStyle={styles.content} scrollEnabled={!mapTouched}>
-          <View style={[styles.kindBanner, isPrivate && styles.kindBannerPrivate]}>
-            <Ionicons
-              name={isPrivate ? 'lock-closed-outline' : isActivity ? 'calendar-outline' : 'location-outline'}
-              size={16}
-              color={isPrivate ? '#4C8FE8' : theme.textSecondary}
-            />
-            <ThemedText type="small" style={styles.kindBannerText}>
-              {t(`addLocation.kindBanner.${isPrivate ? 'private' : kindKey}`)}
-            </ThemedText>
+    <View style={[s.screen, { backgroundColor: palette.background }]}>
+      <Stack.Screen options={screenOptions} />
+      <SafeAreaView style={s.screen} edges={['bottom']}>
+        <ScrollView contentContainerStyle={s.content} scrollEnabled={!mapTouched} keyboardShouldPersistTaps="handled">
+          <View style={[s.kindBox, { borderColor: kindTone.border, backgroundColor: kindTone.bg }]}>
+            <Text style={[s.kindText, { color: palette.text }]}>
+              {t(isPrivate ? 'redesign.kindPrivate' : isActivity ? 'redesign.kindEvent' : 'redesign.kindPlace')}
+            </Text>
           </View>
+
+          {/* Asked first, because it changes the questions further down
+              (0182): as the organisation it is verified at once. */}
+          {!isPrivate && myOrg && (
+            <View accessibilityRole="radiogroup" accessibilityLabel={t('redesign.addItAs')} style={s.group}>
+              <Text style={[s.label, { color: palette.text }]}>{t('redesign.addItAs')}</Text>
+              <RadioCard
+                title={myOrg.name}
+                subtitle={t('redesign.organisation')}
+                on={asOrg === true}
+                onPress={() => setAsOrg(true)}
+                tile={
+                  <View style={[s.orgTile, { backgroundColor: palette.teal }]}>
+                    <VerifiedIcon color="#FFFFFF" size={22} />
+                  </View>
+                }
+              />
+              <RadioCard
+                title={myName ?? t('guests.you')}
+                subtitle={t('redesign.yourself')}
+                on={asOrg === false}
+                onPress={() => setAsOrg(false)}
+                tile={<LetterTile name={myName ?? '?'} id={session?.user.id ?? 'me'} size={42} />}
+              />
+            </View>
+          )}
 
           {/* The photo rules sit on the label above the picker, not below it:
               after the photo is chosen is too late to be told what may not be
-              chosen. Folded since 2026-11-27, like the form's other help. */}
-          <FieldHelp
-            text={t('common.photoRights')}
-            label={photoOptional ? t('form.picturesAdmin') : t('form.picturesRequired')}
-            type="smallBold"
-            style={styles.photoLabel}
-          />
+              chosen. */}
+          <Field label={photoOptional ? t('form.picturesAdmin') : t('redesign.photos')} help={t('common.photoRights')}>
+            <PhotoPicker uris={photoUris} onChange={setPhotoUris} />
+          </Field>
 
-          <PhotoPicker uris={photoUris} onChange={setPhotoUris} />
-
-          <TextInput
-            value={name}
-            onChangeText={setName}
-            placeholder={isActivity ? t('form.nameOfActivity') : t('form.nameOfLocation')}
-            placeholderTextColor={LIGHT_PLACEHOLDER}
-            style={[styles.input, styles.lightInput]}
-          />
+          <Field label={t('redesign.name')}>
+            <Input value={name} onChangeText={setName} placeholder={t('redesign.whatIsItCalled')} accessibilityLabel={t('redesign.name')} />
+          </Field>
 
           {/* No category for a private event (owner, 2026-12-17): it is never
               listed or searched, so its type answers nothing. */}
           {!isPrivate && (
-          <Pressable style={[styles.input, styles.lightInput, styles.categoryInput]} onPress={() => setPickerVisible(true)}>
-            <ThemedText type="default" style={[styles.categoryInputText, !selectedCategoryLabel && styles.lightPlaceholderText]} numberOfLines={1}>
-              {selectedCategoryLabel || t('form.categoryPlaceholder')}
-            </ThemedText>
-            <Ionicons name="chevron-down" size={16} color="#000000" />
-          </Pressable>
-          )}
-
-          {!isPrivate && hasOtherCategory && (
-            <TextInput
-              value={otherCategoryDetail}
-              onChangeText={setOtherCategoryDetail}
-              placeholder={t(`addLocation.whatKind.${kindKey}`)}
-              placeholderTextColor={LIGHT_PLACEHOLDER}
-              style={[styles.input, styles.lightInput]}
-            />
-          )}
-
-          <ThemedText type="smallBold" style={styles.mapLabel}>
-            {t('form.pinExact')}
-          </ThemedText>
-          {pinCoords ? (
-            <MapPinPicker
-              latitude={pinCoords.latitude}
-              longitude={pinCoords.longitude}
-              onChange={handlePinChange}
-              onTouchingChange={setMapTouched}
-            />
-          ) : (
-            <View style={[styles.mapLoading, { backgroundColor: theme.backgroundElement }]}>
-              <ThemedText type="small" themeColor="textSecondary">
-                {t('form.findingLocation')}
-              </ThemedText>
-            </View>
-          )}
-          <ThemedText type="small" themeColor="textSecondary">
-            {t(`addLocation.tapDragPin.${kindKey}`)}
-          </ThemedText>
-
-          {nearbyExisting.length > 0 && (
-            <ThemedView type="backgroundElement" style={styles.duplicateCard}>
-              <View style={styles.duplicateHeader}>
-                <Ionicons name="information-circle-outline" size={18} color="#E8A93B" />
-                <ThemedText type="smallBold" style={styles.duplicateTitle}>
-                  {t('addLocation.alreadyHere')}
-                </ThemedText>
-              </View>
-              <ThemedText type="small" themeColor="textSecondary">
-                {t('addLocation.alreadyHereBody')}
-              </ThemedText>
-              {nearbyExisting.map((existing) => (
-                <Pressable
-                  key={existing.id}
-                  style={styles.duplicateRow}
-                  onPress={() => router.push({ pathname: '/location/[id]', params: { id: existing.id } })}>
-                  <View style={styles.duplicateRowText}>
-                    <ThemedText type="small" numberOfLines={1}>
-                      {existing.name}
-                    </ThemedText>
-                    <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
-                      {existing.category_label
-                        ? categoryLabelFromName(t, existing.category_label)
-                        : t('form.otherCategory')}{' '}
-                      ·{' '}
-                      {t('addLocation.metresAway', { metres: Math.round(existing.distance_m) })}
-                    </ThemedText>
-                  </View>
-                  <Ionicons name="chevron-forward" size={16} color={theme.textSecondary} />
-                </Pressable>
-              ))}
-            </ThemedView>
-          )}
-
-          <TextInput
-            value={addressLine1}
-            onChangeText={(text) => {
-              // Emptied means unedited — see the flags' declaration.
-              addressLine1Edited.current = text.trim().length > 0;
-              setAddressPinFailed(false);
-              setAddressLine1(text);
-            }}
-            onBlur={handleAddressBlur}
-            placeholder={geocoding ? t('form.lookingUpAddress') : t('form.streetAddress')}
-            placeholderTextColor={LIGHT_PLACEHOLDER}
-            style={[styles.input, styles.lightInput]}
-          />
-
-          <TextInput
-            value={addressLine2}
-            onChangeText={(text) => {
-              addressLine2Edited.current = text.trim().length > 0;
-              setAddressPinFailed(false);
-              setAddressLine2(text);
-            }}
-            onBlur={handleAddressBlur}
-            placeholder={geocoding ? t('form.lookingUpAddress') : t('form.postalCodeAndCity')}
-            placeholderTextColor={LIGHT_PLACEHOLDER}
-            style={[styles.input, styles.lightInput]}
-          />
-
-          {/* Silence here would be the dangerous outcome: the pin stays where
-              the phone is, the place is saved at your feet, and nothing looks
-              wrong until someone searches nearby and finds it. */}
-          {addressPinFailed && (
-            <ThemedText type="small" style={styles.addressWarning}>
-              {t('addLocation.geocodeFailed')}
-            </ThemedText>
-          )}
-
-          {/* Buttons rather than checkboxes, and price beside season: the
-              owner's layout. Season is two independent facts — a slope can be
-              both — while free/paid is one choice, so tapping the chosen one
-              again clears it back to "not said". Not asked for a private
-              event: both exist for search, and it never appears there. */}
-          {!isPrivate && (
-          <View style={styles.seasonRow}>
-            <ThemedText type="default">{t(`addLocation.placeType.${kindKey}`)}</ThemedText>
-            <View style={styles.typeOptions}>
-              <Pressable
-                style={[styles.typePill, { borderColor: theme.fieldBorder }, availableSummer && styles.typePillOn]}
-                onPress={() => {
-                  setAvailableSummer((v) => !v);
-                }}>
-                <ThemedText type="small" style={availableSummer ? styles.typePillTextOn : undefined}>
-                  {t('search.summer')}
-                </ThemedText>
-              </Pressable>
-              <Pressable
-                style={[styles.typePill, { borderColor: theme.fieldBorder }, availableWinter && styles.typePillOn]}
-                onPress={() => {
-                  setAvailableWinter((v) => !v);
-                }}>
-                <ThemedText type="small" style={availableWinter ? styles.typePillTextOn : undefined}>
-                  {t('search.winter')}
-                </ThemedText>
-              </Pressable>
-              {/* Season and price are different questions, and four bare pills
-                  in a row read as one set of four. */}
-              <View style={[styles.typeDivider, { backgroundColor: theme.fieldBorder }]} />
-              <Pressable
-                style={[styles.typePill, { borderColor: theme.fieldBorder }, isFree === true && styles.typePillOn]}
-                onPress={() => {
-                  setIsFree((v) => (v === true ? null : true));
-                }}>
-                <ThemedText type="small" style={isFree === true ? styles.typePillTextOn : undefined}>
-                  {t('search.free')}
-                </ThemedText>
-              </Pressable>
-              <Pressable
-                style={[styles.typePill, { borderColor: theme.fieldBorder }, isFree === false && styles.typePillOn]}
-                onPress={() => {
-                  setIsFree((v) => (v === false ? null : false));
-                }}>
-                <ThemedText type="small" style={isFree === false ? styles.typePillTextOn : undefined}>
-                  {t('search.paid')}
-                </ThemedText>
-              </Pressable>
-            </View>
-          </View>
-          )}
-
-          <TextInput
-            value={description}
-            onChangeText={setDescription}
-            placeholder={t('form.additionalInfo')}
-            placeholderTextColor={LIGHT_PLACEHOLDER}
-            style={[styles.input, styles.lightInput, styles.bodyInput]}
-            multiline
-          />
-
-          {/* "This place has no set opening hours" used to sit here. Open 24/7
-              inside the editor covers the same case and covers it better: it
-              says the place *is* open rather than that nobody filled the hours
-              in, and it produces real hours the app can answer "open now?"
-              with. Removed here as well as on the edit screen, so the create
-              form cannot keep minting rows that the edit screen then rewrites. */}
-          <OpeningHoursEditor hours={hours} onChange={setHours} />
-
-          {isActivity ? (
-            <>
-              <TextInput
-                value={email}
-                onChangeText={setEmail}
-                placeholder={t('form.contactEmailPlaceholder')}
-                placeholderTextColor={LIGHT_PLACEHOLDER}
-                autoCapitalize="none"
-                keyboardType="email-address"
-                style={[styles.input, styles.lightInput]}
+            <Field label={t('redesign.category')}>
+              <PickButton
+                value={selectedCategoryLabel || null}
+                placeholder={t('redesign.chooseCategory')}
+                onPress={() => setPickerVisible(true)}
+                trailing={<ChevronDownIcon color={palette.textMuted} />}
+                accessibilityLabel={t('redesign.category')}
               />
-              {/* The address being unusable already disabled Submit, but
-                  silently — the button greyed out and nothing said which of a
-                  dozen fields was at fault, on a form long enough that the
-                  email is off screen by the time you reach the button. The
-                  edit screen has said this all along. */}
-              {!emailValid && (
-                <ThemedText type="small" style={styles.addressWarning}>
-                  {t('form.emailInvalid')}
-                </ThemedText>
+              {hasOtherCategory && (
+                <Input
+                  value={otherCategoryDetail}
+                  onChangeText={setOtherCategoryDetail}
+                  placeholder={t(`addLocation.whatKind.${kindKey}`)}
+                  accessibilityLabel={t(`addLocation.whatKind.${kindKey}`)}
+                />
               )}
-              {/* An activity has a page to point at as often as a place does —
-                  a festival's line-up, a ticket link. The field was simply
-                  never offered here. */}
-              <TextInput
-                value={website}
-                onChangeText={setWebsite}
-                placeholder={t('form.websitePlaceholder')}
-                placeholderTextColor={LIGHT_PLACEHOLDER}
-                autoCapitalize="none"
-                autoCorrect={false}
-                keyboardType="url"
-                style={[styles.input, styles.lightInput]}
-              />
-            </>
-          ) : (
-            <>
-              <TextInput
-                value={website}
-                onChangeText={setWebsite}
-                placeholder={t('form.websitePlaceholder')}
-                placeholderTextColor={LIGHT_PLACEHOLDER}
-                autoCapitalize="none"
-                autoCorrect={false}
-                keyboardType="url"
-                style={[styles.input, styles.lightInput]}
-              />
-              <TextInput
-                value={phone}
-                onChangeText={setPhone}
-                placeholder={t('form.phonePlaceholder')}
-                placeholderTextColor={LIGHT_PLACEHOLDER}
-                keyboardType="phone-pad"
-                style={[styles.input, styles.lightInput]}
-              />
-            </>
+            </Field>
           )}
 
           {isActivity && (
-            <>
-              {/* Public or private is no longer asked here: it was chosen on
-                  the Add tab, and the banner at the top says which. */}
-              <DateField label={t('addLocation.startDate')} value={startDate} onChange={setStartDate} placeholder={t('addLocation.startDatePlaceholder')} />
-              <DateField
-                label={t('addLocation.endDate')}
-                value={endDate}
-                onChange={setEndDate}
-                minimumDate={startDate ?? undefined}
-                placeholder={t('addLocation.endDatePlaceholder')}
+            <View style={s.group}>
+              <DateTimeField
+                label={t('redesign.starts')}
+                date={startDate}
+                time={startTime}
+                onDate={(date) => {
+                  setStartDate(date);
+                  // Most events end the day they start; offer it rather than
+                  // making the second date a second trip to the picker.
+                  if (!endDate) setEndDate(date);
+                }}
+                onTime={setStartTime}
+                minimumDate={openedOn}
               />
-              <DateField
-                label={t('addLocation.publishDate')}
-                value={publishDate}
-                onChange={setPublishDate}
-                placeholder={t('addLocation.publishDatePlaceholder')}
-                // For a private event the date is when the invitations go
-                // out: the database holds them until then (0171).
-                help={isPrivate ? t('addLocation.privatePublishHint') : t('addLocation.publishDateHint')}
+              <DateTimeField
+                label={t('redesign.ends')}
+                date={endDate}
+                time={endTime}
+                onDate={setEndDate}
+                onTime={setEndTime}
+                minimumDate={startDate ?? openedOn}
               />
-              {/* Folded into the question mark above: how a publish date
-                  behaves, which is mechanics and costs nothing to miss.
-                  Deliberately left on the page: that an activity and
-                  everything posted on it goes when it ends. That is the right
-                  behaviour — a festival's reviews are for people deciding
-                  whether to go this week — but being surprised by it is what
-                  costs you the person who wrote them, and a warning folded
-                  behind a tap is a warning nobody read. */}
-              <ThemedText type="small" themeColor="textSecondary" style={styles.publishHint}>
-                {t('addLocation.endsAndDisappears')}
-              </ThemedText>
-              {dateError && (
-                <ThemedText type="small" style={styles.errorText}>
-                  {dateError}
-                </ThemedText>
-              )}
-            </>
+              <Text style={[s.note, { color: palette.textMuted }]}>
+                {isPrivate ? t('redesign.whenOverPrivate') : t('redesign.whenOverPublic')}
+              </Text>
+              {dateError && <Text style={[s.note, { color: palette.dangerText }]}>{dateError}</Text>}
+            </View>
           )}
 
+          <Field label={t('redesign.whereIsIt')}>
+            {pinCoords ? (
+              <View style={s.map}>
+                <MapPinPicker
+                  latitude={pinCoords.latitude}
+                  longitude={pinCoords.longitude}
+                  onChange={handlePinChange}
+                  onTouchingChange={setMapTouched}
+                />
+              </View>
+            ) : (
+              <View style={[s.mapLoading, { backgroundColor: palette.surface }]}>
+                <Text style={[s.note, { color: palette.textMuted }]}>{t('form.findingLocation')}</Text>
+              </View>
+            )}
+            <Text style={[s.small, { color: palette.textMuted }]}>{t('redesign.pressMap')}</Text>
+
+            {nearbyExisting.length > 0 && (
+              <View style={[s.dupCard, { backgroundColor: palette.noticeBg }]}>
+                <Text style={[s.dupTitle, { color: palette.accentText }]}>{t('addLocation.alreadyHere')}</Text>
+                <Text style={[s.small, { color: palette.text }]}>{t('addLocation.alreadyHereBody')}</Text>
+                {nearbyExisting.map((existing) => (
+                  <Pressable
+                    key={existing.id}
+                    style={s.dupRow}
+                    accessibilityRole="link"
+                    onPress={() => router.push({ pathname: '/location/[id]', params: { id: existing.id } })}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={[s.dupName, { color: palette.text }]} numberOfLines={1}>
+                        {existing.name}
+                      </Text>
+                      <Text style={[s.small, { color: palette.textMuted }]} numberOfLines={1}>
+                        {existing.category_label ? categoryLabelFromName(t, existing.category_label) : t('form.otherCategory')} ·{' '}
+                        {t('addLocation.metresAway', { metres: Math.round(existing.distance_m) })}
+                      </Text>
+                    </View>
+                    <ChevronRightIcon color={palette.textMuted} size={16} />
+                  </Pressable>
+                ))}
+              </View>
+            )}
+
+            <Input
+              value={addressLine1}
+              onChangeText={(text) => {
+                // Emptied means unedited — see the flags' declaration.
+                addressLine1Edited.current = text.trim().length > 0;
+                setAddressPinFailed(false);
+                setAddressLine1(text);
+              }}
+              onBlur={handleAddressBlur}
+              placeholder={geocoding ? t('form.lookingUpAddress') : t('redesign.street')}
+              accessibilityLabel={t('redesign.street')}
+            />
+            <Input
+              value={addressLine2}
+              onChangeText={(text) => {
+                addressLine2Edited.current = text.trim().length > 0;
+                setAddressPinFailed(false);
+                setAddressLine2(text);
+              }}
+              onBlur={handleAddressBlur}
+              placeholder={geocoding ? t('form.lookingUpAddress') : t('redesign.postcode')}
+              accessibilityLabel={t('redesign.postcode')}
+            />
+            {/* Silence here would be the dangerous outcome: the pin stays where
+                the phone is, the place is saved at your feet, and nothing looks
+                wrong until someone searches nearby and finds it. */}
+            {addressPinFailed && <Text style={[s.small, { color: palette.dangerText }]}>{t('addLocation.geocodeFailed')}</Text>}
+          </Field>
+
+          <Fold title={t('redesign.addMoreDetails')} subtitle={moreSummary} open={moreOpen} onToggle={() => setMoreOpen((v) => !v)}>
+            {/* Season is two independent facts — a slope can be both — while
+                free/paid is one choice, so tapping the chosen one again clears
+                it back to "not said". Neither for a private event: both exist
+                for search, and it never appears there. */}
+            {!isPrivate && (
+              <View style={s.twoCols}>
+                <View accessibilityRole="radiogroup" accessibilityLabel={t('redesign.season')} style={[s.group, { flex: 1, gap: 9 }]}>
+                  <Text style={[s.label, { color: palette.text }]}>{t('redesign.season')}</Text>
+                  <View style={s.pills}>
+                    <Pill label={t('search.summer')} on={availableSummer} onPress={() => setAvailableSummer((v) => !v)} />
+                    <Pill label={t('search.winter')} on={availableWinter} onPress={() => setAvailableWinter((v) => !v)} />
+                  </View>
+                </View>
+                <View accessibilityRole="radiogroup" accessibilityLabel={t('redesign.price')} style={[s.group, { flex: 1, gap: 9 }]}>
+                  <Text style={[s.label, { color: palette.text }]}>{t('redesign.price')}</Text>
+                  <View style={s.pills}>
+                    <Pill label={t('search.free')} on={isFree === true} onPress={() => setIsFree((v) => (v === true ? null : true))} />
+                    <Pill label={t('search.paid')} on={isFree === false} onPress={() => setIsFree((v) => (v === false ? null : false))} />
+                  </View>
+                </View>
+              </View>
+            )}
+
+            <Field label={t('redesign.moreInformation')}>
+              <Input
+                value={description}
+                onChangeText={setDescription}
+                multiline
+                placeholder={t('redesign.somethingGoodToKnow')}
+                accessibilityLabel={t('redesign.moreInformation')}
+              />
+            </Field>
+
+            {/* "This place has no set opening hours" used to sit here. Open 24/7
+                is now a box in the editor, and blank means nobody has said. */}
+            <Field label={isActivity ? t('redesign.hoursEachDay') : t('redesign.openingHours')}>
+              <OpeningHoursEditor hours={hours} onChange={setHours} />
+            </Field>
+
+            {!isActivity && (
+              <>
+                <Field label={t('redesign.website')}>
+                  <Input value={website} onChangeText={setWebsite} placeholder="www" autoCapitalize="none" keyboardType="url" accessibilityLabel={t('redesign.website')} />
+                </Field>
+                <Field label={t('redesign.phoneNumber')}>
+                  <Input value={phone} onChangeText={setPhone} placeholder={t('redesign.number')} keyboardType="phone-pad" accessibilityLabel={t('redesign.phoneNumber')} />
+                </Field>
+              </>
+            )}
+
+            <Field label={t('redesign.contactEmail')}>
+              <Input
+                value={email}
+                onChangeText={setEmail}
+                placeholder="name@mail.com"
+                autoCapitalize="none"
+                keyboardType="email-address"
+                accessibilityLabel={t('redesign.contactEmail')}
+              />
+              {/* A contact nobody can reach is worse than none, so this blocks Submit; say why. */}
+              {!emailValid && <Text style={[s.small, { color: palette.dangerText }]}>{t('form.emailInvalid')}</Text>}
+            </Field>
+
+            {isActivity && (
+              <Field label={t('redesign.website')}>
+                <Input value={website} onChangeText={setWebsite} placeholder="www" autoCapitalize="none" keyboardType="url" accessibilityLabel={t('redesign.website')} />
+              </Field>
+            )}
+
+            {isActivity && !isPrivate && (
+              <DateOnlyField
+                label={t('redesign.publishOn')}
+                value={publishDate}
+                onChange={setPublishDate}
+                placeholder={t('redesign.straightAway')}
+                minimumDate={openedOn}
+                help={t('addLocation.publishDateHint')}
+              />
+            )}
+          </Fold>
+
           {/* The host's two guest switches, asked here too so they need not
-              open Edit straight after creating it (owner, 2026-12-17). */}
+              go looking for them in Edit afterwards. */}
           {isPrivate && (
-            <View style={styles.guestSettings}>
-              <ThemedText type="smallBold">{t('guests.title')}</ThemedText>
-              <View style={styles.switchRow}>
-                <View style={styles.switchText}>
-                  <ThemedText type="default">{t('guests.showListLabel')}</ThemedText>
-                  <ThemedText type="small" themeColor="textSecondary">
-                    {guestsSeeList ? t('guests.showListOn') : t('guests.showListOff')}
-                  </ThemedText>
-                </View>
-                <Switch
-                  value={guestsSeeList}
-                  onValueChange={setGuestsSeeList}
-                  trackColor={{ true: Colors.light.primary }}
-                />
-              </View>
-              <View style={styles.switchRow}>
-                <View style={styles.switchText}>
-                  <ThemedText type="default">{t('guests.canInviteLabel')}</ThemedText>
-                  <ThemedText type="small" themeColor="textSecondary">
-                    {guestsCanInvite ? t('guests.canInviteOn') : t('guests.canInviteOff')}
-                  </ThemedText>
-                </View>
-                <Switch
-                  value={guestsCanInvite}
-                  onValueChange={setGuestsCanInvite}
-                  trackColor={{ true: Colors.light.primary }}
-                />
-              </View>
+            <View style={s.group}>
+              <Text style={[s.label, { color: palette.text }]}>{t('redesign.guests')}</Text>
+              <SwitchRow
+                label={t('redesign.guestsSeeOthers')}
+                detail={guestsSeeList ? t('redesign.guestsSeeOthersOn') : t('redesign.guestsSeeOthersOff')}
+                value={guestsSeeList}
+                onChange={setGuestsSeeList}
+              />
+              <SwitchRow
+                label={t('redesign.guestsCanInviteLabel')}
+                detail={guestsCanInvite ? t('redesign.guestsCanInviteOn') : t('redesign.guestsCanInviteOff')}
+                value={guestsCanInvite}
+                onChange={setGuestsCanInvite}
+              />
             </View>
           )}
 
           {/* Neither is asked for a private event: guests must see who invited
-              them, and the host needs no verifying — see isPrivate above. */}
-          {!isPrivate && (
+              them, and Admins cannot see an unreported private event to verify
+              one (0167). Nor as the organisation, which is verified already. */}
+          {!isPrivate && !addingAsOrg && (
             <>
-              {myOrg && (
-                <YesNoRow
-                  label={t('addLocation.addAsOrg', { name: myOrg.name })}
-                  value={asOrg}
-                  onChange={setAsOrg}
-                  yesLabel={myOrg.name}
-                  noLabel={t('addLocation.addAsMe')}
-                  help={t('addLocation.addAsOrgHelp')}
-                />
-              )}
-
-              <YesNoRow
-                label={t('addLocation.visibleAsCreator')}
-                value={visibleAsCreator}
-                onChange={setVisibleAsCreator}
-              />
-
-              {!addingAsOrg && (
-                <YesNoRow label={t(`addLocation.areYouOwner.${kindKey}`)} value={isOwner} onChange={setIsOwner} />
-              )}
+              <YesNo label={t('redesign.showAsCreator')} value={visibleAsCreator} onChange={setVisibleAsCreator} />
+              <YesNo label={t(isActivity ? 'redesign.ownTheEvent' : 'redesign.ownThePlace')} value={isOwner} onChange={setIsOwner} />
             </>
           )}
 
-          {error && (
-            <ThemedText type="small" style={styles.errorText}>
-              {error}
-            </ThemedText>
-          )}
-
-          <Pressable
-            style={[styles.submitButton, !canSubmit && styles.submitButtonDisabled]}
-            disabled={!canSubmit}
-            onPress={handleSubmit}>
-            <ThemedText type="smallBold" style={styles.submitButtonText}>
-              {submitting ? t('addLocation.submitting') : t(`addLocation.submitButton.${kindKey}`)}
-            </ThemedText>
-          </Pressable>
-
-          {/* Under the submit button, so it was always read after deciding
-              rather than before; folded it costs nothing and shortens the
-              form's tail by a whole screen on a small phone. */}
-          <View style={styles.disclaimer}>
-            <FieldHelp
-              text={isActivity ? t('addLocation.disclaimerActivity') : t('addLocation.disclaimerPlace')}
-              label={t('addLocation.rulesLabel')}
-              type="small"
-            />
+          <View style={s.footer}>
+            {error && <Text style={[s.body, { color: palette.dangerText, alignSelf: 'stretch' }]}>{error}</Text>}
+            {missing.length > 0 && (
+              <Text accessibilityLiveRegion="polite" style={[s.body, { color: palette.textMuted, alignSelf: 'stretch' }]}>
+                {t('redesign.stillMissing')} <Text style={{ color: palette.text, fontFamily: Fonts.semibold }}>{missingText}</Text>
+              </Text>
+            )}
+            <View style={{ alignSelf: 'stretch' }}>
+              <SheetButton
+                label={
+                  submitting
+                    ? t('addLocation.submitting')
+                    : t(isPrivate ? 'redesign.createPrivate' : isActivity ? 'redesign.submitEvent' : 'redesign.submitPlace')
+                }
+                enabled={canSubmit}
+                onPress={handleSubmit}
+              />
+            </View>
+            {/* Under the button, so it is read after deciding rather than skipped before. */}
+            <Pressable
+              onPress={() => setRulesOpen((v) => !v)}
+              accessibilityRole="button"
+              accessibilityState={{ expanded: rulesOpen }}
+              style={s.rules}>
+              <Text style={[s.rulesText, { color: palette.text }]}>{t('redesign.rulesAndModeration')}</Text>
+              {rulesOpen ? <ChevronUpIcon color={palette.textMuted} /> : <ChevronDownIcon color={palette.textMuted} />}
+            </Pressable>
+            {rulesOpen && (
+              <Text style={[s.small, { color: palette.textMuted, alignSelf: 'stretch' }]}>
+                {isActivity ? t('addLocation.disclaimerActivity') : t('addLocation.disclaimerPlace')}
+              </Text>
+            )}
           </View>
         </ScrollView>
       </SafeAreaView>
 
-      <Modal visible={pickerVisible} animationType="slide" transparent onRequestClose={() => setPickerVisible(false)}>
-        <SheetRoot>
-          {/* Backdrop as a sibling, not a wrapper: wrapping the sheet meant a
-              tap on any dead space inside it also dismissed the picker. */}
-          <Pressable style={StyleSheet.absoluteFill} onPress={() => setPickerVisible(false)} />
-          <ThemedView type="backgroundElement" style={styles.modalContent}>
-            <ThemedText type="subtitle" style={styles.modalTitle}>
-              {t('form.categories')}
-            </ThemedText>
-
-            <View style={[styles.categorySearchBar, { borderColor: theme.fieldBorder }]}>
-              <Ionicons name="search-sharp" size={15} color={theme.textSecondary} />
-              <TextInput
-                value={categoryQuery}
-                onChangeText={setCategoryQuery}
-                placeholder={t('form.searchCategories')}
-                placeholderTextColor={theme.textSecondary}
-                style={[styles.categorySearchInput, { color: theme.text }]}
-                autoCorrect={false}
-                autoCapitalize="none"
-              />
-              {categoryQuery.length > 0 && (
-                <Pressable onPress={() => setCategoryQuery('')} hitSlop={8}>
-                  <Ionicons name="close-circle" size={16} color={theme.textSecondary} />
+      <Sheet visible={pickerVisible} onClose={() => setPickerVisible(false)} title={t('redesign.category')} form>
+        <View style={{ gap: 10 }}>
+          <Input
+            value={categoryQuery}
+            onChangeText={setCategoryQuery}
+            placeholder={t('form.searchCategories')}
+            accessibilityLabel={t('form.searchCategories')}
+            autoCorrect={false}
+            autoCapitalize="none"
+          />
+          {categoriesFailed && categories.length === 0 ? (
+            <Text style={[s.body, { color: palette.textMuted }]}>{t('common.somethingWentWrong')}</Text>
+          ) : visibleCategories.length === 0 ? (
+            <Text style={[s.body, { color: palette.textMuted }]}>{t('form.noCategoriesMatch')}</Text>
+          ) : (
+            visibleCategories.map((category) => {
+              const picked = categoryIds.includes(category.id);
+              return (
+                <Pressable
+                  key={category.id}
+                  onPress={() => toggleCategory(category.id)}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: picked }}
+                  style={[s.catRow, { borderTopColor: palette.hairline }]}>
+                  <View style={[s.catDot, { backgroundColor: categoryTint(category.slug) }]} />
+                  <Text style={[s.catName, { color: palette.text, fontFamily: picked ? Fonts.semibold : Fonts.regular }]}>
+                    {categoryLabel(t, category.slug, category.name)}
+                  </Text>
+                  {picked ? <CheckIcon color={palette.tealBright} size={20} /> : null}
                 </Pressable>
-              )}
-            </View>
-
-            {/* keyboardShouldPersistTaps, or the first tap only dismisses the
-                keyboard and the category the person aimed at is not selected. */}
-            <ScrollView keyboardShouldPersistTaps="handled">
-              {categoriesFailed && categories.length === 0 ? (
-                <ThemedText type="default" themeColor="textSecondary" style={styles.modalEmptyText}>
-                  {t('common.somethingWentWrong')}
-                </ThemedText>
-              ) : visibleCategories.length === 0 ? (
-                <ThemedText type="default" themeColor="textSecondary" style={styles.modalEmptyText}>
-                  {t('form.noCategoriesMatch')}
-                </ThemedText>
-              ) : (
-                visibleCategories.map((category) => {
-                  const picked = categoryIds.includes(category.id);
-                  return (
-                    <Pressable
-                      key={category.id}
-                      style={[
-                        styles.modalRow,
-                        picked && { backgroundColor: `${theme.primary}26`, borderLeftColor: theme.primary },
-                        picked && styles.modalRowActive,
-                      ]}
-                      onPress={() => toggleCategory(category.id)}>
-                      <ThemedText type={picked ? 'smallBold' : 'default'}>
-                        {categoryLabel(t, category.slug, category.name)}
-                      </ThemedText>
-                      <ThemedText type="default">{picked ? '✓' : ''}</ThemedText>
-                    </Pressable>
-                  );
-                })
-              )}
-            </ScrollView>
-            <Pressable style={styles.doneButton} onPress={() => setPickerVisible(false)}>
-              <ThemedText type="smallBold" style={styles.submitButtonText}>
-                {t('form.done')}
-              </ThemedText>
-            </Pressable>
-          </ThemedView>
-        </SheetRoot>
-      </Modal>
-    </ThemedView>
+              );
+            })
+          )}
+          <SheetButton label={t('form.done')} onPress={() => setPickerVisible(false)} />
+        </View>
+      </Sheet>
+    </View>
   );
 }
 
-const LIGHT_PLACEHOLDER = '#6B6B6B';
-
-const styles = StyleSheet.create({
-  guestSettings: {
-    gap: Spacing.three,
-  },
-  switchRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
-  },
-  switchText: {
-    flex: 1,
-    gap: 2,
-  },
-  container: {
-    flex: 1,
-  },
-  safeArea: {
-    flex: 1,
-    width: '100%',
-    maxWidth: MaxContentWidth,
-    alignSelf: 'center',
-  },
-  content: {
-    padding: Spacing.four,
-    gap: Spacing.three,
-  },
-  photoLabel: {
-    marginTop: -Spacing.one,
-  },
-  mapLabel: {
-    marginTop: -Spacing.one,
-  },
-  /* backgroundColor comes from theme.backgroundElement at the use. Same fault
-     as the checkboxes below: an 8%-white wash is a panel on the dark theme and
-     nothing at all on the white one, so the map area read as a gap while it
-     was loading. */
-  mapLoading: {
-    height: 220,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  input: {
-    borderWidth: 1,
-    borderRadius: Spacing.two,
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.two,
-    fontSize: 16,
-  },
-  bodyInput: {
-    height: 90,
-    textAlignVertical: 'top',
-  },
-  lightInput: {
-    backgroundColor: '#ffffff',
-    borderColor: 'rgba(0,0,0,0.38)',
-    color: '#000000',
-  },
-  lightPlaceholderText: {
-    color: LIGHT_PLACEHOLDER,
-  },
-  categoryInput: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  categoryInputText: {
-    flex: 1,
-    color: '#000000',
-  },
-  kindBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
-    paddingVertical: Spacing.two,
-    paddingHorizontal: Spacing.three,
-    borderRadius: Spacing.two,
-    borderWidth: 1,
-    borderColor: 'rgba(128, 128, 128, 0.35)',
-  },
-  kindBannerPrivate: {
-    borderColor: '#4C8FE8',
-    backgroundColor: 'rgba(76, 143, 232, 0.10)',
-  },
-  kindBannerText: {
-    flex: 1,
-  },
-  seasonRow: {
-    gap: Spacing.two,
-  },
-  typeOptions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: Spacing.two,
-  },
-  /* Spacing.two, not three: at three the four pills and their divider came to
-     351px against the 342 a 390pt phone has, so "Paid" wrapped onto a line of
-     its own. They fit on one line now, and still wrap rather than clip on the
-     narrowest phones in Swedish. */
-  typePill: {
-    borderWidth: 1,
-    borderRadius: Spacing.five,
-    paddingHorizontal: Spacing.two,
-    paddingVertical: Spacing.one,
-  },
-  /* The same teal a ticked checkbox used here before, so the screen did not
-     grow a second "chosen" colour when these stopped being checkboxes. */
-  typePillOn: {
-    backgroundColor: '#14747A',
-    borderColor: '#14747A',
-  },
-  typePillTextOn: {
-    color: '#FFFFFF',
-    fontWeight: '700',
-  },
-  typeDivider: {
-    width: StyleSheet.hairlineWidth,
-    alignSelf: 'stretch',
-    marginHorizontal: Spacing.one,
-  },
-  duplicateCard: {
-    borderRadius: Spacing.two,
-    padding: Spacing.three,
-    gap: Spacing.two,
-    borderWidth: 1,
-    borderColor: '#E8A93B',
-  },
-  duplicateHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
-  },
-  duplicateTitle: {
-    color: '#E8A93B',
-  },
-  duplicateRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: Spacing.two,
-    paddingVertical: Spacing.two,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: 'rgba(128,128,128,0.3)',
-  },
-  duplicateRowText: {
-    flex: 1,
-  },
-  /*
-   * borderColor is passed in from theme.fieldBorder at every use, not set here.
-   *
-   * It was rgba(255,255,255,0.6) — 60% white — which is a box you can see on the
-   * dark theme and nothing at all on the light one, where the page behind it is
-   * #ffffff. So Yes/No read as two words with no boxes to tick. fieldBorder
-   * exists for exactly this and flips with the theme.
-   */
-  checkbox: {
-    width: 22,
-    height: 22,
-    borderWidth: 2,
-    borderRadius: Spacing.half,
-  },
-  checkboxChecked: {
-    backgroundColor: '#14747A',
-    borderColor: '#14747A',
-  },
-  warningText: {
-    color: '#E8A93B',
-    marginTop: -Spacing.one,
-  },
-  publishHint: {
-    marginTop: -Spacing.one,
-  },
-  errorText: {
-    color: '#E05252',
-  },
-  addressWarning: {
-    color: '#E8A93B',
-    marginTop: -Spacing.one,
-  },
-  submitButton: {
-    height: 48,
-    paddingHorizontal: Spacing.five,
-    borderRadius: Spacing.five,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#14747A',
-    marginTop: Spacing.two,
-  },
-  submitButtonDisabled: {
-    opacity: 0.5,
-  },
-  submitButtonText: {
-    color: '#ffffff',
-  },
-  disclaimer: {
-    marginTop: Spacing.one,
-  },
-  confirmation: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: Spacing.three,
-    paddingHorizontal: Spacing.five,
-  },
-  confirmationTitle: {
-    fontSize: 24,
-    lineHeight: 30,
-  },
-  centerText: {
-    textAlign: 'center',
-  },
-  modalContent: {
-    width: '100%',
-    maxWidth: MaxContentWidth,
-    alignSelf: 'center',
-    borderTopLeftRadius: Spacing.four,
-    borderTopRightRadius: Spacing.four,
-    padding: Spacing.four,
-    gap: Spacing.two,
-    maxHeight: '70%',
-  },
-  modalTitle: {
-    fontSize: 20,
-    lineHeight: 26,
-    marginBottom: Spacing.two,
-  },
-  modalRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: Spacing.two,
-    paddingHorizontal: Spacing.two,
-    borderRadius: Spacing.one,
-  },
-  /* Same reasoning as the Search filter: the tick is under your thumb. */
-  modalRowActive: {
-    borderLeftWidth: 3,
-  },
-  categorySearchBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
-    height: 40,
-    borderRadius: 10,
-    borderWidth: 1,
-    paddingHorizontal: Spacing.three,
-    marginBottom: Spacing.two,
-  },
-  categorySearchInput: {
-    flex: 1,
-    fontSize: 15,
-  },
-  modalEmptyText: {
-    paddingVertical: Spacing.three,
-  },
-  doneButton: {
-    height: 44,
-    borderRadius: Spacing.five,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#14747A',
-    marginTop: Spacing.two,
-  },
+const s = StyleSheet.create({
+  screen: { flex: 1 },
+  content: { paddingTop: 10, paddingHorizontal: 16, paddingBottom: 32, gap: 24 },
+  headerTitle: { fontSize: 20, fontFamily: Fonts.bold, letterSpacing: -0.3 },
+  kindBox: { minHeight: 52, borderRadius: 15, borderWidth: 1.5, paddingVertical: 13, paddingHorizontal: 14, justifyContent: 'center' },
+  kindText: { fontSize: 15, lineHeight: 21, fontFamily: Fonts.bold },
+  group: { gap: 14 },
+  label: { fontSize: 15, lineHeight: 20, fontFamily: Fonts.semibold },
+  body: { fontSize: 15, lineHeight: 21, fontFamily: Fonts.regular },
+  small: { fontSize: 13, lineHeight: 19, fontFamily: Fonts.regular },
+  note: { fontSize: 14, lineHeight: 20, fontFamily: Fonts.regular },
+  center: { textAlign: 'center' },
+  orgTile: { width: 42, height: 42, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
+  map: { height: 200, borderRadius: 17, overflow: 'hidden' },
+  mapLoading: { height: 200, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+  dupCard: { borderRadius: 15, padding: 14, gap: 8 },
+  dupTitle: { fontSize: 15, fontFamily: Fonts.bold },
+  dupRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6 },
+  dupName: { fontSize: 15, fontFamily: Fonts.semibold },
+  twoCols: { flexDirection: 'row', gap: 14 },
+  pills: { flexDirection: 'row', gap: 7 },
+  footer: { alignItems: 'center', gap: 12 },
+  rules: { minHeight: 44, paddingHorizontal: 8, flexDirection: 'row', alignItems: 'center', gap: 7 },
+  rulesText: { fontSize: 14, fontFamily: Fonts.medium },
+  catRow: { minHeight: 52, borderTopWidth: 1, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  catDot: { width: 14, height: 14, borderRadius: 7 },
+  catName: { flex: 1, fontSize: 16 },
+  confirmation: { flex: 1, padding: 24, alignItems: 'center', justifyContent: 'center', gap: 14 },
+  confirmTitle: { fontSize: 24, lineHeight: 30, fontFamily: Fonts.bold, textAlign: 'center' },
 });

@@ -1,18 +1,20 @@
 import { ALWAYS_OPEN, isAlwaysOpen, type DayKey, type OpeningHours } from '@locastar/shared';
-import { Ionicons } from '@expo/vector-icons';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { ThemedText } from '@/components/themed-text';
-import { Spacing } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
+import { CheckBox } from '@/components/redesign/form';
+import { Fonts } from '@/constants/design';
+import { usePalette } from '@/hooks/use-palette';
 
-const LIGHT_PLACEHOLDER = '#6B6B6B';
-
-// Names come from days.* so this and the location screen cannot disagree.
 const DAYS: DayKey[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 
+/**
+ * Opening hours, in the redesign's box (mockup: AddPlaceMore): "Open 24
+ * hours", then a row per day with its times. The label above it belongs to
+ * the form, which calls it "Opening hours" for a place and "Hours for each
+ * day" for an event.
+ */
 export function OpeningHoursEditor({
   hours,
   onChange,
@@ -21,7 +23,7 @@ export function OpeningHoursEditor({
   onChange: (next: OpeningHours) => void;
 }) {
   const { t } = useTranslation();
-  const theme = useTheme();
+  const palette = usePalette();
   const [expanded, setExpanded] = useState(false);
   const toggleDay = (day: DayKey) => {
     const next = { ...hours };
@@ -48,58 +50,61 @@ export function OpeningHoursEditor({
   const visibleDays = expanded ? DAYS : DAYS.filter((day) => day === 'mon' || hours[day]);
   const foldedAway = DAYS.length - visibleDays.length;
 
-  return (
-    <View style={styles.hoursCard}>
-      <ThemedText type="smallBold" style={styles.hoursCardTitle}>
-        {t('components.openHours')}
-      </ThemedText>
+  const timeInput = (value: string | undefined, placeholder: string, onText: (text: string) => void, label: string) => (
+    <TextInput
+      value={value}
+      onChangeText={onText}
+      placeholder={placeholder}
+      accessibilityLabel={label}
+      placeholderTextColor={palette.textMuted}
+      keyboardType="numbers-and-punctuation"
+      maxLength={5}
+      style={[styles.time, { color: palette.text, borderColor: palette.border, backgroundColor: palette.surface }]}
+    />
+  );
 
+  return (
+    <View style={[styles.box, { borderColor: palette.border, backgroundColor: palette.surfaceRaised }]}>
       {/* A public park or an outdoor gym is genuinely always open. Without
           this the only honest options were leaving the hours blank, which
           reads as "nobody knows", or typing 00:00-24:00 seven times. */}
-      <Pressable style={styles.alwaysOpenRow} onPress={() => onChange(alwaysOpen ? {} : ALWAYS_OPEN)}>
-        <View style={[styles.lightCheckbox, alwaysOpen && styles.checkboxChecked]} />
-        <ThemedText type="small" style={styles.hoursDayLabel}>
-          {t('components.openAlways')}
-        </ThemedText>
+      <Pressable
+        style={styles.row}
+        onPress={() => onChange(alwaysOpen ? {} : ALWAYS_OPEN)}
+        accessibilityRole="checkbox"
+        accessibilityState={{ checked: alwaysOpen }}>
+        <CheckBox on={alwaysOpen} />
+        <Text style={[styles.day, { color: palette.text }]}>{t('components.openAlways')}</Text>
       </Pressable>
 
       {!alwaysOpen &&
         visibleDays.map((day) => {
-        const entry = hours[day];
-        const isOpen = Boolean(entry);
-        return (
-          <View key={day} style={styles.hoursRow}>
-            <Pressable style={styles.hoursDayToggle} onPress={() => toggleDay(day)}>
-              <View style={[styles.lightCheckbox, isOpen && styles.checkboxChecked]} />
-              <ThemedText type="small" style={styles.hoursDayLabel}>
-                {t(`days.${day}`)}
-              </ThemedText>
-            </Pressable>
-            {isOpen && (
-              <View style={styles.hoursTimeRow}>
-                <TextInput
-                  value={entry?.open}
-                  onChangeText={(text) => onChange({ ...hours, [day]: { open: text, close: entry?.close ?? '17:00' } })}
-                  placeholder="09:00"
-                  placeholderTextColor={LIGHT_PLACEHOLDER}
-                  style={[styles.input, styles.hoursTimeInput]}
-                />
-                <ThemedText type="small" style={styles.hoursDash}>
-                  –
-                </ThemedText>
-                <TextInput
-                  value={entry?.close}
-                  onChangeText={(text) => onChange({ ...hours, [day]: { open: entry?.open ?? '09:00', close: text } })}
-                  placeholder="17:00"
-                  placeholderTextColor={LIGHT_PLACEHOLDER}
-                  style={[styles.input, styles.hoursTimeInput]}
-                />
-              </View>
-            )}
-          </View>
-        );
-      })}
+          const entry = hours[day];
+          const isOpen = Boolean(entry);
+          const dayName = t(`days.${day}`);
+          return (
+            <View key={day} style={[styles.row, { borderTopWidth: 1, borderTopColor: palette.hairline }]}>
+              <Pressable
+                style={styles.dayToggle}
+                onPress={() => toggleDay(day)}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: isOpen }}
+                accessibilityLabel={dayName}>
+                <CheckBox on={isOpen} />
+                <Text style={[styles.day, { color: palette.text }]}>{dayName}</Text>
+              </Pressable>
+              {isOpen ? (
+                <View style={styles.times}>
+                  {timeInput(entry?.open, '09:00', (text) => onChange({ ...hours, [day]: { open: text, close: entry?.close ?? '17:00' } }), `${dayName} ${t('redesign.opens')}`)}
+                  <Text style={[styles.dash, { color: palette.textMuted }]}>–</Text>
+                  {timeInput(entry?.close, '17:00', (text) => onChange({ ...hours, [day]: { open: entry?.open ?? '09:00', close: text } }), `${dayName} ${t('redesign.closes')}`)}
+                </View>
+              ) : (
+                <Text style={[styles.closed, { color: palette.textMuted }]}>{t('redesign.closed')}</Text>
+              )}
+            </View>
+          );
+        })}
 
       {/* Only when there is something to unfold, and it doubles as the way
           back — otherwise opening the list would be a one-way door. */}
@@ -108,14 +113,10 @@ export function OpeningHoursEditor({
           onPress={() => setExpanded((v) => !v)}
           accessibilityRole="button"
           accessibilityState={{ expanded }}
-          accessibilityLabel={expanded ? t('components.fewerDays') : t('components.moreDays')}
-          hitSlop={8}
-          style={styles.foldToggle}>
-          <Ionicons
-            name={expanded ? 'chevron-up' : 'chevron-down'}
-            size={20}
-            color={theme.textSecondary}
-          />
+          style={[styles.more, { borderTopColor: palette.hairline }]}>
+          <Text style={[styles.moreText, { color: palette.tealBright }]}>
+            {expanded ? t('redesign.showFewerDays') : t('redesign.showAllDays')}
+          </Text>
         </Pressable>
       )}
     </View>
@@ -123,74 +124,14 @@ export function OpeningHoursEditor({
 }
 
 const styles = StyleSheet.create({
-  /* Centred under the days rather than beside them: it belongs to the whole
-     list, not to Sunday. */
-  foldToggle: {
-    alignSelf: 'center',
-    paddingVertical: Spacing.one,
-    paddingHorizontal: Spacing.four,
-  },
-  input: {
-    borderWidth: 1,
-    borderColor: 'rgba(0,0,0,0.38)',
-    borderRadius: Spacing.two,
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.two,
-    fontSize: 16,
-  },
-  alwaysOpenRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
-    paddingVertical: Spacing.two,
-  },
-  hoursCard: {
-    backgroundColor: '#ffffff',
-    borderRadius: Spacing.two,
-    borderWidth: 1,
-    borderColor: 'rgba(0,0,0,0.38)',
-    padding: Spacing.three,
-    gap: Spacing.two,
-  },
-  hoursCardTitle: {
-    color: '#000000',
-  },
-  hoursRow: {
-    gap: Spacing.one,
-  },
-  hoursDayToggle: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
-  },
-  hoursDayLabel: {
-    color: '#000000',
-  },
-  lightCheckbox: {
-    width: 20,
-    height: 20,
-    borderWidth: 2,
-    borderColor: 'rgba(0,0,0,0.3)',
-    borderRadius: Spacing.half,
-  },
-  hoursTimeRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
-    marginLeft: Spacing.five,
-  },
-  hoursTimeInput: {
-    flex: 1,
-    backgroundColor: '#F0F0F3',
-    borderColor: 'rgba(0,0,0,0.1)',
-    color: '#000000',
-    paddingVertical: Spacing.one,
-  },
-  hoursDash: {
-    color: '#000000',
-  },
-  checkboxChecked: {
-    backgroundColor: '#14747A',
-    borderColor: '#14747A',
-  },
+  box: { borderWidth: 1, borderRadius: 13, overflow: 'hidden' },
+  row: { minHeight: 50, paddingHorizontal: 14, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  dayToggle: { flex: 1, minHeight: 50, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  day: { fontSize: 16, fontFamily: Fonts.regular },
+  times: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  time: { width: 64, height: 36, borderWidth: 1, borderRadius: 9, textAlign: 'center', fontSize: 15, fontFamily: Fonts.regular },
+  dash: { fontSize: 15 },
+  closed: { fontSize: 15, fontFamily: Fonts.regular },
+  more: { height: 46, borderTopWidth: 1, alignItems: 'center', justifyContent: 'center' },
+  moreText: { fontSize: 15, fontFamily: Fonts.semibold },
 });

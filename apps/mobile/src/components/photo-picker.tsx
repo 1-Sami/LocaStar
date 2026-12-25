@@ -1,20 +1,18 @@
-import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Modal, Platform, Pressable, StyleSheet, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
 
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
+import { ChevronRightIcon, CloseIcon, PhotoIcon } from '@/components/redesign/icons';
+import { Sheet, SheetRow } from '@/components/redesign/sheet';
+import { Fonts } from '@/constants/design';
+import { usePalette } from '@/hooks/use-palette';
 import { pickImages, takePhoto } from '@/lib/media-upload';
-import { MaxContentWidth, Spacing } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
 
 export function PhotoPicker({ uris, onChange }: { uris: string[]; onChange: (uris: string[]) => void }) {
   const { t } = useTranslation();
-  const theme = useTheme();
-  const insets = useSafeAreaInsets();
+  const palette = usePalette();
   const [sourceMenuVisible, setSourceMenuVisible] = useState(false);
 
   const handleChooseFromLibrary = async () => {
@@ -70,11 +68,9 @@ export function PhotoPicker({ uris, onChange }: { uris: string[]; onChange: (uri
         <View key={`${uri}-${index}`} style={styles.slot}>
           <Image source={{ uri }} style={styles.image} contentFit="cover" />
 
-          {index === 0 && (
+          {index === 0 && uris.length > 1 && (
             <View style={styles.coverBadge}>
-              <ThemedText type="small" style={styles.coverBadgeText}>
-                {t('components.cover')}
-              </ThemedText>
+              <Text style={styles.coverBadgeText}>{t('components.cover')}</Text>
             </View>
           )}
 
@@ -84,109 +80,81 @@ export function PhotoPicker({ uris, onChange }: { uris: string[]; onChange: (uri
                 onPress={() => move(index, -1)}
                 disabled={index === 0}
                 hitSlop={6}
-                style={styles.reorderButton}>
-                <Ionicons name="chevron-back" size={16} color={index === 0 ? '#6B6B6B' : '#ffffff'} />
+                accessibilityRole="button"
+                accessibilityLabel={t('redesign.moveEarlier')}
+                style={[styles.reorderButton, { transform: [{ scaleX: -1 }], opacity: index === 0 ? 0.35 : 1 }]}>
+                <ChevronRightIcon color="#FFFFFF" size={16} />
               </Pressable>
               <Pressable
                 onPress={() => move(index, 1)}
                 disabled={index === uris.length - 1}
                 hitSlop={6}
-                style={styles.reorderButton}>
-                <Ionicons
-                  name="chevron-forward"
-                  size={16}
-                  color={index === uris.length - 1 ? '#6B6B6B' : '#ffffff'}
-                />
+                accessibilityRole="button"
+                accessibilityLabel={t('redesign.moveLater')}
+                style={[styles.reorderButton, { opacity: index === uris.length - 1 ? 0.35 : 1 }]}>
+                <ChevronRightIcon color="#FFFFFF" size={16} />
               </Pressable>
             </View>
           )}
 
-          <Pressable style={styles.removeButton} onPress={() => handleRemove(index)} hitSlop={6}>
-            <Ionicons name="close-circle" size={20} color="#E05252" />
+          <Pressable
+            style={styles.removeButton}
+            onPress={() => handleRemove(index)}
+            accessibilityRole="button"
+            accessibilityLabel={t('redesign.removePhoto')}>
+            <View style={styles.removeDot}>
+              <CloseIcon color="#FFFFFF" size={15} />
+            </View>
           </Pressable>
         </View>
       ))}
-      <Pressable style={styles.slot} onPress={handleAdd}>
-        {/* White border and a white "+" only ever worked against the app's
-            dark background — in light mode both nearly vanished against a
-            white slot. fieldBorder exists for exactly this: a border that
-            reads as a border on either theme, not just the one this was
-            designed against. */}
-        <View style={[styles.addSlot, { borderColor: theme.fieldBorder }]}>
-          <Ionicons name="add" size={28} color={theme.text} />
-        </View>
+      <Pressable
+        style={[styles.slot, styles.addSlot, { borderColor: palette.textMuted }]}
+        onPress={handleAdd}
+        accessibilityRole="button"
+        accessibilityLabel={t('redesign.addPhoto')}>
+        <Svg width={28} height={28} viewBox="0 0 24 24" fill="none" stroke={palette.text} strokeWidth={2} strokeLinecap="round">
+          <Path d="M12 5v14M5 12h14" />
+        </Svg>
       </Pressable>
 
       {uris.length > 1 && (
-        <ThemedText type="small" themeColor="textSecondary" style={styles.reorderHint}>
-          {t('components.firstPhotoHint')}
-        </ThemedText>
+        <Text style={[styles.reorderHint, { color: palette.textMuted }]}>{t('components.firstPhotoHint')}</Text>
       )}
 
-      <Modal
-        visible={sourceMenuVisible}
-        animationType="slide"
-        transparent
-        onRequestClose={() => setSourceMenuVisible(false)}>
-        <Pressable
-          style={[styles.modalBackdrop, { paddingBottom: insets.bottom }]}
-          onPress={() => setSourceMenuVisible(false)}>
-          <ThemedView type="backgroundElement" style={styles.modalContent}>
-            <ThemedText type="subtitle" style={styles.modalTitle}>
-              {t('components.addAPhoto')}
-            </ThemedText>
-            <Pressable style={styles.modalRow} onPress={() => closeMenuThen(handleTakePhoto)}>
-              <Ionicons name="camera-outline" size={22} color={theme.text} />
-              <ThemedText type='default'>{t('components.takePhoto')}</ThemedText>
-            </Pressable>
-            <Pressable style={styles.modalRow} onPress={() => closeMenuThen(handleChooseFromLibrary)}>
-              <Ionicons name="images-outline" size={22} color={theme.text} />
-              <ThemedText type='default'>{t('components.chooseFromLibrary')}</ThemedText>
-            </Pressable>
-          </ThemedView>
-        </Pressable>
-      </Modal>
+      <Sheet visible={sourceMenuVisible} onClose={() => setSourceMenuVisible(false)} title={t('components.addAPhoto')}>
+        <SheetRow
+          first
+          icon={
+            <Svg width={23} height={23} viewBox="0 0 24 24" fill="none" stroke={palette.text} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+              <Path d="M4 8h3l2-3h6l2 3h3v11H4z" />
+              <Path d="M12 16.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z" />
+            </Svg>
+          }
+          label={t('components.takePhoto')}
+          onPress={() => void closeMenuThen(handleTakePhoto)}
+        />
+        <SheetRow
+          icon={<PhotoIcon color={palette.text} />}
+          label={t('components.chooseFromLibrary')}
+          onPress={() => void closeMenuThen(handleChooseFromLibrary)}
+        />
+      </Sheet>
     </View>
   );
 }
 
-const SLOT_SIZE = '31%';
+const SLOT = 96;
 
 const styles = StyleSheet.create({
-  row: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: Spacing.two,
-  },
-  slot: {
-    width: SLOT_SIZE,
-    aspectRatio: 1,
-  },
-  image: {
-    flex: 1,
-    borderRadius: Spacing.two,
-  },
-  removeButton: {
-    position: 'absolute',
-    top: -6,
-    right: -6,
-    backgroundColor: '#ffffff',
-    borderRadius: 10,
-  },
-  coverBadge: {
-    position: 'absolute',
-    top: Spacing.one,
-    left: Spacing.one,
-    backgroundColor: 'rgba(0,0,0,0.65)',
-    paddingHorizontal: Spacing.one,
-    borderRadius: 3,
-  },
-  coverBadgeText: {
-    color: '#ffffff',
-    fontSize: 9,
-    fontWeight: '700',
-    letterSpacing: 0.5,
-  },
+  row: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  slot: { width: SLOT, height: SLOT },
+  image: { width: SLOT, height: SLOT, borderRadius: 15 },
+  // A 40-point target around a 26-point dot, half outside the corner.
+  removeButton: { position: 'absolute', right: -2, top: -2, width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  removeDot: { width: 26, height: 26, borderRadius: 13, backgroundColor: 'rgba(10,12,16,0.74)', alignItems: 'center', justifyContent: 'center' },
+  coverBadge: { position: 'absolute', top: 6, left: 6, backgroundColor: 'rgba(10,12,16,0.74)', paddingHorizontal: 6, paddingVertical: 1, borderRadius: 6 },
+  coverBadgeText: { color: '#FFFFFF', fontSize: 10, fontFamily: Fonts.bold, letterSpacing: 0.4 },
   reorderBar: {
     position: 'absolute',
     left: 0,
@@ -194,48 +162,11 @@ const styles = StyleSheet.create({
     bottom: 0,
     flexDirection: 'row',
     justifyContent: 'space-between',
-    backgroundColor: 'rgba(0,0,0,0.55)',
-    borderBottomLeftRadius: Spacing.two,
-    borderBottomRightRadius: Spacing.two,
+    backgroundColor: 'rgba(10,12,16,0.6)',
+    borderBottomLeftRadius: 15,
+    borderBottomRightRadius: 15,
   },
-  reorderButton: {
-    paddingVertical: 2,
-    paddingHorizontal: Spacing.two,
-  },
-  reorderHint: {
-    width: '100%',
-  },
-  addSlot: {
-    flex: 1,
-    borderWidth: 2,
-    borderRadius: Spacing.two,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  modalBackdrop: {
-    flex: 1,
-    justifyContent: 'flex-end',
-    backgroundColor: 'rgba(0,0,0,0.5)',
-  },
-  modalContent: {
-    width: '100%',
-    maxWidth: MaxContentWidth,
-    alignSelf: 'center',
-    borderTopLeftRadius: Spacing.four,
-    borderTopRightRadius: Spacing.four,
-    padding: Spacing.four,
-    paddingBottom: Spacing.five,
-    gap: Spacing.two,
-  },
-  modalTitle: {
-    fontSize: 20,
-    lineHeight: 26,
-    marginBottom: Spacing.two,
-  },
-  modalRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.three,
-    paddingVertical: Spacing.three,
-  },
+  reorderButton: { paddingVertical: 3, paddingHorizontal: 9 },
+  reorderHint: { width: '100%', fontSize: 13, lineHeight: 18, fontFamily: Fonts.regular },
+  addSlot: { borderWidth: 1.5, borderStyle: 'dashed', borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
 });

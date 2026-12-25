@@ -96,3 +96,18 @@ export function dailyHours(
 export function isSingleDay(startsAt: string | null, expiresAt: string | null): boolean {
   return Boolean(startsAt && expiresAt && dayOf(Date.parse(startsAt)) === dayOf(Date.parse(expiresAt)));
 }
+
+const hm = (d: Date) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+
+/**
+ * "11:00 – 18:00" from the start and end themselves, now that the form asks
+ * for a time (redesign). Null for events stored before that, which run from
+ * midnight to 23:59 and so say nothing about the time of day.
+ */
+export function eventTimes(startsAt: string | null, expiresAt: string | null): string | null {
+  if (!startsAt || !expiresAt) return null;
+  const start = hm(new Date(startsAt));
+  const end = hm(new Date(expiresAt));
+  if (start === '00:00' && end === '23:59') return null;
+  return `${start} – ${end}`;
+}
