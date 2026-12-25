@@ -17,7 +17,7 @@ import type { CardLocation } from '@/types/location';
  * whoever added the place had chosen. The illustrations are drawings, not
  * photos of anywhere — see packages/shared/src/placeholderImages.ts.
  */
-function photoUrl(storagePath: string | null, categorySlug: string | null): string | null {
+export function photoUrl(storagePath: string | null, categorySlug: string | null): string | null {
   if (!storagePath) return placeholderImageUrl(categorySlug);
   return supabase.storage.from('media').getPublicUrl(storagePath).data.publicUrl;
 }

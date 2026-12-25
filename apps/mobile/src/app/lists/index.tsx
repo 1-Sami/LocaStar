@@ -1,5 +1,5 @@
 import { createList, fetchLists, fetchProfile, setListLiked, type LocationList } from '@locastar/shared';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useLocalSearchParams, useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -34,7 +34,9 @@ export default function MyListsScreen() {
   const [lists, setLists] = useState<LocationList[]>([]);
   const [username, setUsername] = useState('you');
   const [loading, setLoading] = useState(true);
-  const [createVisible, setCreateVisible] = useState(false);
+  // Profile's "New list" tile lands here with ?create=1 and opens the box at once.
+  const { create } = useLocalSearchParams<{ create?: string }>();
+  const [createVisible, setCreateVisible] = useState(create === '1');
   const [name, setName] = useState('');
   const [isPublic, setIsPublic] = useState(false);
   const [creating, setCreating] = useState(false);

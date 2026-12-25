@@ -1,722 +1,863 @@
 import {
   acknowledgeWarning,
+  deleteShare,
   featuredBadges,
-  unseenCelebrations,
-  type BadgeState,
-  levelFor,
-  summarise,
+  fetchLists,
   fetchMyAchievementCounts,
   fetchMyActiveBan,
+  fetchMyAddedLocations,
+  fetchMyBanAppeals,
+  fetchMyListShares,
   fetchMyOrganisations,
-  fetchPendingFriendRequestCount,
+  fetchMyReviews,
+  fetchMyShares,
   fetchProfile,
-  fetchProfileStats,
+  fetchSavedLists,
+  fetchSavedLocations,
   fetchWarningsForUser,
   hasAchievements,
-  isModeratorRole,
+  levelFor,
   markForRole,
+  shareLocation,
+  submitBanAppeal,
+  summarise,
+  type BadgeState,
   type LevelState,
-  type ProfileStats,
+  type LocationList,
+  type LocationShare,
+  type MyAddedLocation,
+  type MyReview,
+  type PublicList,
+  type SavedLocation,
+  type SharedList,
   type UserBan,
   type UserRole,
   type UserWarning,
 } from '@locastar/shared';
-import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Linking, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import Svg, { Path } from 'react-native-svg';
 
 import { Avatar } from '@/components/avatar';
-import { LevelBadge } from '@/components/level-badge';
 import { FeaturedBadges } from '@/components/featured-badges';
-import { MenuRow, MENU_ROW_WIDTH } from '@/components/menu-row';
-import { Seal, WithSeal } from '@/components/seal';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import type { MenuId } from '@/constants/menu-icons';
-import { SUPPORT_EMAIL } from '@/constants/support';
-import { MaxContentWidth, Spacing } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
+import { Input } from '@/components/redesign/form';
+import { LetterTile } from '@/components/redesign/private-event';
+import {
+  BellIcon,
+  BookmarkIcon,
+  ChevronRightIcon,
+  DirectionsIcon,
+  HeartIcon,
+  LockIcon,
+  PinIcon,
+  ShareIcon,
+  StarIcon,
+  StarRow,
+} from '@/components/redesign/icons';
+import { Chips, EmptyTab, GridCard, NewListTile, RowCard, StackListCard } from '@/components/redesign/profile-parts';
+import { tileColor } from '@/components/redesign/place-tile';
+import { ConfirmDialog, Sheet, SheetButton } from '@/components/redesign/sheet';
+import { Toast } from '@/components/redesign/toast';
+import { ShareModal } from '@/components/share-modal';
+import { WithSeal } from '@/components/seal';
+import { Fonts } from '@/constants/design';
+import { BottomTabInset } from '@/constants/theme';
+import { usePalette } from '@/hooks/use-palette';
+import { useSaves } from '@/hooks/use-saves';
 import { readSeenBadges } from '@/lib/achievements-seen';
 import { useAuth } from '@/lib/auth-context';
-import { confirmAsync } from '@/lib/confirm';
+import { categoryLabel } from '@/lib/categories';
+import { openDirections } from '@/lib/directions';
+import { photoUrl } from '@/lib/location-adapters';
 import { useNotificationsBadge } from '@/lib/notifications-context';
 import { supabase } from '@/lib/supabase';
-import { useAdminAlerts } from '@/lib/use-admin-alerts';
-
-const EMPTY_STATS: ProfileStats = {
-  favorites: 0,
-  bucketList: 0,
-  shared: 0,
-  reviews: 0,
-  added: 0,
-  lists: 0,
-  activities: 0,
-  contributions: 0,
-};
 
 /*
- * The five tiles are measured to fill the row rather than being given a fixed
- * width.
- *
- * They were 59pt each with 10pt between them, which left a gap at the right
- * edge on every phone and made the numbers — the only part anyone reads — the
- * smallest thing on the screen. There are always exactly five, so the width
- * they should be is arithmetic, not a guess: whatever is left after the gaps,
- * divided by five. Capped at MaxContentWidth so a tablet gets five sensible
- * tiles instead of five very wide ones.
+ * Profile (mockup: Profile and its tabs). The old screen was a menu of links
+ * to separate Saved, Lists, Reviews and Added screens; the redesign puts all
+ * six on the profile itself, under a strip of tabs, and moves the menu
+ * (badges, Friends, Settings, About, Feedback, Admin, Log out) behind the
+ * header.
  */
-const STAT_TILE_COUNT = 5;
-const STAT_TILE_GAP = 6;
 
-/*
- * Stat tiles and menu rows are identified by id and *labelled* by translation.
- *
- * They used to be the same string: the label was the array element, the routing
- * compared against it, and MENU_ICONS was keyed by it. That works exactly until
- * the labels are translated, at which point every comparison misses and the
- * menu silently stops navigating anywhere. Nothing throws — the row just does
- * nothing when tapped.
- */
-type StatId = 'favorites' | 'bucketList' | 'shared' | 'reviews' | 'added';
+type Tab = 'liked' | 'bookmark' | 'shared' | 'lists' | 'reviews' | 'added';
 
-function statTiles(stats: ProfileStats): { id: StatId; value: number; color: string }[] {
-  return [
-    { id: 'favorites', value: stats.favorites, color: '#E8A93B' },
-    { id: 'bucketList', value: stats.bucketList, color: '#4C8FE8' },
-    { id: 'shared', value: stats.shared, color: '#B0B4BA' },
-    { id: 'reviews', value: stats.reviews, color: '#4CD37A' },
-    { id: 'added', value: stats.added, color: '#C34CE8' },
-  ];
-}
-
-const STAT_LABELS: Record<StatId, string> = {
-  favorites: 'profile.statFavorites',
-  bucketList: 'profile.statBucketList',
-  shared: 'profile.statShared',
-  reviews: 'profile.statReviews',
-  added: 'profile.statAdded',
+// The mockup's colour for each tab's icon and underline.
+const TAB_COLOUR: Record<Tab, string> = {
+  liked: '#F28AA0',
+  bookmark: '#86B0F5',
+  shared: '#B4B6BD',
+  lists: '#4FC0C4',
+  reviews: '#E8A93B',
+  added: '#C980CB',
 };
 
-/** The three that open the Saved screen at a particular section. */
-const STAT_SECTIONS: Partial<Record<StatId, string>> = {
-  favorites: 'favorites',
-  bucketList: 'bucketList',
-  shared: 'shared',
+const LIST_STACK: [string, string, string][] = [
+  ['#1E2947', '#723E5A', '#3A5B50'],
+  ['#1E2947', '#3A5B50', '#69316B'],
+  ['#2B2440', '#7A5518', '#34507F'],
+];
+
+type Data = {
+  liked: SavedLocation[];
+  bookmarks: SavedLocation[];
+  shares: LocationShare[];
+  listShares: SharedList[];
+  likedLists: PublicList[];
+  lists: LocationList[];
+  reviews: MyReview[];
+  added: MyAddedLocation[];
 };
 
-// "My reviews" is deliberately absent: the Reviews stat tile directly above
-// already goes there, and two controls a centimetre apart leading to the same
-// screen reads as a mistake rather than a convenience.
-//
-// So are "Add a place" and "Add an activity". The Add tab is on every screen
-// in the app and offers both kinds; repeating them here bought a second route
-// to a form that was never hard to reach, at the cost of two rows between the
-// profile and the things only the profile has.
-//
-// Achievements joins this group for the accounts that have it — under Friends,
-// which is where the owner put it. Admins do not get the row, and organisation
-// accounts will not: correcting four hundred of its own places would hold every badge
-// on the shelf, which is their job rather than a contribution. See
-// hasAchievements in packages/shared.
-const PRIMARY_MENU_ITEMS: MenuId[] = ['myLists', 'friends'];
-const SECONDARY_MENU_ITEMS: MenuId[] = ['settings', 'about'];
-// Signed in only. Feedback is stored with nothing identifying on it, so
-// requiring a login *is* the spam defence.
-//
-// From migration 0155 until Google Play granted production access on
-// 2026-11-26 it was shown signed out too: five of the twelve closed testers
-// installed the app and never signed up, and asking somebody to make an
-// account before they can say why they did not make one is a closed loop.
-// The database enforces this, not the list — the `anonymous_feedback` flag
-// in app_flags is now off, so a signed-out call is refused even from an
-// install still carrying the old menu.
-const FEEDBACK_MENU_ITEMS: MenuId[] = ['sendFeedback'];
+const EMPTY: Data = { liked: [], bookmarks: [], shares: [], listShares: [], likedLists: [], lists: [], reviews: [], added: [] };
 
 export default function ProfileScreen() {
-  const { session, signOut } = useAuth();
+  const { session } = useAuth();
   const router = useRouter();
-  const theme = useTheme();
-  const { t } = useTranslation();
+  const palette = usePalette();
+  const { t, i18n } = useTranslation();
   const { unreadCount, refreshAttention } = useNotificationsBadge();
-  const { width: windowWidth } = useWindowDimensions();
+  const { bucketListIds, toggleBucketList } = useSaves();
 
-  // See STAT_TILE_GAP. useWindowDimensions rather than Dimensions.get so the
-  // row re-measures if the window ever changes size under it.
-  const statRowWidth = Math.min(windowWidth, MaxContentWidth) - Spacing.three * 2;
-  const statTileWidth = Math.floor(
-    (statRowWidth - STAT_TILE_GAP * (STAT_TILE_COUNT - 1)) / STAT_TILE_COUNT
-  );
-  const [stats, setStats] = useState<ProfileStats>(EMPTY_STATS);
+  const [tab, setTab] = useState<Tab>('liked');
+  const [likedKind, setLikedKind] = useState<'all' | 'places' | 'lists'>('all');
+  const [addedKind, setAddedKind] = useState<'all' | 'places' | 'events'>('all');
+  const [data, setData] = useState<Data>(EMPTY);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [username, setUsername] = useState<string | null>(null);
-  const [isModerator, setIsModerator] = useState(false);
   const [myRole, setMyRole] = useState<UserRole>('user');
-  const [pendingFriendRequests, setPendingFriendRequests] = useState(0);
-  const [newBadges, setNewBadges] = useState(0);
-  // Up to three earned badges on the picture's rim (0188, 2026-12-20).
-  const [pictureBadges, setPictureBadges] = useState<BadgeState[]>([]);
   const [myLevel, setMyLevel] = useState<LevelState | null>(null);
-  // The shared account an organisation signs in with (its admin): no badges
-  // or level, which reward a person's contributions (owner, 2026-12-19).
-  const [isOrgAccount, setIsOrgAccount] = useState(false);
-  // Reports, crashes and new feedback in one number — see use-admin-alerts.
-  const adminAlerts = useAdminAlerts(isModerator);
+  const [pictureBadges, setPictureBadges] = useState<BadgeState[]>([]);
   const [myBan, setMyBan] = useState<UserBan | null>(null);
+  const [appealPending, setAppealPending] = useState(false);
   const [myWarnings, setMyWarnings] = useState<UserWarning[]>([]);
+  const [appealOpen, setAppealOpen] = useState(false);
+  const [appealText, setAppealText] = useState('');
+  const [appealFailed, setAppealFailed] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+  const hideToast = useCallback(() => setToast(null), []);
+  const [shareTarget, setShareTarget] = useState<string | null>(null);
+  const [endedEvent, setEndedEvent] = useState<MyAddedLocation | null>(null);
+  // "Shared by me" on one place: who has it, and who is being taken off (applied on close, so Undo costs nothing).
+  const [sharedSheet, setSharedSheet] = useState<{ locationId: string; name: string; rows: LocationShare[] } | null>(null);
+  const [removing, setRemoving] = useState<Set<string>>(new Set());
+  const [stopAllAsk, setStopAllAsk] = useState(false);
+  // When the page was read: "has this event ended?" may not read the clock while rendering.
+  const [loadedAt, setLoadedAt] = useState(0);
 
-  useFocusEffect(
-    useCallback(() => {
-      if (!session) return;
-      // Back from Friends, Achievements or an admin queue: the tab's number
-      // should drop now, not at the next poll.
-      refreshAttention();
-      let cancelled = false;
-      fetchProfileStats(supabase, session.user.id)
-        .then((result) => {
-          if (!cancelled) setStats(result);
-        })
-        .catch((err) => {
-          // Not EMPTY_STATS: zeroing asserts this person has contributed
-          // nothing, which is a statement about them rather than about the
-          // request. Leave whatever was last known standing.
-          console.error('Failed to load profile stats', err);
-        });
-      fetchMyActiveBan(supabase, session.user.id)
-        .then((ban) => {
-          if (!cancelled) setMyBan(ban);
-        })
-        .catch((err) => {
-          // The ban itself is enforced in the database, so losing this only
-          // costs the banner explaining why things are refusing to work.
-          console.error('Failed to load your ban status', err);
-        });
-      fetchPendingFriendRequestCount(supabase, session.user.id)
-        .then((count) => {
-          if (!cancelled) setPendingFriendRequests(count);
-        })
-        .catch(() => {
-          if (!cancelled) setPendingFriendRequests(0);
-        });
-      fetchWarningsForUser(supabase, session.user.id)
-        .then((warnings) => {
-          // Only unacknowledged ones need the user's attention.
-          if (!cancelled) setMyWarnings(warnings.filter((w) => !w.acknowledgedAt));
-        })
-        .catch(() => {});
-      fetchProfile(supabase, session.user.id)
-        .then(async (profile) => {
-          if (cancelled) return;
-          setAvatarUrl(profile.avatar_url);
-          setUsername(profile.username);
-          setMyRole(profile.role);
-          // Superusers moderate too, so the reports queue isn't admin-only.
-          setIsModerator(isModeratorRole(profile.role));
+  const load = useCallback(() => {
+    if (!session) return () => {};
+    const me = session.user.id;
+    let cancelled = false;
+    refreshAttention();
+    Promise.all([
+      fetchSavedLocations(supabase, me, 'favorite'),
+      fetchSavedLocations(supabase, me, 'bucket_list'),
+      fetchMyShares(supabase, me),
+      fetchMyListShares(supabase, me),
+      fetchSavedLists(supabase, me),
+      fetchLists(supabase, me),
+      fetchMyReviews(supabase, me),
+      fetchMyAddedLocations(supabase, me),
+    ])
+      .then(([liked, bookmarks, shares, listShares, likedLists, lists, reviews, added]) => {
+        if (cancelled) return;
+        setData({ liked, bookmarks, shares, listShares, likedLists, lists, reviews, added });
+        setLoadedAt(Date.now());
+        setLoadFailed(false);
+      })
+      .catch((err) => {
+        // Not empty tabs: "you have liked nothing" would be a claim about you.
+        console.error('Failed to load the profile', err);
+        if (!cancelled) setLoadFailed(true);
+      });
+    fetchMyActiveBan(supabase, me)
+      .then(async (ban) => {
+        if (cancelled) return;
+        setMyBan(ban);
+        if (!ban) return;
+        const appeals = await fetchMyBanAppeals(supabase, me).catch(() => []);
+        if (!cancelled) setAppealPending(appeals.some((a) => a.banId === ban.id && a.status === 'pending'));
+      })
+      .catch((err) => console.error('Failed to load your ban status', err));
+    fetchWarningsForUser(supabase, me)
+      .then((warnings) => {
+        if (!cancelled) setMyWarnings(warnings.filter((w) => !w.acknowledgedAt));
+      })
+      .catch(() => {});
+    fetchProfile(supabase, me)
+      .then(async (profile) => {
+        if (cancelled) return;
+        setAvatarUrl(profile.avatar_url);
+        setUsername(profile.username);
+        setMyRole(profile.role);
+        if (!hasAchievements(profile.role)) return;
+        // Organisation accounts collect no points (2026-12-18).
+        const orgs = await fetchMyOrganisations(supabase).catch(() => []);
+        if (cancelled || orgs.some((o) => o.role === 'admin')) return;
+        const counts = await fetchMyAchievementCounts(supabase);
+        await readSeenBadges(me);
+        if (cancelled) return;
+        const summary = summarise(counts);
+        setMyLevel(levelFor(summary.points));
+        setPictureBadges(featuredBadges(summary, profile.featured_badges));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [session, refreshAttention]);
 
-          // Only for the accounts that have the row at all. One call answers
-          // two things: the level shown under the email, and how many earned
-          // badges this device has not shown yet. A badge earned on another
-          // phone simply arrives as new here once.
-          if (!hasAchievements(profile.role)) return;
-          const orgs = await fetchMyOrganisations(supabase).catch(() => []);
-          if (cancelled) return;
-          const orgAccount = orgs.some((o) => o.role === 'admin');
-          setIsOrgAccount(orgAccount);
-          if (orgAccount) {
-            setMyLevel(null);
-            setNewBadges(0);
-            setPictureBadges([]);
-            return;
-          }
-          const [counts, seen] = await Promise.all([
-            fetchMyAchievementCounts(supabase),
-            readSeenBadges(session.user.id),
-          ]);
-          if (cancelled) return;
-          const summary = summarise(counts);
-          setMyLevel(levelFor(summary.points));
-          // New badges and new levels alike: every achievement gets its card.
-          setNewBadges(unseenCelebrations(summary, seen).length);
-          setPictureBadges(featuredBadges(summary, profile.featured_badges));
-        })
-        .catch(() => {});
-      return () => {
-        cancelled = true;
-      };
-    }, [session, refreshAttention])
-  );
-
-  const handleSignOut = async () => {
-    const confirmed = await confirmAsync(
-      t('profile.logOutConfirmTitle'),
-      t('profile.logOutConfirmBody'),
-      t('common.logOut')
-    );
-    if (confirmed) signOut();
-  };
-
-  const handleMenuPress = (item: MenuId) => {
-    if (item === 'myLists') router.push('/lists' as never);
-    if (item === 'friends') router.push('/friends' as never);
-    if (item === 'achievements') router.push('/achievements' as never);
-    if (item === 'settings') router.push('/settings' as never);
-    if (item === 'about') router.push('/about');
-    if (item === 'sendFeedback') router.push('/send-feedback' as never);
-    if (item === 'admin') router.push('/admin' as never);
-  };
-
-  const handleStatPress = (id: StatId) => {
-    if (id === 'reviews') {
-      router.push('/my-reviews');
-      return;
-    }
-    if (id === 'added') {
-      router.push('/my-locations' as never);
-      return;
-    }
-    const section = STAT_SECTIONS[id];
-    if (section) {
-      router.push({ pathname: '/favorites', params: { section } });
-    }
-  };
+  useFocusEffect(load);
 
   if (!session) {
     return (
-      <ThemedView style={styles.container}>
-        <SafeAreaView style={styles.safeArea} edges={['top']}>
-          <ThemedText type="subtitle" style={styles.header}>
-            {t('profile.title')}
-          </ThemedText>
-          <View style={styles.loggedOutPrompt}>
-            <ThemedText type="default" themeColor="textSecondary" style={styles.centerText}>
-              {t('profile.loggedOutPrompt')}
-            </ThemedText>
-            <Pressable style={styles.primaryButton} onPress={() => router.push('/sign-in')}>
-              <ThemedText type="smallBold" style={styles.primaryButtonText}>
-                {t('common.logIn')}
-              </ThemedText>
-            </Pressable>
-            <Pressable onPress={() => router.push('/sign-up')}>
-              <ThemedText type="linkPrimary">{t('common.createAccount')}</ThemedText>
-            </Pressable>
+      <SafeAreaView edges={['top']} style={[styles.screen, { backgroundColor: palette.background }]}>
+        <ScrollView contentContainerStyle={styles.outContent}>
+          <Text accessibilityRole="header" style={[styles.pageTitle, { color: palette.text }]}>
+            {t('tabs.profile')}
+          </Text>
+          <View style={[styles.outCard, { backgroundColor: palette.surface }]}>
+            <Text style={[styles.outTitle, { color: palette.text }]}>{t('redesign.makeItYours')}</Text>
+            <Text style={[styles.body, { color: palette.textMuted, textAlign: 'center' }]}>{t('redesign.makeItYoursBody')}</Text>
+            <View style={{ alignSelf: 'stretch', gap: 9, marginTop: 6 }}>
+              <SheetButton label={t('common.logIn')} onPress={() => router.push('/sign-in')} />
+              <SheetButton tone="quiet" label={t('common.createAccount')} onPress={() => router.push('/sign-up')} />
+            </View>
           </View>
-          {/* Both are available logged out. About explains what the app is
-              for and carries the Privacy Policy / Terms links; Settings holds
-              language and theme, readable in the right language before
-              handing over an email address. The rows that need an account
-              hide themselves.
-
-              Deliberately the same list the signed-in branch renders, so the
-              two cannot drift apart. */}
-          <View style={[styles.menu, styles.loggedOutMenu]}>
-            {SECONDARY_MENU_ITEMS.map((item) => (
-              <MenuRow key={item} item={item} onPress={() => handleMenuPress(item)} />
-            ))}
+          {/* Both work signed out: Settings holds language and theme, About the Terms. */}
+          <View style={[styles.menuCard, { backgroundColor: palette.surface }]}>
+            <MenuLink label={t('menu.settings')} onPress={() => router.push('/settings' as never)} />
+            <MenuLink label={t('redesign.aboutLocastar')} onPress={() => router.push('/about')} last />
           </View>
-        </SafeAreaView>
-      </ThemedView>
+        </ScrollView>
+      </SafeAreaView>
     );
   }
 
+  const dateFmt = (iso: string, withYear = false) =>
+    new Date(iso).toLocaleDateString(i18n.language === 'sv' ? 'sv-SE' : 'en-GB', {
+      day: 'numeric',
+      month: withYear ? 'long' : 'short',
+      ...(withYear ? { year: 'numeric' } : {}),
+    });
+  const ratingLine = (rating: number, count: number) =>
+    count > 0 ? `${rating.toFixed(1)} · ${t('redesign.reviewCount', { count })}` : t('redesign.noReviewsYet');
+  const typeOf = (slug: string | null, startsAt: string | null) => {
+    const label = categoryLabel(t, slug ?? 'other', t('form.otherCategory'));
+    return startsAt ? `${label} · ${dateFmt(startsAt)}` : label;
+  };
+  const openLocation = (id: string) => router.push({ pathname: '/location/[id]', params: { id } });
+  const openList = (id: string) => router.push({ pathname: '/lists/[id]', params: { id } });
+
+  const received = data.shares.filter((s) => s.direction === 'received');
+  const sent = data.shares.filter((s) => s.direction === 'sent');
+  // One card per place, however many people it went to.
+  const sentByPlace = Array.from(
+    sent.reduce((map, share) => map.set(share.location_id, [...(map.get(share.location_id) ?? []), share]), new Map<string, LocationShare[]>()),
+    ([locationId, rows]) => ({ locationId, rows })
+  );
+  const listsReceived = data.listShares.filter((l) => l.direction === 'received');
+  const listsSent = data.listShares.filter((l) => l.direction === 'sent');
+  const personName = (u: string | null, d: string | null) => u ?? d ?? t('guests.someone');
+  const sharedCount = received.length + listsReceived.length + sentByPlace.length + listsSent.length;
+
+  const counts: Record<Tab, number> = {
+    liked: data.liked.length + data.likedLists.length,
+    bookmark: data.bookmarks.length,
+    shared: sharedCount,
+    lists: data.lists.length,
+    reviews: data.reviews.length,
+    added: data.added.length,
+  };
+  const tabs: { key: Tab; label: string; icon: (c: string) => ReactNode }[] = [
+    { key: 'liked', label: t('redesign.tabLiked'), icon: (c) => <HeartIcon color={c} filled size={18} /> },
+    { key: 'bookmark', label: t('redesign.tabBookmarks'), icon: (c) => <BookmarkIcon color={c} filled fillColor={c} size={17} /> },
+    { key: 'shared', label: t('redesign.tabShared'), icon: (c) => <ShareIcon color={c} size={18} /> },
+    {
+      key: 'lists',
+      label: t('redesign.tabMyLists'),
+      icon: (c) => (
+        <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke={c} strokeWidth={2} strokeLinecap="round">
+          <Path d="M9 6h11M9 12h11M9 18h11M4.5 6v.1M4.5 12v.1M4.5 18v.1" />
+        </Svg>
+      ),
+    },
+    { key: 'reviews', label: t('redesign.tabReviews'), icon: (c) => <StarIcon color={c} size={17} /> },
+    { key: 'added', label: t('redesign.tabAdded'), icon: (c) => <PinIcon color={c} size={18} /> },
+  ];
+
+  const until = myBan?.expiresAt ? dateFmt(myBan.expiresAt, true) : null;
+  const isEnded = (a: MyAddedLocation) => a.kind === 'activity' && Boolean(a.expires_at) && Date.parse(a.expires_at!) < loadedAt;
+
+  const grid = (children: ReactNode[]) => <View style={styles.grid}>{children.map((c, i) => <View key={i} style={styles.cell}>{c}</View>)}</View>;
+
+  const savedCard = (s: SavedLocation, corner: 'share' | 'directions' | 'bookmark', extra?: { type?: string; fresh?: boolean }) => (
+    <GridCard
+      name={s.name}
+      type={extra?.type ?? typeOf(s.category_slug, s.starts_at)}
+      line={ratingLine(s.avg_rating, s.review_count)}
+      rated={s.review_count > 0}
+      imageUrl={photoUrl(s.cover_photo_path, s.category_slug)}
+      color={tileColor(s.category_slug ?? 'default')}
+      fresh={extra?.fresh}
+      freshLabel={t('redesign.new')}
+      onPress={() => openLocation(s.location_id)}
+      corner={
+        corner === 'share'
+          ? { icon: <ShareIcon color="#FFFFFF" size={17} />, label: t('location.share'), onPress: () => setShareTarget(s.location_id) }
+          : corner === 'directions'
+            ? {
+                icon: <DirectionsIcon color="#FFFFFF" size={16} />,
+                label: t('components.directions'),
+                onPress: () => openDirections(s.lat !== null && s.lng !== null ? { lat: s.lat, lng: s.lng } : null, s.name),
+              }
+            : {
+                icon: <BookmarkIcon color="#FFFFFF" filled={bucketListIds.has(s.location_id)} fillColor={palette.accent} size={17} />,
+                label: t('redesign.bookmark'),
+                onPress: () => toggleBucketList(s.location_id),
+              }
+      }
+    />
+  );
+
+  const listCard = (l: { id: string; name: string; previewLocations?: { imageUrl: string | null }[] }, sub: string, i: number) => (
+    <StackListCard
+      name={l.name}
+      sub={sub}
+      images={(l.previewLocations ?? []).slice(0, 3).map((p) => p.imageUrl)}
+      colors={LIST_STACK[i % LIST_STACK.length]}
+      onPress={() => openList(l.id)}
+    />
+  );
+
+  const content = (() => {
+    if (loadFailed) return <EmptyTab title={t('common.somethingWentWrong')} body={t('redesign.pullToTryAgain')} />;
+    switch (tab) {
+      case 'liked': {
+        const places = likedKind === 'lists' ? [] : data.liked;
+        const lists = likedKind === 'places' ? [] : data.likedLists;
+        if (data.liked.length + data.likedLists.length === 0) {
+          return (
+            <EmptyTab
+              title={t('redesign.likeFirst')}
+              body={t('redesign.likeFirstBody')}
+              action={{ label: t('redesign.searchPlaces'), onPress: () => router.push('/(tabs)/search') }}
+            />
+          );
+        }
+        return (
+          <>
+            <Chips
+              options={[
+                { key: 'all', label: t('redesign.all') },
+                { key: 'places', label: t('redesign.places') },
+                { key: 'lists', label: t('redesign.lists') },
+              ]}
+              value={likedKind}
+              onChange={setLikedKind}
+            />
+            {grid([
+              ...places.map((s) => savedCard(s, 'share')),
+              ...lists.map((l, i) => listCard(l, t('redesign.listBy', { name: l.ownerUsername ?? '' }), i)),
+            ])}
+          </>
+        );
+      }
+      case 'bookmark':
+        return data.bookmarks.length === 0 ? (
+          <EmptyTab
+            title={t('redesign.saveFirst')}
+            body={t('redesign.saveFirstBody')}
+            action={{ label: t('redesign.searchPlaces'), onPress: () => router.push('/(tabs)/search') }}
+          />
+        ) : (
+          grid(data.bookmarks.map((s) => savedCard(s, 'directions')))
+        );
+      case 'shared':
+        if (sharedCount === 0) return <EmptyTab title={t('redesign.nothingShared')} body={t('redesign.nothingSharedBody')} />;
+        return (
+          <View style={{ gap: 12 }}>
+            {received.length + listsReceived.length > 0 && (
+              <>
+                <Text style={[styles.groupTitle, { color: palette.text }]}>{t('redesign.sharedWithMe')}</Text>
+                {grid([
+                  ...received.map((s) => savedCard(s, 'bookmark', { type: t('redesign.fromName', { name: personName(s.otherPartyUsername, s.otherPartyDisplayName) }) })),
+                  ...listsReceived.map((l, i) =>
+                    listCard(l, t('redesign.listFrom', { name: personName(l.otherPartyUsername, l.otherPartyDisplayName) }), i)
+                  ),
+                ])}
+              </>
+            )}
+            {sentByPlace.length + listsSent.length > 0 && (
+              <>
+                <Text style={[styles.groupTitle, { color: palette.text, marginTop: 4 }]}>{t('redesign.sharedByMe')}</Text>
+                {grid([
+                  ...sentByPlace.map(({ locationId, rows }) => {
+                    const names = rows.map((r) => personName(r.otherPartyUsername, r.otherPartyDisplayName));
+                    const to = names.slice(0, 2).join(', ') + (names.length > 2 ? ` +${names.length - 2}` : '');
+                    const open = () => setSharedSheet({ locationId, name: rows[0].name, rows });
+                    return (
+                      <GridCard
+                        key={locationId}
+                        name={rows[0].name}
+                        type={t('redesign.toName', { name: to })}
+                        line={ratingLine(rows[0].avg_rating, rows[0].review_count)}
+                        rated={rows[0].review_count > 0}
+                        imageUrl={photoUrl(rows[0].cover_photo_path, rows[0].category_slug)}
+                        color={tileColor(rows[0].category_slug ?? 'default')}
+                        onPress={open}
+                        corner={{ icon: <ShareIcon color="#FFFFFF" size={17} />, label: t('redesign.seeWhoShared'), onPress: open }}
+                      />
+                    );
+                  }),
+                  ...listsSent.map((l, i) => listCard(l, t('redesign.sharedWithN', { count: l.recipientCount }), i)),
+                ])}
+              </>
+            )}
+          </View>
+        );
+      case 'lists':
+        return grid([
+          ...data.lists.map((l, i) =>
+            listCard(l, `${t('redesign.placesCount', { count: l.itemCount })} · ${t('redesign.likesCount', { count: l.likeCount })}`, i)
+          ),
+          <NewListTile key="new" label={t('redesign.newList')} onPress={() => router.push({ pathname: '/lists', params: { create: '1' } })} />,
+        ]);
+      case 'reviews':
+        return data.reviews.length === 0 ? (
+          <EmptyTab title={t('redesign.noReviewsMine')} body={t('redesign.noReviewsMineBody')} />
+        ) : (
+          <View style={styles.rows}>
+            {data.reviews.map((r) => (
+              <Pressable
+                key={r.id}
+                onPress={() => openLocation(r.location_id)}
+                accessibilityRole="button"
+                style={[styles.reviewCard, { backgroundColor: palette.surface }]}>
+                <View style={styles.reviewHead}>
+                  <Text style={[styles.reviewPlace, { color: palette.text }]} numberOfLines={1}>
+                    {r.location_name}
+                  </Text>
+                  <ChevronRightIcon color={palette.textMuted} size={16} />
+                </View>
+                <View style={styles.reviewMeta}>
+                  <StarRow rating={r.rating} size={15} color={palette.accent} />
+                  <Text style={[styles.small, { color: palette.textMuted }]}>{t('redesign.youGave', { count: r.rating })}</Text>
+                </View>
+                {r.title ? <Text style={[styles.reviewTitle, { color: palette.text }]}>{r.title}</Text> : null}
+                {r.body ? (
+                  <Text style={[styles.body, { color: palette.text }]} numberOfLines={3}>
+                    {r.body}
+                  </Text>
+                ) : null}
+                <Text style={[styles.small, { color: palette.textMuted }]}>{dateFmt(r.created_at, true)}</Text>
+              </Pressable>
+            ))}
+          </View>
+        );
+      case 'added': {
+        const shown = data.added.filter((a) => addedKind === 'all' || (addedKind === 'events') === (a.kind === 'activity'));
+        if (data.added.length === 0) {
+          return (
+            <EmptyTab
+              title={t('redesign.addFirst')}
+              body={t('redesign.addFirstBody')}
+              action={{ label: t('add.placeTitle'), onPress: () => router.push('/(tabs)/add') }}
+            />
+          );
+        }
+        return (
+          <>
+            <Chips
+              options={[
+                { key: 'all', label: t('redesign.all') },
+                { key: 'places', label: t('redesign.places') },
+                { key: 'events', label: t('redesign.events') },
+              ]}
+              value={addedKind}
+              onChange={setAddedKind}
+            />
+            <View style={styles.rows}>
+              {shown.map((a) => {
+                const ended = isEnded(a);
+                return (
+                  <RowCard
+                    key={a.id}
+                    name={a.name}
+                    info={typeOf(a.category_slug, a.starts_at)}
+                    line={ratingLine(a.avg_rating, a.review_count)}
+                    rated={a.review_count > 0}
+                    imageUrl={photoUrl(a.cover_photo_path, a.category_slug)}
+                    color={tileColor(a.category_slug ?? 'default')}
+                    badge={ended ? t('redesign.ended') : undefined}
+                    dim={ended}
+                    onPress={() => (ended ? setEndedEvent(a) : openLocation(a.id))}
+                  />
+                );
+              })}
+            </View>
+          </>
+        );
+      }
+    }
+  })();
+
+  const sheetPeople = sharedSheet?.rows ?? [];
+  const stillShared = sheetPeople.filter((r) => !removing.has(r.shareId)).length;
+  const closeSharedSheet = () => {
+    const gone = sheetPeople.filter((r) => removing.has(r.shareId));
+    setSharedSheet(null);
+    setRemoving(new Set());
+    if (gone.length === 0) return;
+    Promise.all(gone.map((r) => deleteShare(supabase, r.shareId)))
+      .catch((err) => console.error('Failed to stop sharing', err))
+      .finally(load);
+  };
+
   return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea} edges={['top']}>
-        {/* The bell used to sit on a row of its own above this one, which
-            pushed the avatar down the screen and left the bell stranded near
-            the status bar with nothing beside it. In the profile row it lines
-            up with the top of the avatar and the space it was occupying goes
-            back to the content. */}
-        <View style={styles.profileRow}>
-          <Pressable onPress={() => router.push('/settings/profile-picture' as never)}>
-            {/* The seal others see on your picture, and the gold ring, which only
-                large pictures get (2026-12-19). */}
+    <SafeAreaView edges={['top']} style={[styles.screen, { backgroundColor: palette.background }]}>
+      <ScrollView contentContainerStyle={{ paddingBottom: BottomTabInset + 26 }}>
+        {/* The whole header opens the menu (mockup: ProfileMenu). */}
+        <View style={styles.header}>
+          <Pressable
+            onPress={() => router.push('/profile-menu' as never)}
+            accessibilityRole="button"
+            accessibilityLabel={t('redesign.openProfileMenu')}
+            style={styles.headerPress}>
             <View style={{ width: 82, height: 82 }}>
               <WithSeal mark={markForRole(myRole)} size={82}>
                 <Avatar url={avatarUrl} size={82} />
               </WithSeal>
               <FeaturedBadges badges={pictureBadges} size={82} />
             </View>
-          </Pressable>
-          <View style={styles.infoColumn}>
-            <View style={styles.usernameRow}>
-              {username && <ThemedText style={styles.usernameText}>{username}</ThemedText>}
-              {myRole !== 'user' && (
-                <View style={[styles.roleBadge, myRole === 'admin' && styles.adminBadge]}>
-                  {myRole === 'admin' ? (
-                    <Ionicons name="shield-checkmark" size={11} color="#1A1400" />
-                  ) : (
-                    <Seal mark="ambassador" size={14} />
+            <View style={styles.headerText}>
+              <Text style={[styles.name, { color: palette.text }]} numberOfLines={1}>
+                {username ?? ''}
+              </Text>
+              {myLevel && (
+                <>
+                  <View style={styles.levelRow}>
+                    <Svg width={18} height={18} viewBox="0 0 100 100">
+                      <Path d="M50 16C59 22 69 24 79 24V48C79 67 67 78 50 86C33 78 21 67 21 48V24C31 24 41 22 50 16z" fill="#4A76C4" />
+                      <Path d="M50 30L30 47h5.5v19H46V54h8v12h10.5V47H70z" fill="#FFFFFF" />
+                    </Svg>
+                    <Text style={[styles.levelName, { color: palette.accentText }]}>{t(`achievements.level.${myLevel.id}`)}</Text>
+                  </View>
+                  <View style={[styles.bar, { backgroundColor: palette.track }]}>
+                    <View style={[styles.barFill, { width: `${Math.round(myLevel.fraction * 100)}%`, backgroundColor: palette.accent }]} />
+                  </View>
+                  {myLevel.next && (
+                    <Text style={[styles.small, { color: palette.textMuted }]}>
+                      {t('redesign.toLevel', { count: myLevel.pointsToNext, level: t(`achievements.level.${myLevel.next.id}`) })}
+                    </Text>
                   )}
-                  <ThemedText type="small" style={styles.roleBadgeText}>
-                    {myRole === 'admin' ? t('profile.roleAdmin') : t('profile.roleSuperuser')}
-                  </ThemedText>
-                </View>
+                </>
               )}
             </View>
-            <ThemedText type="small" themeColor="textSecondary" style={styles.emailText}>
-              {session.user.email}
-            </ThemedText>
-            {/* Under the email, where the role pill is not: that one says what
-                you are allowed to do, this one says what you have given. */}
-            {myLevel && (
-              <View style={styles.levelRow}>
-                <LevelBadge level={myLevel} size="large" />
+          </Pressable>
+          <Pressable
+            onPress={() => router.push('/notifications')}
+            accessibilityRole="button"
+            accessibilityLabel={unreadCount > 0 ? t('a11y.notificationsNew', { count: unreadCount }) : t('menu.notifications')}
+            style={styles.bell}>
+            <BellIcon color={palette.text} size={24} />
+            {unreadCount > 0 && (
+              <View style={styles.bellCount}>
+                <Text style={styles.bellCountText}>{unreadCount > 99 ? '99+' : unreadCount}</Text>
               </View>
             )}
-          </View>
-          <Pressable
-            style={[styles.notificationBellButton, { borderColor: theme.text }]}
-            onPress={() => router.push('/notifications')}
-            hitSlop={8}>
-            <Ionicons name="notifications-outline" size={24} color={theme.text} />
-            {unreadCount > 0 && <View style={styles.notificationDot} />}
           </Pressable>
         </View>
 
         {myBan && (
-          <View style={styles.banNotice}>
-            <View style={styles.banNoticeHeader}>
-              <Ionicons name="alert-circle" size={18} color="#ffffff" />
-              <ThemedText type="smallBold" style={styles.banNoticeTitle}>
-                {t('profile.banTitle')}
-              </ThemedText>
+          <View style={styles.pad}>
+            <View accessibilityRole="alert" style={[styles.banCard, { borderColor: palette.danger, backgroundColor: palette.dangerBg }]}>
+              <View style={styles.banHead}>
+                <LockIcon color={palette.dangerText} size={19} />
+                <Text style={[styles.banTitle, { color: palette.dangerText }]}>{t('redesign.accountRestricted')}</Text>
+              </View>
+              <Text style={[styles.bodyStrong, { color: palette.text }]}>
+                {until ? t('redesign.untilDate', { date: until }) : t('profile.banIndefinite')}
+              </Text>
+              {myBan.reason ? <Text style={[styles.body, { color: palette.text }]}>{t('redesign.quoted', { text: myBan.reason })}</Text> : null}
+              <Pressable
+                disabled={appealPending}
+                onPress={() => setAppealOpen(true)}
+                accessibilityRole="button"
+                style={styles.appealLink}>
+                <Text style={[styles.linkText, { color: appealPending ? palette.textMuted : palette.tealBright }]}>
+                  {appealPending ? t('redesign.appealSent') : t('redesign.appealDecision')}
+                </Text>
+              </Pressable>
             </View>
-            <ThemedText type="small" style={styles.banNoticeText}>
-              {myBan.expiresAt
-                ? t('profile.banUntil', { date: new Date(myBan.expiresAt).toLocaleDateString() })
-                : t('profile.banIndefinite')}
-            </ThemedText>
-            <ThemedText type="small" style={styles.banNoticeText}>
-              {t('profile.banReason', { reason: myBan.reason })}
-            </ThemedText>
-            <Pressable onPress={() => Linking.openURL(`mailto:${SUPPORT_EMAIL}?subject=Ban appeal`)}>
-              <ThemedText type="smallBold" style={styles.banAppealLink}>
-                {t('profile.banAppeal')}
-              </ThemedText>
-            </Pressable>
           </View>
         )}
 
         {myWarnings.map((warning) => (
-          <View key={warning.id} style={styles.warningNotice}>
-            <View style={styles.banNoticeHeader}>
-              <Ionicons name="warning" size={18} color="#1A1400" />
-              <ThemedText type="smallBold" style={styles.warningNoticeText}>
-                {t('profile.warningTitle')}
-              </ThemedText>
+          <View key={warning.id} style={styles.pad}>
+            <View style={[styles.banCard, { borderColor: palette.warnBorder, backgroundColor: palette.warnBg }]}>
+              <Text style={[styles.banTitle, { color: palette.accentText }]}>{t('profile.warningTitle')}</Text>
+              <Text style={[styles.body, { color: palette.text }]}>{warning.reason}</Text>
+              <Pressable
+                onPress={() => {
+                  setMyWarnings((current) => current.filter((w) => w.id !== warning.id));
+                  acknowledgeWarning(supabase, warning.id).catch((err) => {
+                    // Put it back: what is on screen must match what was saved.
+                    console.error('Could not acknowledge warning', err);
+                    setMyWarnings((current) => (current.some((w) => w.id === warning.id) ? current : [...current, warning]));
+                  });
+                }}
+                accessibilityRole="button"
+                style={styles.appealLink}>
+                <Text style={[styles.linkText, { color: palette.tealBright }]}>{t('profile.warningDismiss')}</Text>
+              </Pressable>
             </View>
-            <ThemedText type="small" style={styles.warningNoticeText}>
-              {warning.reason}
-            </ThemedText>
-            <Pressable
-              onPress={() => {
-                setMyWarnings((current) => current.filter((w) => w.id !== warning.id));
-                acknowledgeWarning(supabase, warning.id).catch((err) => {
-                  // Swallowing this made the warning silently reappear on the
-                  // next load with no explanation. Put it back straight away so
-                  // what's on screen matches what was actually saved.
-                  console.error('Could not acknowledge warning', err);
-                  setMyWarnings((current) =>
-                    current.some((w) => w.id === warning.id) ? current : [...current, warning]
-                  );
-                });
-              }}>
-              <ThemedText type="smallBold" style={styles.warningDismiss}>
-                {t('profile.warningDismiss')}
-              </ThemedText>
-            </Pressable>
           </View>
         ))}
 
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
-          style={styles.statsScroll}
-          contentContainerStyle={styles.statsRow}
-        >
-          {statTiles(stats).map((stat) => {
-            const clickable =
-              stat.id === 'reviews' || stat.id === 'added' || Boolean(STAT_SECTIONS[stat.id]);
+          accessibilityRole="tablist"
+          style={{ flexGrow: 0, flexShrink: 0 }}
+          contentContainerStyle={[styles.tabs, { borderBottomColor: palette.hairline }]}>
+          {tabs.map(({ key, label, icon }) => {
+            const on = key === tab;
             return (
               <Pressable
-                key={stat.id}
-                style={[styles.statTile, { width: statTileWidth, borderColor: theme.fieldBorder }]}
-                disabled={!clickable}
-                onPress={() => handleStatPress(stat.id)}
-              >
-                <ThemedText style={[styles.statValue, { color: stat.color }]}>{stat.value}</ThemedText>
-                <ThemedText type="small" themeColor="textSecondary" style={styles.statLabel} numberOfLines={1}>
-                  {t(STAT_LABELS[stat.id])}
-                </ThemedText>
+                key={key}
+                onPress={() => setTab(key)}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: on }}
+                accessibilityLabel={`${label}, ${counts[key]}`}
+                style={[styles.tab, { borderBottomColor: on ? TAB_COLOUR[key] : 'transparent' }]}>
+                <View style={styles.tabTop}>
+                  {icon(TAB_COLOUR[key])}
+                  <Text style={[styles.tabCount, { color: palette.text }]}>{counts[key]}</Text>
+                </View>
+                <Text
+                  style={[styles.tabLabel, { color: on ? palette.text : palette.textMuted, fontFamily: on ? Fonts.bold : Fonts.medium }]}
+                  numberOfLines={1}>
+                  {label}
+                </Text>
               </Pressable>
             );
           })}
         </ScrollView>
 
-        {/*
-          * A line rather than a sixth tile: every tile opens the list behind
-          * it, and this number deliberately does not match any list. It counts
-          * what you have contributed over time, including the activities that
-          * have since ended and the reviews you have deleted — which is the
-          * one figure the live counts cannot keep.
-          */}
-        {stats.contributions > 0 && (
-          <ThemedText type="small" themeColor="textSecondary" style={styles.contributionsLine}>
-            {t('profile.contributionsTotal', { count: stats.contributions })}
-          </ThemedText>
-        )}
+        <View style={{ paddingTop: 18 }}>{content}</View>
+      </ScrollView>
 
-        <View style={styles.menu}>
-          {PRIMARY_MENU_ITEMS.map((item) => (
-            <MenuRow
-              key={item}
-              item={item}
-              badgeCount={item === 'friends' ? pendingFriendRequests : undefined}
-              onPress={() => handleMenuPress(item)}
-            />
-          ))}
-          {hasAchievements(myRole) && !isOrgAccount && (
-            <MenuRow
-              item="achievements"
-              badgeCount={newBadges}
-              onPress={() => handleMenuPress('achievements')}
-            />
-          )}
+      {/* Appeal --------------------------------------------------------------- */}
+      <Sheet visible={appealOpen} onClose={() => setAppealOpen(false)} title={t('redesign.appealDecision')} form>
+        <View style={{ gap: 12 }}>
+          <Text style={[styles.body, { color: palette.textMuted }]}>{t('redesign.appealBody')}</Text>
+          <Text style={[styles.label, { color: palette.text }]}>{t('redesign.whyWrong')}</Text>
+          <Input
+            value={appealText}
+            onChangeText={setAppealText}
+            multiline
+            maxLength={1000}
+            placeholder={t('redesign.tellWhatHappened')}
+            accessibilityLabel={t('redesign.whyWrong')}
+          />
+          {appealFailed && <Text style={[styles.body, { color: palette.dangerText }]}>{t('common.somethingWentWrong')}</Text>}
+          <SheetButton
+            label={t('redesign.send')}
+            enabled={appealText.trim().length > 0}
+            onPress={async () => {
+              setAppealFailed(false);
+              try {
+                await submitBanAppeal(supabase, appealText.trim());
+                setAppealOpen(false);
+                setAppealText('');
+                setAppealPending(true);
+                setToast(t('redesign.appealSent'));
+              } catch {
+                setAppealFailed(true);
+              }
+            }}
+          />
         </View>
+      </Sheet>
 
-        <View style={[styles.menu, styles.menuGroupGap]}>
-          {SECONDARY_MENU_ITEMS.map((item) => (
-            <MenuRow key={item} item={item} onPress={() => handleMenuPress(item)} />
-          ))}
+      {/* Shared by me, one place ---------------------------------------------- */}
+      <Sheet visible={sharedSheet !== null} onClose={closeSharedSheet} title={sharedSheet?.name ?? ''}>
+        <Text style={[styles.body, { color: palette.textMuted, marginBottom: 6 }]}>
+          {stillShared > 0 ? t('redesign.sharedWithN', { count: stillShared }) : t('redesign.notSharedAnymore')}
+        </Text>
+        {sheetPeople.map((r) => {
+          const off = removing.has(r.shareId);
+          const who = personName(r.otherPartyUsername, r.otherPartyDisplayName);
+          return (
+            <View key={r.shareId} style={[styles.personRow, { opacity: off ? 0.4 : 1 }]}>
+              <LetterTile name={who} id={r.shareId} size={40} />
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.personName, { color: palette.text }]}>{who}</Text>
+                <Text style={[styles.small, { color: palette.textMuted }]}>
+                  {off ? t('redesign.removed') : t('redesign.sharedOn', { date: dateFmt(r.createdAt) })}
+                </Text>
+              </View>
+              <Pressable
+                onPress={() =>
+                  setRemoving((cur) => {
+                    const next = new Set(cur);
+                    if (next.has(r.shareId)) next.delete(r.shareId);
+                    else next.add(r.shareId);
+                    return next;
+                  })
+                }
+                accessibilityRole="button"
+                accessibilityLabel={off ? t('redesign.undoRemoving', { name: who }) : t('redesign.stopSharingWith', { name: who })}
+                style={styles.personAction}>
+                <Text style={[styles.linkText, { color: off ? palette.tealBright : palette.dangerText }]}>
+                  {off ? t('redesign.undo') : t('common.remove')}
+                </Text>
+              </Pressable>
+            </View>
+          );
+        })}
+        <View style={{ gap: 9, marginTop: 12 }}>
+          <SheetButton
+            label={t('redesign.shareWithMore')}
+            onPress={() => {
+              const id = sharedSheet?.locationId ?? null;
+              closeSharedSheet();
+              setShareTarget(id);
+            }}
+          />
+          {stillShared > 0 && <SheetButton tone="quiet" label={t('redesign.stopSharingAll')} onPress={() => setStopAllAsk(true)} />}
         </View>
+      </Sheet>
 
-        <View style={[styles.menu, styles.menuGroupGap]}>
-          {FEEDBACK_MENU_ITEMS.map((item) => (
-            <MenuRow key={item} item={item} onPress={() => handleMenuPress(item)} />
-          ))}
+      <ConfirmDialog
+        visible={stopAllAsk}
+        title={t('redesign.stopSharingQ', { count: stillShared })}
+        body={t('redesign.willDisappear', { place: sharedSheet?.name ?? '' })}
+        confirmLabel={t('redesign.stopSharing')}
+        cancelLabel={t('redesign.keepSharing')}
+        onCancel={() => setStopAllAsk(false)}
+        onConfirm={() => {
+          setStopAllAsk(false);
+          setRemoving(new Set(sheetPeople.map((r) => r.shareId)));
+        }}
+      />
+
+      {/* An event you added that has ended ------------------------------------ */}
+      <Sheet visible={endedEvent !== null} onClose={() => setEndedEvent(null)} title={t('redesign.eventHasEnded')}>
+        <View style={{ gap: 10 }}>
+          <Text style={[styles.bodyStrong, { color: palette.text }]}>
+            {endedEvent ? `${endedEvent.name}${endedEvent.expires_at ? ` · ${dateFmt(endedEvent.expires_at, true)}` : ''}` : ''}
+          </Text>
+          <Text style={[styles.body, { color: palette.textMuted }]}>{t('redesign.comingBack')}</Text>
+          <SheetButton
+            label={t('redesign.addNewEvent')}
+            onPress={() => {
+              setEndedEvent(null);
+              router.push({ pathname: '/add-location', params: { kind: 'activity' } });
+            }}
+          />
+          <SheetButton
+            tone="quiet"
+            label={t('redesign.openPage')}
+            onPress={() => {
+              const id = endedEvent?.id;
+              setEndedEvent(null);
+              if (id) openLocation(id);
+            }}
+          />
         </View>
+      </Sheet>
 
-        {/* Reports, People & bans, Moderation log, Crash reports and Feedback
-            used to each get their own row here — five rows that only a
-            moderator or admin ever saw, on a screen already carrying the
-            stat tiles above. One row into the Admin hub screen instead.
-            The badge is everything waiting behind it added together, so
-            folding those rows away doesn't also hide that they need
-            attention — which is the one thing a hub row can cost you. */}
-        {isModerator && (
-          <View style={[styles.menu, styles.menuGroupGap]}>
-            <MenuRow item="admin" badgeCount={adminAlerts.total} onPress={() => handleMenuPress('admin')} />
-          </View>
-        )}
+      <ShareModal
+        visible={shareTarget !== null}
+        onClose={() => setShareTarget(null)}
+        onShare={async (recipientId, note) => {
+          if (!shareTarget) return;
+          await shareLocation(supabase, { locationId: shareTarget, senderId: session.user.id, recipientId, note });
+          load();
+        }}
+      />
 
-        {/* Last thing on the screen rather than under the email, where it was
-            the first thing a thumb met.
+      <Toast message={toast} onHide={hideToast} bottom={BottomTabInset + 16} />
+    </SafeAreaView>
+  );
+}
 
-            A wide gap, *not* marginTop: 'auto'. Anchoring it to the bottom of
-            the remaining space put it underneath the tab bar — this screen
-            does not reserve the tab bar's height, so "the bottom" is further
-            down than anything you can see or tap. A fixed gap can only ever be
-            too small, which costs some air; the other way costs the button. */}
-        <Pressable style={styles.logOutRow} onPress={handleSignOut}>
-          <ThemedText style={styles.logOutText}>{t('profile.logOut')}</ThemedText>
-        </Pressable>
-      </SafeAreaView>
-    </ThemedView>
+function MenuLink({ label, onPress, last }: { label: string; onPress: () => void; last?: boolean }) {
+  const palette = usePalette();
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      style={[styles.menuRow, { borderBottomColor: last ? 'transparent' : palette.hairline }]}>
+      <Text style={[styles.menuText, { color: palette.text }]}>{label}</Text>
+      <ChevronRightIcon color={palette.textMuted} size={17} />
+    </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  safeArea: {
-    flex: 1,
-    width: '100%',
-    maxWidth: MaxContentWidth,
-    alignSelf: 'center',
-    paddingHorizontal: Spacing.three,
-  },
-  header: {
-    fontSize: 24,
-    lineHeight: 31,
-    paddingVertical: Spacing.two,
-  },
-  profileRow: {
-    flexDirection: 'row',
-    gap: 10,
-    alignItems: 'center',
-    paddingTop: Spacing.three,
-    paddingBottom: Spacing.four,
-  },
-  notificationBellButton: {
-    width: 48,
-    height: 48,
-    borderRadius: Spacing.three,
-    borderWidth: 1.5,
-    alignItems: 'center',
-    justifyContent: 'center',
-    // Pushed to the far edge and pinned to the top of the row, so it sits level
-    // with the top of the avatar rather than beside the username.
-    marginLeft: 'auto',
-    alignSelf: 'flex-start',
-  },
-  notificationDot: {
+  screen: { flex: 1 },
+  outContent: { paddingTop: 24, paddingHorizontal: 16, paddingBottom: BottomTabInset + 20, gap: 18 },
+  pageTitle: { fontSize: 26, lineHeight: 32, fontFamily: Fonts.bold, letterSpacing: -0.5 },
+  outCard: { borderRadius: 20, padding: 22, alignItems: 'center', gap: 8 },
+  outTitle: { fontSize: 20, lineHeight: 26, fontFamily: Fonts.bold, textAlign: 'center' },
+  menuCard: { borderRadius: 18, overflow: 'hidden' },
+  menuRow: { minHeight: 56, paddingHorizontal: 16, borderBottomWidth: 1, flexDirection: 'row', alignItems: 'center' },
+  menuText: { flex: 1, fontSize: 16, fontFamily: Fonts.semibold },
+  header: { flexDirection: 'row', alignItems: 'flex-start', paddingTop: 14, paddingRight: 8, paddingBottom: 18, paddingLeft: 16 },
+  headerPress: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 18, minWidth: 0 },
+  headerText: { flex: 1, minWidth: 0, gap: 5 },
+  name: { fontSize: 22, lineHeight: 28, fontFamily: Fonts.bold, letterSpacing: -0.4 },
+  levelRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  levelName: { fontSize: 15, lineHeight: 22, fontFamily: Fonts.bold },
+  bar: { width: 152, height: 5, borderRadius: 3, overflow: 'hidden' },
+  barFill: { height: '100%', borderRadius: 3 },
+  bell: { width: 48, height: 48, marginTop: -10, alignItems: 'center', justifyContent: 'center' },
+  bellCount: {
     position: 'absolute',
-    top: Spacing.one,
-    right: Spacing.one,
-    width: 9,
-    height: 9,
-    borderRadius: 5,
-    backgroundColor: '#E05252',
-  },
-  infoColumn: {
-    flexShrink: 1,
-    gap: 2,
-  },
-  usernameRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
-    flexWrap: 'wrap',
-  },
-  usernameText: {
-    fontSize: 20,
-    lineHeight: 26,
-    fontWeight: '700',
-  },
-  roleBadge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 3,
-    backgroundColor: '#E8A93B',
-    paddingHorizontal: Spacing.two,
-    paddingVertical: 2,
-    borderRadius: Spacing.five,
-  },
-  adminBadge: {
-    backgroundColor: '#4CD37A',
-  },
-  roleBadgeText: {
-    color: '#1A1400',
-    fontWeight: '700',
-    fontSize: 11,
-  },
-  logOutRow: {
-    alignSelf: 'flex-start',
-    marginTop: Spacing.four * 2,
-    paddingVertical: Spacing.two,
-  },
-  logOutText: {
-    fontSize: 15,
-    lineHeight: 20,
-    fontWeight: '600',
-    textDecorationLine: 'underline',
-  },
-  emailText: {
-    fontSize: 14,
-    lineHeight: 18,
-  },
-  levelRow: {
-    marginTop: Spacing.one + 2,
-  },
-  loggedOutPrompt: {
-    gap: Spacing.three,
-    alignItems: 'center',
-    paddingVertical: Spacing.six,
-  },
-  centerText: {
-    textAlign: 'center',
-  },
-  primaryButton: {
-    height: 48,
-    paddingHorizontal: Spacing.five,
-    borderRadius: Spacing.five,
+    top: 5,
+    right: 5,
+    minWidth: 18,
+    height: 18,
+    paddingHorizontal: 4,
+    borderRadius: 9,
+    backgroundColor: '#C92A2F',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#14747A',
   },
-  primaryButtonText: {
-    color: '#ffffff',
-  },
-  statsScroll: {
-    flexGrow: 0,
-  },
-  statsRow: {
-    flexDirection: 'row',
-    gap: STAT_TILE_GAP,
-    paddingBottom: Spacing.four,
-  },
-  contributionsLine: {
-    textAlign: 'center',
-    marginTop: Spacing.two,
-  },
-  statTile: {
-    borderWidth: 1,
-    borderRadius: Spacing.two,
-    paddingVertical: Spacing.two,
-    paddingHorizontal: Spacing.half,
-    alignItems: 'center',
-    justifyContent: 'flex-start',
-    gap: Spacing.half,
-  },
-  statValue: {
-    fontSize: 22,
-    lineHeight: 26,
-    fontWeight: '700',
-  },
-  statLabel: {
-    textAlign: 'center',
-    fontSize: 11,
-    lineHeight: 13,
-  },
-  menu: {
-    width: MENU_ROW_WIDTH,
-    gap: Spacing.one,
-  },
-  menuGroupGap: {
-    marginTop: Spacing.three * 2,
-  },
-  loggedOutMenu: {
-    alignSelf: 'center',
-  },
-  banNotice: {
-    backgroundColor: '#7A2020',
-    borderRadius: Spacing.two,
-    padding: Spacing.three,
-    gap: Spacing.half,
-    marginBottom: Spacing.three,
-  },
-  banNoticeHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
-  },
-  banNoticeTitle: {
-    color: '#ffffff',
-  },
-  banNoticeText: {
-    color: 'rgba(255,255,255,0.9)',
-  },
-  banAppealLink: {
-    color: '#ffffff',
-    textDecorationLine: 'underline',
-    marginTop: Spacing.one,
-  },
-  warningNotice: {
-    backgroundColor: '#E8A93B',
-    borderRadius: Spacing.two,
-    padding: Spacing.three,
-    gap: Spacing.half,
-    marginBottom: Spacing.three,
-  },
-  warningNoticeText: {
-    color: '#1A1400',
-  },
-  warningDismiss: {
-    color: '#1A1400',
-    textDecorationLine: 'underline',
-    marginTop: Spacing.one,
-  },
+  bellCountText: { color: '#FFFFFF', fontSize: 11, fontFamily: Fonts.bold },
+  pad: { paddingHorizontal: 16, paddingBottom: 14 },
+  banCard: { borderWidth: 1.5, borderRadius: 17, paddingTop: 13, paddingHorizontal: 15, paddingBottom: 3, gap: 4 },
+  banHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  banTitle: { fontSize: 16, lineHeight: 22, fontFamily: Fonts.bold },
+  appealLink: { alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center' },
+  linkText: { fontSize: 15, fontFamily: Fonts.semibold },
+  tabs: { paddingHorizontal: 6, borderBottomWidth: 1 },
+  tab: { width: 74, height: 68, borderBottomWidth: 3, alignItems: 'center', justifyContent: 'center', gap: 5 },
+  tabTop: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  tabCount: { fontSize: 17, lineHeight: 22, fontFamily: Fonts.bold },
+  tabLabel: { fontSize: 13, lineHeight: 16, letterSpacing: -0.1 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 16, columnGap: 12, rowGap: 14 },
+  cell: { width: '47.5%', flexGrow: 1, maxWidth: '50%' },
+  groupTitle: { paddingHorizontal: 16, fontSize: 17, lineHeight: 24, fontFamily: Fonts.bold, letterSpacing: -0.2 },
+  rows: { paddingHorizontal: 16, gap: 10 },
+  reviewCard: { borderRadius: 18, padding: 15, gap: 6 },
+  reviewHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  reviewPlace: { flex: 1, fontSize: 16, fontFamily: Fonts.bold },
+  reviewMeta: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  reviewTitle: { fontSize: 15, fontFamily: Fonts.semibold },
+  body: { fontSize: 15, lineHeight: 21, fontFamily: Fonts.regular },
+  bodyStrong: { fontSize: 15, lineHeight: 21, fontFamily: Fonts.semibold },
+  small: { fontSize: 13, lineHeight: 18, fontFamily: Fonts.regular },
+  label: { fontSize: 15, fontFamily: Fonts.semibold },
+  personRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 6 },
+  personName: { fontSize: 16, fontFamily: Fonts.semibold },
+  personAction: { minHeight: 44, paddingHorizontal: 6, justifyContent: 'center' },
 });
