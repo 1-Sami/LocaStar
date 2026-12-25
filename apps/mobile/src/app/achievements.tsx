@@ -19,7 +19,12 @@ import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Confetti } from '@/components/confetti';
+import { LinearGradient } from 'expo-linear-gradient';
+import { SvgXml } from 'react-native-svg';
+
+import { LEVEL_ART } from '@/components/redesign/badge-art';
 import { BadgeArt, LevelShield } from '@/components/redesign/badge-parts';
+import { AMBASSADOR_BANNER, NORTH_STAR_BANNER } from '@/components/redesign/title-art';
 import { ChevronDownIcon, ChevronUpIcon, CloseIcon } from '@/components/redesign/icons';
 import { Sheet, SheetButton, useSheetHandoff } from '@/components/redesign/sheet';
 import { Toast } from '@/components/redesign/toast';
@@ -59,6 +64,21 @@ const POINTS_TABLE: [string, string][] = [
   ['redesign.ptsFixed', '+5'],
   ['redesign.ptsBadge', '+25 – +750'],
 ];
+
+/** The North Star once it is yours: the night-sky banner (mockup: NorthYours). */
+function NorthStarBanner() {
+  const { t } = useTranslation();
+  const palette = usePalette();
+  return (
+    <LinearGradient colors={['#5A47B0', '#2A2670', '#12133F']} start={{ x: 0.24, y: 0 }} end={{ x: 0.6, y: 1 }} style={[styles.banner, { borderColor: palette.accent }]}>
+      <SvgXml xml={NORTH_STAR_BANNER} width={112} height={86} />
+      <View style={{ flex: 1, gap: 3 }}>
+        <Text style={[styles.bannerTitle, { color: '#FFFFFF' }]}>{t('redesign.northStar')}</Text>
+        <Text style={[styles.body, { color: '#DAD6F5' }]}>{t('redesign.hasCollectedAll')}</Text>
+      </View>
+    </LinearGradient>
+  );
+}
 
 export default function AchievementsScreen() {
   const { t, i18n } = useTranslation();
@@ -286,18 +306,27 @@ export default function AchievementsScreen() {
 
               <Text style={[styles.count, { color: palette.textMuted }]}>{t('redesign.nOf37', { count: data.earnedCount })}</Text>
 
-              {/* North Star: all 37. */}
-              <View style={[styles.card, styles.northStar, { backgroundColor: palette.surface, borderColor: data.northStar ? palette.accent : palette.hairline }]}>
-                <Seal mark="staff" size={44} />
-                <View style={{ flex: 1, gap: 3 }}>
-                  <Text style={[styles.nearName, { color: palette.text }]}>{t('redesign.northStar')}</Text>
-                  <Text style={[styles.small, { color: palette.textMuted }]}>{t('redesign.collectAll')}</Text>
-                  {bar(data.earnedCount / data.totalCount)}
+              {/* North Star: all 37. The banner, faded behind a dashed edge until
+                  it is yours (mockup: Badges; earned: NorthYours). */}
+              {data.northStar ? (
+                <NorthStarBanner />
+              ) : (
+                <View style={[styles.banner, styles.bannerLocked, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+                  <View style={{ opacity: 0.45 }}>
+                    <SvgXml xml={NORTH_STAR_BANNER} width={112} height={86} />
+                  </View>
+                  <View style={{ flex: 1, gap: 3 }}>
+                    <Text style={[styles.bannerTitle, { color: palette.text }]}>{t('redesign.northStar')}</Text>
+                    <Text style={[styles.small, { color: palette.textMuted }]}>{t('redesign.collectAll')}</Text>
+                    <View style={styles.bannerBarRow}>
+                      <View style={{ flex: 1 }}>{bar(data.earnedCount / data.totalCount)}</View>
+                      <Text style={[styles.small, { color: palette.textMuted }]}>
+                        {data.earnedCount} / {data.totalCount}
+                      </Text>
+                    </View>
+                  </View>
                 </View>
-                <Text style={[styles.small, { color: palette.text }]}>
-                  {data.earnedCount} / {data.totalCount}
-                </Text>
-              </View>
+              )}
 
               {BADGE_GROUPS_V2.map((g) => (
                 <View key={g} style={styles.section}>
@@ -313,35 +342,35 @@ export default function AchievementsScreen() {
             </View>
           )}
 
-          {/* Titles --------------------------------------------------------------- */}
+          {/* Titles (mockup: BadgesFull, NorthYours): the Ambassador and North
+              Star banners, then every level reached and the next one as large
+              shields, three to a row. */}
           <View style={styles.section}>
             <Text style={[styles.sectionTitle, { color: palette.text }]}>{t('redesign.titles')}</Text>
-            <View style={[styles.card, { backgroundColor: palette.surface, gap: 10 }]}>
-              {isModeratorRole(role) && (
-                <View style={styles.titleRow}>
-                  <Seal mark="ambassador" size={30} />
-                  <View style={{ flex: 1 }}>
-                    <Text style={[styles.nearName, { color: palette.text }]}>{role === 'admin' ? t('profile.roleAdmin') : t('redesign.ambassador')}</Text>
-                    <Text style={[styles.small, { color: palette.textMuted }]}>{t('redesign.chosenByTeam')}</Text>
+            {isModeratorRole(role) && (
+              <LinearGradient colors={['#17545B', '#0B2E33']} style={[styles.banner, { borderColor: palette.accent }]}>
+                <SvgXml xml={AMBASSADOR_BANNER} width={112} height={86} />
+                <View style={{ flex: 1, gap: 3 }}>
+                  <Text style={[styles.bannerTitle, { color: '#FFFFFF' }]}>{role === 'admin' ? t('profile.roleAdmin') : t('redesign.ambassador')}</Text>
+                  <Text style={[styles.body, { color: '#D5E6E7' }]}>{t('redesign.chosenByTeam')}</Text>
+                </View>
+              </LinearGradient>
+            )}
+            {data.northStar && <NorthStarBanner />}
+            <View style={[styles.card, styles.levelGrid, { backgroundColor: palette.surface }]}>
+              {Array.from({ length: Math.min(10, level.number + 1) }, (_, i) => i + 1).map((n) => {
+                const reached = n <= level.number;
+                return (
+                  <View key={n} style={styles.levelCell}>
+                    <View style={{ opacity: reached ? 1 : 0.38 }}>
+                      <SvgXml xml={LEVEL_ART[n - 1]} width={n <= 3 ? 73 : n <= 6 ? 88 : 93} height={84} />
+                    </View>
+                    <Text style={[styles.levelCellName, { color: reached ? palette.text : palette.textMuted }]}>{levelName(n)}</Text>
+                    {n === level.number && <Text style={[styles.levelCellNote, { color: palette.tealBright }]}>{t('redesign.youAreHere')}</Text>}
+                    {!reached && <Text style={[styles.levelCellNote, { color: palette.textMuted, fontFamily: Fonts.regular }]}>{t('redesign.pointsLeft', { count: level.pointsToNext })}</Text>}
                   </View>
-                </View>
-              )}
-              <View style={styles.titleRow}>
-                <LevelShield number={level.number} size={30} />
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.nearName, { color: palette.text }]}>{levelName(level.number)}</Text>
-                  <Text style={[styles.small, { color: palette.tealBright }]}>{t('redesign.youAreHere')}</Text>
-                </View>
-              </View>
-              {level.next && (
-                <View style={[styles.titleRow, { opacity: 0.55 }]}>
-                  <LevelShield number={level.next.number} size={30} />
-                  <View style={{ flex: 1 }}>
-                    <Text style={[styles.nearName, { color: palette.text }]}>{levelName(level.next.number)}</Text>
-                    <Text style={[styles.small, { color: palette.textMuted }]}>{t('redesign.pointsLeft', { count: level.pointsToNext })}</Text>
-                  </View>
-                </View>
-              )}
+                );
+              })}
             </View>
           </View>
 
@@ -549,7 +578,14 @@ const styles = StyleSheet.create({
   nearHead: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
   nearName: { fontSize: 15, fontFamily: Fonts.semibold },
   count: { fontSize: 14, fontFamily: Fonts.semibold },
-  northStar: { flexDirection: 'row', alignItems: 'center', gap: 14, borderWidth: 1.5 },
+  banner: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 20, borderWidth: 1.5, paddingVertical: 12, paddingLeft: 6, paddingRight: 16, overflow: 'hidden' },
+  bannerLocked: { borderStyle: 'dashed' },
+  bannerTitle: { fontSize: 18, lineHeight: 24, fontFamily: Fonts.bold },
+  bannerBarRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 5 },
+  levelGrid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 20, paddingTop: 20, paddingBottom: 18, paddingHorizontal: 8 },
+  levelCell: { width: '33.33%', alignItems: 'center', gap: 9, paddingHorizontal: 2 },
+  levelCellName: { fontSize: 13, lineHeight: 17, fontFamily: Fonts.semibold, textAlign: 'center' },
+  levelCellNote: { fontSize: 12, lineHeight: 16, fontFamily: Fonts.semibold, textAlign: 'center', marginTop: -8 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 16 },
   tile: { width: '33.33%', alignItems: 'center', gap: 5, paddingHorizontal: 4 },
   tileName: { fontSize: 13, lineHeight: 17, fontFamily: Fonts.semibold, textAlign: 'center' },

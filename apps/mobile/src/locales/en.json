@@ -1882,7 +1882,8 @@
     "passwordChangedTitle": "Your password is changed",
     "passwordChangedBody": "You can log in with it now.",
     "consentLoginBefore": "By logging in you agree to our ",
-    "lastUpdated": "Last updated {{date}}"
+    "lastUpdated": "Last updated {{date}}",
+    "hasCollectedAll": "Has collected all 37 badges"
   },
   "badges": {
     "firstOnTheMap": {

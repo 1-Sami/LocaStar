@@ -115,9 +115,14 @@ export function Sheet({ visible, onClose, title, children, onDismissed, form, in
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} onDismiss={onDismissed}>
-      <KeyboardAvoidingView
-        style={[styles.backdrop, { backgroundColor: palette.sheetScrim }]}
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      {/*
+        Padding on Android too. It used to rely on the window shrinking for the
+        keyboard, which stopped happening when SDK 58 made the app draw
+        edge-to-edge — and a Modal is its own window anyway — so on the first
+        test build the keyboard covered every sheet's text field (New list,
+        Add friend).
+      */}
+      <KeyboardAvoidingView style={[styles.backdrop, { backgroundColor: palette.sheetScrim }]} behavior="padding">
         <Pressable style={styles.tapOut} onPress={onClose} accessibilityLabel={t('redesign.close')} />
         {body}
       </KeyboardAvoidingView>

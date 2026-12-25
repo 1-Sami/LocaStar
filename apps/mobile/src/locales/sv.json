@@ -1882,7 +1882,8 @@
     "passwordChangedTitle": "Ditt lösenord är ändrat",
     "passwordChangedBody": "Du kan logga in med det nu.",
     "consentLoginBefore": "Genom att logga in godkänner du våra ",
-    "lastUpdated": "Senast uppdaterad {{date}}"
+    "lastUpdated": "Senast uppdaterad {{date}}",
+    "hasCollectedAll": "Har samlat alla 37 märken"
   },
   "badges": {
     "firstOnTheMap": {
