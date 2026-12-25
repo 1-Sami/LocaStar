@@ -2,6 +2,10 @@
  * The Swedish legal copy: the same three documents as legal.ts, section for
  * section, so a Swedish reader is not handed English terms to agree to.
  *
+ * Both language versions count equally (owner, 2026-12-25): there is no
+ * "the English version prevails" line, and none should be added. That makes
+ * keeping them saying the same thing a legal matter, not a tidy one.
+ *
  * Keep the two in step. A change to one is a change to make in the other in
  * the same commit — the sections are in the same order with the same slugs,
  * which is what legalDocument() and the website rely on.
