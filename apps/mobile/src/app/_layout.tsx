@@ -22,6 +22,8 @@ import { View } from 'react-native';
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import { NudgeCard } from '@/components/nudge-card';
 import { ScreenTitle } from '@/components/screen-title';
+import { Fonts } from '@/constants/design';
+import { usePalette } from '@/hooks/use-palette';
 import { UpdateBanner } from '@/components/update-banner';
 import { AuthProvider } from '@/lib/auth-context';
 import { BlockedUsersProvider } from '@/lib/blocked-users-context';
@@ -54,6 +56,7 @@ enableLegacyHeaderAppearance();
 
 function ThemedNavigation() {
   const { resolvedScheme } = useThemeMode();
+  const palette = usePalette();
   // Titles come from the catalogue, so a language change has to re-render this
   // component — that is what useTranslation subscribes it to.
   const { t } = useTranslation();
@@ -98,6 +101,16 @@ function ThemedNavigation() {
             // folder, showing up as literal text on every back button in the
             // app. A chevron with no label is standard iOS 13+ style anyway.
             headerBackButtonDisplayMode: 'minimal',
+            /*
+             * The redesign's header on every pushed screen (mockup: Badges,
+             * Notifications, Settings…): a back arrow and a large bold title
+             * on the left, on the page's own background, with no divider.
+             */
+            headerTitleAlign: 'left',
+            headerTitleStyle: { fontFamily: Fonts.bold, fontSize: 24 },
+            headerStyle: { backgroundColor: palette.background },
+            headerShadowVisible: false,
+            headerTintColor: palette.text,
           }}>
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
           <Stack.Screen name="sign-in" options={{ presentation: 'modal', title: t('nav.logIn') }} />

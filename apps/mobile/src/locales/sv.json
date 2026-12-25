@@ -1900,7 +1900,10 @@
     "agoYears_other": "För {{count}} år sedan",
     "editReview": "Redigera recensionen",
     "levelNamed": "{{name}}, nivå {{count}}",
-    "takesItsPlaceLine": "tar platsen på din bild."
+    "takesItsPlaceLine": "tar platsen på din bild.",
+    "inviteQShort": "Vill du bli ambassadör?",
+    "inviteByTeam": "Locastar-teamet bjuder in dig.",
+    "ambassadorInvitation": "Inbjudan till ambassadör"
   },
   "badges": {
     "firstOnTheMap": {

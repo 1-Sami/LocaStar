@@ -16,13 +16,13 @@ import { Image } from 'expo-image';
 import { Stack, useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState, type ReactElement } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import Svg, { Path } from 'react-native-svg';
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Path, SvgXml } from 'react-native-svg';
 
-import { BellIcon, CloseIcon } from '@/components/redesign/icons';
-import { ConfirmDialog, SheetButton } from '@/components/redesign/sheet';
-import { Seal } from '@/components/seal';
+import { BellIcon, ChevronRightIcon, CloseIcon } from '@/components/redesign/icons';
+import { AMBASSADOR_BANNER } from '@/components/redesign/title-art';
+import { ConfirmDialog } from '@/components/redesign/sheet';
 import { Fonts } from '@/constants/design';
 import { usePalette } from '@/hooks/use-palette';
 import { useAuth } from '@/lib/auth-context';
@@ -51,6 +51,8 @@ export default function NotificationsScreen() {
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
   const [answering, setAnswering] = useState<string | null>(null);
+  const [inviteOpen, setInviteOpen] = useState<Notification | null>(null);
+  const insets = useSafeAreaInsets();
   const [answerFailed, setAnswerFailed] = useState<string | null>(null);
   const [deleteAllAsk, setDeleteAllAsk] = useState(false);
   // When the list was read: "today" and "yesterday" are asked of this, not of the clock.
@@ -159,6 +161,7 @@ export default function NotificationsScreen() {
     try {
       await respondToRoleInvitation(supabase, n.payload.invitation_id, accept);
       if (accept) refreshProfile();
+      setInviteOpen(null);
       reload();
       refreshUnreadCount();
     } catch (err) {
@@ -319,7 +322,7 @@ export default function NotificationsScreen() {
                   <View key={n.id}>
                     {honour(
                       <View style={styles.honourBody}>
-                        <Seal mark="ambassador" size={64} />
+                        <SvgXml xml={AMBASSADOR_BANNER} width={140} height={108} />
                         <Text style={styles.teamLabelGold}>{t('redesign.fromTeam')}</Text>
                         <Text style={styles.honourTitle}>{t('redesign.nowAmbassador')}</Text>
                         <Text style={styles.honourText}>{t('redesign.chosenForCommitment')}</Text>
@@ -332,39 +335,24 @@ export default function NotificationsScreen() {
                 );
               }
               if (n.type === 'role_invite') {
+                // A compact gold-edged row; the invitation itself opens over the list (mockup: NotificationsInvited).
                 return (
-                  <View key={n.id}>
-                    {honour(
-                      <View style={styles.honourBody}>
-                        <Seal mark="ambassador" size={64} />
-                        <Text style={styles.teamLabelGold}>{t('redesign.teamInvites')}</Text>
-                        <Text style={styles.honourTitle}>{t('redesign.wantAmbassador')}</Text>
-                        <Text style={styles.honourText}>{t('redesign.ambassadorWhy')}</Text>
-                        <View style={styles.honourList}>
-                          {['ambassadorReports', 'ambassadorFeedback', 'ambassadorLogged', 'ambassadorVoluntary'].map((k) => (
-                            <Text key={k} style={styles.honourItem}>
-                              • {t(`redesign.${k}`)}
-                            </Text>
-                          ))}
-                        </View>
-                        <View style={{ alignSelf: 'stretch', gap: 9, marginTop: 14 }}>
-                          <SheetButton
-                            label={t('notifications.roleInviteAccept')}
-                            enabled={answering === null}
-                            onPress={() => void answerInvite(n, true)}
-                          />
-                          <SheetButton
-                            tone="quiet"
-                            label={t('notifications.roleInviteDecline')}
-                            enabled={answering === null}
-                            onPress={() => void answerInvite(n, false)}
-                          />
-                        </View>
-                        {answerFailed === n.id && <Text style={[styles.honourFine, { color: '#F58E92' }]}>{t('common.somethingWentWrong')}</Text>}
-                      </View>,
-                      () => drop(n)
-                    )}
-                  </View>
+                  <Pressable
+                    key={n.id}
+                    onPress={() => setInviteOpen(n)}
+                    accessibilityRole="button"
+                    style={[styles.inviteRow, { backgroundColor: palette.surface }]}>
+                    <View style={styles.inviteTile}>
+                      <SvgXml xml={AMBASSADOR_BANNER} width={54} height={42} />
+                    </View>
+                    <View style={styles.cardText}>
+                      <Text style={[styles.body, { color: palette.text }]}>
+                        <Text style={{ fontFamily: Fonts.bold }}>{t('redesign.inviteQShort')}</Text> {t('redesign.inviteByTeam')}
+                      </Text>
+                      <Text style={[styles.small, { color: palette.textMuted }]}>{when(n.createdAt)}</Text>
+                    </View>
+                    <ChevronRightIcon color={palette.textMuted} size={17} />
+                  </Pressable>
                 );
               }
 
@@ -410,6 +398,49 @@ export default function NotificationsScreen() {
           </ScrollView>
         )}
       </SafeAreaView>
+
+      {/* The Ambassador invitation (mockup: NotificationsInvited, the open sheet). */}
+      <Modal visible={inviteOpen !== null} transparent animationType="slide" onRequestClose={() => setInviteOpen(null)}>
+        <View style={[styles.inviteBackdrop, { backgroundColor: palette.sheetScrim }]}>
+          <Pressable style={{ flex: 1 }} onPress={() => setInviteOpen(null)} accessibilityLabel={t('redesign.close')} />
+          <LinearGradient colors={['#17545B', '#0B2E33']} style={[styles.inviteSheet, { paddingBottom: 22 + insets.bottom }]}>
+            <View accessibilityViewIsModal accessibilityLabel={t('redesign.ambassadorInvitation')}>
+              <View style={{ alignItems: 'center' }}>
+                <SvgXml xml={AMBASSADOR_BANNER} width={140} height={108} />
+              </View>
+              <Text accessibilityRole="header" style={styles.inviteTitle}>
+                {t('redesign.wantAmbassador')}
+              </Text>
+              <Text style={styles.inviteLead}>{t('redesign.ambassadorWhy')}</Text>
+              <View style={styles.inviteList}>
+                {['ambassadorReports', 'ambassadorFeedback', 'ambassadorLogged', 'ambassadorVoluntary'].map((k) => (
+                  <View key={k} style={styles.inviteItem}>
+                    <Svg width={20} height={20} viewBox="0 0 24 24" fill="none" stroke="#E8A93B" strokeWidth={2.4} strokeLinecap="round" strokeLinejoin="round">
+                      <Path d="M5 12.5l4.5 4.5L19.5 7" />
+                    </Svg>
+                    <Text style={styles.inviteItemText}>{t(`redesign.${k}`)}</Text>
+                  </View>
+                ))}
+              </View>
+              {inviteOpen && answerFailed === inviteOpen.id && <Text style={[styles.honourFine, { color: '#F58E92', borderTopWidth: 0 }]}>{t('common.somethingWentWrong')}</Text>}
+              <Pressable
+                onPress={() => inviteOpen && void answerInvite(inviteOpen, true)}
+                disabled={answering !== null}
+                accessibilityRole="button"
+                style={[styles.inviteAccept, { opacity: answering ? 0.6 : 1 }]}>
+                <Text style={styles.inviteAcceptText}>{t('notifications.roleInviteAccept')}</Text>
+              </Pressable>
+              <Pressable
+                onPress={() => inviteOpen && void answerInvite(inviteOpen, false)}
+                disabled={answering !== null}
+                accessibilityRole="button"
+                style={styles.inviteDecline}>
+                <Text style={styles.inviteDeclineText}>{t('notifications.roleInviteDecline')}</Text>
+              </Pressable>
+            </View>
+          </LinearGradient>
+        </View>
+      </Modal>
 
       <ConfirmDialog
         visible={deleteAllAsk}
@@ -462,7 +493,20 @@ const styles = StyleSheet.create({
     lineHeight: 21,
     fontFamily: Fonts.regular,
   },
-  honourWhen: { alignSelf: 'flex-start', marginTop: 10, color: '#B9CBCD', fontSize: 13, lineHeight: 18, fontFamily: Fonts.regular },
+  honourWhen: { marginTop: 10, color: '#B9CBCD', fontSize: 13, lineHeight: 18, fontFamily: Fonts.regular },
+  inviteRow: { minHeight: 80, borderRadius: 18, borderWidth: 1.5, borderColor: '#E8A93B', paddingVertical: 12, paddingLeft: 12, paddingRight: 14, flexDirection: 'row', alignItems: 'center', gap: 13 },
+  inviteTile: { width: 56, height: 56, borderRadius: 12, backgroundColor: '#17545B', alignItems: 'center', justifyContent: 'center' },
+  inviteBackdrop: { flex: 1, justifyContent: 'flex-end' },
+  inviteSheet: { borderTopLeftRadius: 26, borderTopRightRadius: 26, paddingTop: 20, paddingHorizontal: 20 },
+  inviteTitle: { marginTop: 10, color: '#FFFFFF', fontSize: 23, lineHeight: 29, fontFamily: Fonts.bold, letterSpacing: -0.4, textAlign: 'center' },
+  inviteLead: { marginTop: 8, marginBottom: 16, color: '#FFFFFF', fontSize: 16, lineHeight: 23, fontFamily: Fonts.regular, textAlign: 'center' },
+  inviteList: { paddingTop: 15, borderTopWidth: 1, borderTopColor: 'rgba(232,169,59,0.45)', gap: 11 },
+  inviteItem: { flexDirection: 'row', gap: 11 },
+  inviteItemText: { flex: 1, color: '#FFFFFF', fontSize: 15, lineHeight: 21, fontFamily: Fonts.regular },
+  inviteAccept: { height: 52, marginTop: 20, borderRadius: 14, backgroundColor: '#E8A93B', alignItems: 'center', justifyContent: 'center' },
+  inviteAcceptText: { color: '#1C1405', fontSize: 16, fontFamily: Fonts.bold },
+  inviteDecline: { height: 52, marginTop: 9, borderRadius: 14, backgroundColor: 'rgba(255,255,255,0.12)', alignItems: 'center', justifyContent: 'center' },
+  inviteDeclineText: { color: '#FFFFFF', fontSize: 16, fontFamily: Fonts.semibold },
   honourList: { alignSelf: 'stretch', marginTop: 12, gap: 6 },
   honourItem: { color: '#D5E0E1', fontSize: 14, lineHeight: 20, fontFamily: Fonts.regular },
 });

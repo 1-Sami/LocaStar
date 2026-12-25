@@ -1900,7 +1900,10 @@
     "agoYears_other": "{{count}} years ago",
     "editReview": "Edit review",
     "levelNamed": "{{name}}, level {{count}}",
-    "takesItsPlaceLine": "takes its place on your picture."
+    "takesItsPlaceLine": "takes its place on your picture.",
+    "inviteQShort": "Do you want to be an ambassador?",
+    "inviteByTeam": "The Locastar team invites you.",
+    "ambassadorInvitation": "Ambassador invitation"
   },
   "badges": {
     "firstOnTheMap": {
