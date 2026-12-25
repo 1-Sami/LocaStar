@@ -1,5 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import type { Rsvp } from "./redesign";
+
 /*
  * The guest list of a private event (0171).
  *
@@ -24,6 +26,8 @@ export type EventGuest = {
   cohost?: "invited" | "accepted" | null;
   /** Host only: the invitation to pass to inviteCohost / removeCohost. */
   cohostShareId?: string | null;
+  /** Their answer (0196); null is "no answer yet". */
+  rsvp?: Rsvp | null;
 };
 
 export type EventGuests = {
@@ -32,6 +36,9 @@ export type EventGuests = {
   isCohost: boolean;
   /** The caller's own co-host state; 'invited' means they have an answer to give. */
   myCohost: "invited" | "accepted" | null;
+  /** The caller's own answer and the note sent with their invitation (0196). */
+  myRsvp?: Rsvp | null;
+  myNote?: string | null;
   guestsSeeList: boolean;
   /** The host's second switch (0173): guests may invite more people. */
   guestsCanInvite: boolean;
