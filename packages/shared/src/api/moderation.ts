@@ -571,17 +571,31 @@ export async function fetchBansByStatus(
   });
 }
 
-/** Admin-only: confirm, reverse or lift a ban. */
+/**
+ * Admin-only: confirm, reverse or lift a ban.
+ *
+ * `expiresAt`, when given, moves the end date too. Approving an Ambassador's
+ * suggestion passes it so a 30-day ban runs 30 days from the yes rather than
+ * from the suggestion, which is what the suggestion sheet promises ("if the
+ * admin says yes today, the ban ends on …").
+ */
 export async function reviewBan(
   client: SupabaseClient,
   banId: string,
   status: Exclude<BanStatus, "pending">,
   reviewedBy: string,
-  note: string | null
+  note: string | null,
+  expiresAt?: string | null
 ): Promise<void> {
   const { error } = await client
     .from("user_bans")
-    .update({ status, reviewed_by: reviewedBy, reviewed_at: new Date().toISOString(), review_note: note })
+    .update({
+      status,
+      reviewed_by: reviewedBy,
+      reviewed_at: new Date().toISOString(),
+      review_note: note,
+      ...(expiresAt !== undefined ? { expires_at: expiresAt } : {}),
+    })
     .eq("id", banId);
   if (error) throw error;
 }
@@ -657,6 +671,31 @@ export async function searchUsers(client: SupabaseClient, query: string): Promis
     role: row.role,
     isBanned: banned.has(row.id),
   }));
+}
+
+/**
+ * Everyone with a staff role, for the redesign's People tab, which lists the
+ * Admins and Ambassadors before anyone searches. `role` is a world-readable
+ * column (the staff seals are public on every review), so this reads
+ * `profiles` directly rather than through the email-searching RPC above.
+ */
+export async function fetchStaff(client: SupabaseClient): Promise<ManagedUser[]> {
+  const { data, error } = await client
+    .from("profiles")
+    .select("id, display_name, username, role")
+    .in("role", ["admin", "superuser"])
+    .order("username", { ascending: true });
+  if (error) throw error;
+  return ((data ?? []) as { id: string; display_name: string | null; username: string | null; role: UserRole }[]).map(
+    (row) => ({
+      id: row.id,
+      name: row.username ?? row.display_name ?? "Unknown",
+      username: row.username,
+      role: row.role,
+      // Staff cannot be banned without losing the role first.
+      isBanned: false,
+    })
+  );
 }
 
 /** Admin-only: grant or revoke the superuser (moderator) badge. */

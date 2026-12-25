@@ -1,7 +1,10 @@
 import {
+  answerBanAppeal,
   fetchBansByStatus,
+  fetchOpenBanAppeals,
   fetchPendingRoleInvitations,
   fetchProfile,
+  fetchStaff,
   inviteToSuperuser,
   issueBan,
   isModeratorRole,
@@ -9,52 +12,60 @@ import {
   searchUsers,
   setUserRole,
   withdrawRoleInvitation,
+  type BanAppeal,
   type ManagedUser,
   type RoleInvitation,
   type UserBan,
   type UserRole,
 } from '@locastar/shared';
-import { Ionicons } from '@expo/vector-icons';
-import { useFocusEffect } from 'expo-router';
-import type { TFunction } from 'i18next';
+import { Stack, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { SheetRoot } from '@/components/sheet-root';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { MaxContentWidth, Spacing } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
+import { Field, Input, Pill } from '@/components/redesign/form';
+import { MoreIcon, SearchIcon } from '@/components/redesign/icons';
+import { LetterTile } from '@/components/redesign/private-event';
+import { ConfirmDialog, Sheet, SheetButton, SheetRow, useSheetHandoff } from '@/components/redesign/sheet';
+import { Toast } from '@/components/redesign/toast';
+import { Fonts } from '@/constants/design';
+import { usePalette } from '@/hooks/use-palette';
 import { useAuth } from '@/lib/auth-context';
-import { confirmAsync } from '@/lib/confirm';
 import { supabase } from '@/lib/supabase';
 
+/*
+ * People and bans (mockup: AdminPeople, AdminPerson, AdminBan, AdminBans,
+ * AdminInvite, and the ambassador's AdminAmbPeople / AdminAmbBan).
+ *
+ * People lists the staff before anyone searches; a search finds anyone else.
+ * Each row opens a sheet of what can be done to that person. An admin's ban
+ * starts at once; an ambassador's is a suggestion that waits on the Bans tab
+ * for an admin. Appeals sit there too, for admins — the mockup has no screen
+ * for them, and without one an appeal could only be answered on the website.
+ */
+
 type Tab = 'people' | 'bans';
+type Confirm =
+  | { kind: 'invite'; user: ManagedUser }
+  | { kind: 'out'; user: ManagedUser }
+  | { kind: 'withdraw'; user: ManagedUser; invitation: RoleInvitation }
+  | { kind: 'lift'; ban: UserBan };
 
-const DURATIONS: { days: number | null }[] = [
-  { days: 7 },
-  { days: 30 },
-  { days: 90 },
-  { days: null },
-];
+const DURATIONS: (number | null)[] = [7, 30, 90, null];
+const DAY = 86400000;
 
-function roleLabel(role: UserRole, t: TFunction): string {
-  if (role === 'admin') return t('admin.roleAdmin');
-  if (role === 'superuser') return t('admin.roleSuperuser');
-  return t('admin.roleUser');
-}
-
-function banExpiryLabel(ban: UserBan, t: TFunction): string {
-  if (!ban.expiresAt) return t('admin.lifetime');
-  return t('admin.until', { date: new Date(ban.expiresAt).toLocaleDateString() });
+/** The length an ambassador suggested, in whole days; null for a lifetime ban. */
+function suggestedDays(ban: UserBan): number | null {
+  if (!ban.expiresAt) return null;
+  return Math.max(1, Math.round((new Date(ban.expiresAt).getTime() - new Date(ban.createdAt).getTime()) / DAY));
 }
 
 export default function AdminUsersScreen() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { session } = useAuth();
-  const theme = useTheme();
+  const palette = usePalette();
+  const handoff = useSheetHandoff();
 
   const [myRole, setMyRole] = useState<UserRole>('user');
   const [tab, setTab] = useState<Tab>('people');
@@ -82,56 +93,74 @@ export default function AdminUsersScreen() {
     users: [],
     failed: false,
   });
-  const [bansFailed, setBansFailed] = useState(false);
+  const [staff, setStaff] = useState<ManagedUser[]>([]);
   const [bans, setBans] = useState<UserBan[]>([]);
+  const [appeals, setAppeals] = useState<BanAppeal[]>([]);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [busyId, setBusyId] = useState<string | null>(null);
-  // Open Superuser invitations by the person invited (0169) — Admins only.
+  const [busy, setBusy] = useState(false);
+  // Open Ambassador invitations by the person invited (0169) — Admins only.
   const [invitations, setInvitations] = useState<Map<string, RoleInvitation>>(new Map());
 
   // Bumped by the actions to re-run the current search after they change
   // something — a ban has to show up without the moderator retyping the name.
   const [refreshTick, setRefreshTick] = useState(0);
 
+  const [person, setPerson] = useState<ManagedUser | null>(null);
   const [banTarget, setBanTarget] = useState<ManagedUser | null>(null);
   const [banReason, setBanReason] = useState('');
   const [banDays, setBanDays] = useState<number | null>(7);
-  const [banError, setBanError] = useState<string | null>(null);
+  // When the sheet opened, so its end dates are not recomputed from a clock read in render.
+  const [banOpenedAt, setBanOpenedAt] = useState(0);
+  const [confirm, setConfirm] = useState<Confirm | null>(null);
+  const [appeal, setAppeal] = useState<{ appeal: BanAppeal; name: string; accept: boolean } | null>(null);
+  const [appealAnswer, setAppealAnswer] = useState('');
+  const [toast, setToast] = useState<string | null>(null);
+  const hideToast = useCallback(() => setToast(null), []);
 
   const isAdmin = myRole === 'admin';
+  const date = (d: Date) =>
+    d.toLocaleDateString(i18n.language === 'sv' ? 'sv-SE' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  const when = (iso: string) =>
+    new Date(iso).toDateString() === new Date().toDateString() ? t('redesign.todayLabel') : date(new Date(iso));
 
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedQuery(query), 250);
     return () => clearTimeout(timer);
   }, [query]);
 
-  // Who I am and what is awaiting review. Deliberately independent of the
-  // search box: a keystroke has no business reloading either.
+  // Who I am, the staff, and what is awaiting review. Deliberately
+  // independent of the search box: a keystroke has no business reloading any.
   const refreshCore = useCallback(() => {
     if (!session) return;
     setLoading(true);
     Promise.all([
       fetchProfile(supabase, session.user.id),
       fetchBansByStatus(supabase, ['pending', 'active']),
+      fetchStaff(supabase),
     ])
-      .then(([profile, banRows]) => {
+      .then(([profile, banRows, staffRows]) => {
         setMyRole(profile.role);
-        setBans(banRows);
-        setBansFailed(false);
-        // Its own request, so a failure here costs the invite buttons their
-        // "already invited" state rather than the whole ban list.
+        // An active ban whose date has passed is over, whatever its status says.
+        setBans(banRows.filter((b) => !b.expiresAt || new Date(b.expiresAt) > new Date()));
+        setStaff(staffRows);
+        setLoadFailed(false);
+        // Their own requests, so a failure here costs the "already invited"
+        // state or the appeals, not the whole screen.
         if (profile.role === 'admin') {
           fetchPendingRoleInvitations(supabase)
             .then(setInvitations)
             .catch((err) => console.error('Failed to load invitations', err));
+          fetchOpenBanAppeals(supabase)
+            .then(setAppeals)
+            .catch((err) => console.error('Failed to load appeals', err));
         }
       })
       .catch((err) => {
-        // "No bans" to a moderator looking for pending ones is worse than an
-        // error: they act on it and move on.
-        console.error('Failed to load bans', err);
-        setBans([]);
-        setBansFailed(true);
+        // "Nobody is banned" to a moderator looking for pending bans is worse
+        // than an error: they act on it and move on.
+        console.error('Failed to load people and bans', err);
+        setLoadFailed(true);
       })
       .finally(() => setLoading(false));
   }, [session]);
@@ -159,148 +188,115 @@ export default function AdminUsersScreen() {
 
   useFocusEffect(useCallback(() => refreshCore(), [refreshCore]));
 
-  // What the actions call once they have changed something.
   const reload = useCallback(() => {
     refreshCore();
     setRefreshTick((tick) => tick + 1);
   }, [refreshCore]);
 
-  const openBanSheet = (user: ManagedUser) => {
-    setBanTarget(user);
+  /** Runs an action, shows `done` as a toast, and reloads; a failure says so. */
+  const act = async (work: () => Promise<string | void>) => {
+    setBusy(true);
+    try {
+      const done = await work();
+      if (done) setToast(done);
+      reload();
+    } catch (err) {
+      console.error('People and bans action failed', err);
+      setToast(t('common.somethingWentWrong'));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const openBan = (user: ManagedUser) => {
     setBanReason('');
     setBanDays(7);
-    setBanError(null);
+    setBanOpenedAt(Date.now());
+    handoff.handOff(() => setPerson(null), () => setBanTarget(user));
   };
 
-  const handleIssueBan = async () => {
-    if (!session || !banTarget) return;
-    if (!banReason.trim()) {
-      setBanError(t('admin.reasonRequired'));
-      return;
-    }
-    setBusyId(banTarget.id);
-    try {
+  const ask = (next: Confirm) => handoff.handOff(() => setPerson(null), () => setConfirm(next));
+
+  const submitBan = () => {
+    const user = banTarget;
+    if (!session || !user || !banReason.trim()) return;
+    setBanTarget(null);
+    void act(async () => {
       await issueBan(supabase, {
-        userId: banTarget.id,
+        userId: user.id,
         issuedBy: session.user.id,
         reason: banReason.trim(),
-        expiresAt: banDays === null ? null : new Date(Date.now() + banDays * 86400000).toISOString(),
+        expiresAt: banDays === null ? null : new Date(Date.now() + banDays * DAY).toISOString(),
         asAdmin: isAdmin,
       });
-      setBanTarget(null);
-      reload();
-    } catch {
-      setBanError(t('admin.banFailed'));
-    } finally {
-      setBusyId(null);
-    }
+      if (!isAdmin) return t('redesign.sentToAdmins');
+      setTab('bans');
+      return t('redesign.nameBanned', { name: user.name });
+    });
   };
 
-  const handleRoleChange = async (user: ManagedUser, role: UserRole) => {
-    const granting = role === 'superuser';
-    const confirmed = await confirmAsync(
-      granting ? t('admin.grantSuperuserTitle') : t('admin.removeSuperuserTitle'),
-      granting
-        ? t('admin.grantSuperuserBody', { name: user.name })
-        : t('admin.removeSuperuserBody', { name: user.name }),
-      granting ? t('admin.grant') : t('common.remove')
-    );
-    if (!confirmed) return;
-    setBusyId(user.id);
-    try {
-      await setUserRole(supabase, user.id, role);
-      reload();
-    } finally {
-      setBusyId(null);
-    }
+  const runConfirm = () => {
+    const c = confirm;
+    if (!c || !session) return;
+    setConfirm(null);
+    void act(async () => {
+      switch (c.kind) {
+        case 'invite': {
+          // The invitation is there either way — in their notifications. Only
+          // the email is missing, and that is worth knowing, not failing over.
+          const { emailed } = await inviteToSuperuser(supabase, c.user.id);
+          return emailed ? t('redesign.inviteSentTo', { name: c.user.name }) : t('redesign.inviteSentNoEmail');
+        }
+        case 'out':
+          await setUserRole(supabase, c.user.id, 'user');
+          return t('redesign.notAmbassadorAnymore', { name: c.user.name });
+        case 'withdraw':
+          await withdrawRoleInvitation(supabase, c.invitation.id);
+          return t('redesign.invitationWithdrawn');
+        case 'lift':
+          await reviewBan(supabase, c.ban.id, 'lifted', session.user.id, null);
+          return t('redesign.banRemoved');
+      }
+    });
   };
 
-  /*
-   * Becoming a Superuser is an invitation now (0169): they are asked in the app
-   * and by email, and the role changes only when they accept. Removing the
-   * role is still the direct change above.
-   */
-  const handleInvite = async (user: ManagedUser) => {
-    const confirmed = await confirmAsync(
-      t('admin.inviteSuperuserTitle'),
-      t('admin.inviteSuperuserBody', { name: user.name }),
-      t('admin.invite')
-    );
-    if (!confirmed) return;
-    setBusyId(user.id);
-    try {
-      const { emailed } = await inviteToSuperuser(supabase, user.id);
-      // The invitation is there either way — in their notifications. Only the
-      // email is missing, and that is worth knowing, not worth failing over.
-      if (!emailed) Alert.alert(t('admin.invitedNoEmailTitle'), t('admin.invitedNoEmailBody'));
-      reload();
-    } catch (err) {
-      console.error('Failed to invite', err);
-      Alert.alert(t('admin.inviteFailed'));
-    } finally {
-      setBusyId(null);
-    }
-  };
-
-  const handleWithdraw = async (user: ManagedUser, invitation: RoleInvitation) => {
-    const confirmed = await confirmAsync(
-      t('admin.withdrawInviteTitle'),
-      t('admin.withdrawInviteBody', { name: user.name }),
-      t('admin.withdrawInvite')
-    );
-    if (!confirmed) return;
-    setBusyId(user.id);
-    try {
-      await withdrawRoleInvitation(supabase, invitation.id);
-      reload();
-    } catch (err) {
-      console.error('Failed to withdraw the invitation', err);
-      Alert.alert(t('admin.inviteFailed'));
-    } finally {
-      setBusyId(null);
-    }
-  };
-
-  const handleReviewBan = async (ban: UserBan, status: 'active' | 'reversed' | 'lifted') => {
+  const answerSuggestion = (ban: UserBan, yes: boolean) => {
     if (!session) return;
-    const labels = {
-      active: t('admin.confirmBanTitle'),
-      reversed: t('admin.reverseBanTitle'),
-      lifted: t('admin.liftBanTitle'),
-    };
-    const confirmed = await confirmAsync(
-      labels[status],
-      status === 'reversed'
-        ? t('admin.reversedBody', { name: ban.userName })
-        : status === 'lifted'
-          ? t('admin.liftedBody', { name: ban.userName })
-          : t('admin.confirmedBody', { name: ban.userName, expiry: banExpiryLabel(ban, t) }),
-      t('admin.confirm')
-    );
-    if (!confirmed) return;
-    setBusyId(ban.id);
-    try {
-      await reviewBan(supabase, ban.id, status, session.user.id, null);
-      reload();
-    } finally {
-      setBusyId(null);
-    }
+    void act(async () => {
+      const days = suggestedDays(ban);
+      // Counted from the yes, as the suggestion sheet promised the ambassador.
+      const expiresAt = yes ? (days === null ? null : new Date(Date.now() + days * DAY).toISOString()) : undefined;
+      await reviewBan(supabase, ban.id, yes ? 'active' : 'reversed', session.user.id, null, expiresAt);
+      // The suggester hears about it (0192) unless it was the admin's own.
+      const by = !ban.issuedByMe && ban.issuedByName ? ban.issuedByName : null;
+      if (yes) return by ? t('redesign.nameBannedNotified', { name: ban.userName, by }) : t('redesign.nameBanned', { name: ban.userName });
+      return by ? t('redesign.nameNotBannedNotified', { name: ban.userName, by }) : t('redesign.nameNotBanned', { name: ban.userName });
+    });
+  };
+
+  const submitAppeal = () => {
+    const a = appeal;
+    if (!a) return;
+    setAppeal(null);
+    void act(async () => {
+      await answerBanAppeal(supabase, a.appeal.id, a.accept, appealAnswer.trim() || null);
+      return a.accept ? t('redesign.banRemoved') : t('redesign.banStays', { name: a.name });
+    });
   };
 
   if (!session || (!loading && !isModeratorRole(myRole))) {
     return (
-      <ThemedView style={styles.container}>
-        <SafeAreaView style={styles.safeArea} edges={['bottom']}>
-          <ThemedText type="default" themeColor="textSecondary" style={styles.emptyText}>
-            {t('admin.noAccess')}
-          </ThemedText>
-        </SafeAreaView>
-      </ThemedView>
+      <View style={[styles.screen, { backgroundColor: palette.background }]}>
+        <Stack.Screen options={{ title: t('redesign.peopleAndBans') }} />
+        <Text style={[styles.body, styles.center, { color: palette.textMuted, marginTop: 40 }]}>{t('admin.noAccess')}</Text>
+      </View>
     );
   }
 
-  const pendingBans = bans.filter((b) => b.status === 'pending');
-
+  const me = session.user.id;
+  const pending = bans.filter((b) => b.status === 'pending');
+  const active = bans.filter((b) => b.status === 'active');
+  const banById = new Map(bans.map((b) => [b.id, b]));
   /*
    * The box and the results disagree while a search is on its way — including
    * during the debounce gap, which is why this is compared against `query` and
@@ -309,392 +305,420 @@ export default function AdminUsersScreen() {
    * does match.
    */
   const trimmedQuery = query.trim();
-  const showSpinner = trimmedQuery.length >= 2 && results.query !== trimmedQuery;
-  const people = results.users;
-  // Only counts once the answer is for what is currently typed, so a stale
-  // failure does not sit over fresh results.
+  const searching = trimmedQuery.length >= 2;
+  const showSpinner = searching && results.query !== trimmedQuery;
   const searchFailed = results.failed && results.query === trimmedQuery;
 
+  const roleName = (role: UserRole) =>
+    role === 'admin' ? t('redesign.admin') : role === 'superuser' ? t('redesign.ambassador') : t('redesign.roleUser');
+  const subFor = (u: ManagedUser, inSearch: boolean) => {
+    if (u.id === me) return t('redesign.youLabel');
+    if (!inSearch) return '';
+    if (u.isBanned) return t('redesign.bannedLabel');
+    if (invitations.has(u.id)) return t('redesign.invitedAsAmbassador');
+    return roleName(u.role);
+  };
+  // An ambassador acts only on ordinary users; nobody acts on an admin or on themselves.
+  const canAct = (u: ManagedUser) => u.id !== me && u.role !== 'admin' && (isAdmin || u.role === 'user');
+
+  const groups: { title: string; list: ManagedUser[]; inSearch: boolean }[] = searching
+    ? results.users.length && !showSpinner
+      ? [{ title: t('redesign.searchResults'), list: results.users, inSearch: true }]
+      : []
+    : [
+        { title: t('redesign.adminsGroup'), list: staff.filter((u) => u.role === 'admin'), inSearch: false },
+        {
+          title: t('redesign.ambassadorsGroupN', { count: staff.filter((u) => u.role === 'superuser').length }),
+          list: staff.filter((u) => u.role === 'superuser'),
+          inSearch: false,
+        },
+      ];
+
+  const bansWaiting = isAdmin ? pending.length + appeals.length : 0;
+  const tabs: { key: Tab; label: string }[] = [
+    { key: 'people', label: t('redesign.peopleTab') },
+    { key: 'bans', label: bansWaiting ? t('redesign.bansTabN', { count: bansWaiting }) : t('redesign.bansTab') },
+  ];
+
+  const banEnd = banDays === null ? null : date(new Date(banOpenedAt + banDays * DAY));
+  const confirmText = (() => {
+    if (!confirm) return { title: '', body: '', label: '', danger: false };
+    switch (confirm.kind) {
+      case 'invite':
+        return { title: t('redesign.inviteAmbQ', { name: confirm.user.name }), body: t('redesign.inviteAmbQBody'), label: t('redesign.sendInvitation'), danger: false };
+      case 'out':
+        return { title: t('redesign.removeAmbQ', { name: confirm.user.name }), body: t('redesign.removeAmbQBody'), label: t('redesign.removeAsAmbassador'), danger: true };
+      case 'withdraw':
+        return { title: t('redesign.withdrawQ', { name: confirm.user.name }), body: t('redesign.withdrawQBody'), label: t('redesign.withdrawInvitation'), danger: true };
+      case 'lift':
+        return { title: t('redesign.liftQ'), body: t('redesign.liftQBody', { name: confirm.ban.userName }), label: t('redesign.removeBan'), danger: false };
+    }
+  })();
+
+  const personRow = (u: ManagedUser, i: number, inSearch: boolean) => {
+    const sub = subFor(u, inSearch);
+    const can = canAct(u);
+    return (
+      <Pressable
+        key={u.id}
+        disabled={!can}
+        onPress={() => setPerson(u)}
+        accessibilityRole="button"
+        accessibilityLabel={can ? t('redesign.moreAbout', { name: u.name }) : u.name}
+        style={[styles.row, { borderTopColor: i ? palette.hairline : 'transparent' }]}>
+        <View style={[styles.ring, { borderColor: u.role === 'admin' ? palette.accent : 'transparent' }]}>
+          <LetterTile name={u.name} id={u.id} size={40} />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={[styles.name, { color: palette.text }]} numberOfLines={1}>
+            {u.name}
+          </Text>
+          {sub ? <Text style={[styles.small, { color: palette.textMuted }]}>{sub}</Text> : null}
+        </View>
+        {can && <MoreIcon color={palette.textMuted} size={22} />}
+      </Pressable>
+    );
+  };
+
+  const banCard = (b: UserBan, sub: string, actions?: React.ReactNode) => (
+    <View key={b.id} style={[styles.card, { backgroundColor: palette.surface }]}>
+      <View style={styles.cardHead}>
+        <LetterTile name={b.userName} id={b.userId} size={40} />
+        <View style={{ flex: 1 }}>
+          <Text style={[styles.name, { color: palette.text }]}>{b.userName}</Text>
+          <Text style={[styles.small, { color: palette.textMuted }]}>{sub}</Text>
+        </View>
+      </View>
+      <Text style={[styles.body, { color: palette.text }]}>{t('redesign.quoted', { text: b.reason })}</Text>
+      {actions}
+    </View>
+  );
+
+  const until = (b: UserBan) => (b.expiresAt ? t('redesign.untilDate', { date: date(new Date(b.expiresAt)) }) : t('redesign.lifetime'));
+  const suggestionLine = (b: UserBan) => {
+    const days = suggestedDays(b);
+    const len = days === null ? t('redesign.lenLifetime') : t('redesign.daysN', { count: days });
+    if (b.issuedByMe) return t('redesign.youSuggestLen', { len, when: when(b.createdAt) });
+    return t('redesign.suggestsLen', { name: b.issuedByName ?? t('redesign.anAmbassador'), len, when: when(b.createdAt) });
+  };
+
   return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea} edges={['bottom']}>
-        <View style={styles.tabRow}>
-          <Pressable style={[styles.tab, tab === 'people' && styles.tabActive]} onPress={() => setTab('people')}>
-            <ThemedText type="smallBold">{t('admin.people')}</ThemedText>
-          </Pressable>
-          <Pressable style={[styles.tab, tab === 'bans' && styles.tabActive]} onPress={() => setTab('bans')}>
-            <ThemedText type="smallBold">
-              {t('admin.bans')}
-              {pendingBans.length > 0 ? ` (${pendingBans.length})` : ''}
-            </ThemedText>
-          </Pressable>
+    <View style={[styles.screen, { backgroundColor: palette.background }]}>
+      <Stack.Screen options={{ title: t('redesign.peopleAndBans') }} />
+      <SafeAreaView edges={['bottom']} style={styles.screen}>
+        <View style={[styles.tabs, { backgroundColor: palette.surfaceMuted }]}>
+          {tabs.map((tb) => {
+            const on = tb.key === tab;
+            return (
+              <Pressable
+                key={tb.key}
+                onPress={() => setTab(tb.key)}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: on }}
+                style={[styles.tab, on && { backgroundColor: palette.border }]}>
+                <Text style={[styles.tabLabel, { color: on ? palette.text : palette.textMuted }]}>{tb.label}</Text>
+              </Pressable>
+            );
+          })}
         </View>
 
         {tab === 'people' ? (
           <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
             {/* Outside every loading branch on purpose — see the note on
                 debouncedQuery. Unmounting this is what shut the keyboard. */}
-            <View style={[styles.searchBar, { borderColor: theme.fieldBorder }]}>
-              <Ionicons name="search" size={16} color={theme.textSecondary} />
+            <View style={[styles.search, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+              <SearchIcon color={palette.textMuted} size={19} />
               <TextInput
                 value={query}
                 onChangeText={setQuery}
-                placeholder={t('admin.searchPeople')}
-                placeholderTextColor={theme.textSecondary}
+                placeholder={t('redesign.searchUserOrEmail')}
+                placeholderTextColor={palette.textMuted}
                 autoCapitalize="none"
                 autoCorrect={false}
                 returnKeyType="search"
-                style={[styles.searchInput, { color: theme.text }]}
+                accessibilityLabel={t('redesign.searchUserOrEmail')}
+                style={[styles.searchInput, { color: palette.text }]}
               />
             </View>
 
-            {/* Nothing is listed until somebody searches. Showing the whole
-                directory to anyone made a superuser is a privacy leak in
-                miniature, and it stops being usable at any real size anyway.
-                Two characters is the same floor the RPC enforces. */}
-            {showSpinner ? (
-              <ActivityIndicator style={styles.loadingIndicator} />
-            ) : trimmedQuery.length < 2 ? (
-              <ThemedText type="small" themeColor="textSecondary" style={styles.emptyText}>
-                {t('admin.searchToBegin')}
-              </ThemedText>
-            ) : searchFailed ? (
-              <ThemedText type="small" themeColor="textSecondary" style={styles.emptyText}>
-                {t('common.somethingWentWrong')}
-              </ThemedText>
-            ) : people.length === 0 ? (
-              <ThemedText type="small" themeColor="textSecondary" style={styles.emptyText}>
-                {t('admin.noPeopleMatch')}
-              </ThemedText>
+            {showSpinner || (loading && !searching && staff.length === 0) ? (
+              <ActivityIndicator color={palette.textMuted} style={{ marginTop: 24 }} />
+            ) : searchFailed || (loadFailed && !searching) ? (
+              <Text style={[styles.body, styles.center, { color: palette.textMuted }]}>{t('common.somethingWentWrong')}</Text>
+            ) : searching && results.users.length === 0 ? (
+              <Text style={[styles.body, styles.center, { color: palette.textMuted }]}>{t('redesign.foundNobody')}</Text>
             ) : (
-              people.map((user) => {
-                const busy = busyId === user.id;
-                const isSelf = user.id === session.user.id;
-                return (
-                  <ThemedView key={user.id} type="backgroundElement" style={styles.card}>
-                    <View style={styles.cardHeader}>
-                      <View style={styles.cardHeaderText}>
-                        <ThemedText type="smallBold">{user.name}</ThemedText>
-                        {user.username && (
-                          <ThemedText type="small" themeColor="textSecondary">
-                            @{user.username}
-                          </ThemedText>
-                        )}
+              groups
+                .filter((g) => g.list.length > 0)
+                .map((g) => (
+                  <View key={g.title} style={{ gap: 8 }}>
+                    <Text style={[styles.groupTitle, { color: palette.textMuted }]}>{g.title}</Text>
+                    <View style={[styles.card, styles.listCard, { backgroundColor: palette.surface }]}>
+                      {g.list.map((u, i) => personRow(u, i, g.inSearch))}
+                    </View>
+                  </View>
+                ))
+            )}
+          </ScrollView>
+        ) : loading && bans.length === 0 ? (
+          <ActivityIndicator color={palette.textMuted} style={{ marginTop: 40 }} />
+        ) : loadFailed ? (
+          <Text style={[styles.body, styles.center, { color: palette.textMuted, marginTop: 40 }]}>{t('common.somethingWentWrong')}</Text>
+        ) : (
+          <ScrollView contentContainerStyle={styles.content}>
+            {pending.length > 0 && (
+              <View style={{ gap: 8 }}>
+                <Text style={[styles.groupTitle, { color: palette.textMuted }]}>
+                  {isAdmin ? t('redesign.waitingForYou') : t('redesign.waitingForAdmin')}
+                </Text>
+                {pending.map((b) =>
+                  banCard(
+                    b,
+                    suggestionLine(b),
+                    isAdmin ? (
+                      <View style={styles.buttons}>
+                        <View style={{ flex: 1 }}>
+                          <SheetButton tone="quiet" label={t('redesign.doNotBan')} enabled={!busy} onPress={() => answerSuggestion(b, false)} />
+                        </View>
+                        <View style={{ flex: 1 }}>
+                          <SheetButton
+                            tone="danger"
+                            label={suggestedDays(b) === null ? t('redesign.banForLife') : t('redesign.banForN', { count: suggestedDays(b)! })}
+                            enabled={!busy}
+                            onPress={() => answerSuggestion(b, true)}
+                          />
+                        </View>
                       </View>
-                      <View style={styles.badgeRow}>
-                        {user.isBanned && (
-                          <View style={[styles.badge, styles.bannedBadge]}>
-                            <ThemedText type="small" style={styles.badgeTextLight}>
-                              {t('admin.banned')}
-                            </ThemedText>
-                          </View>
-                        )}
-                        <View style={[styles.badge, user.role !== 'user' && styles.roleBadge]}>
-                          <ThemedText type="small" style={user.role !== 'user' ? styles.badgeTextLight : undefined}>
-                            {roleLabel(user.role, t)}
-                          </ThemedText>
+                    ) : undefined
+                  )
+                )}
+              </View>
+            )}
+
+            {isAdmin && appeals.length > 0 && (
+              <View style={{ gap: 8 }}>
+                <Text style={[styles.groupTitle, { color: palette.textMuted }]}>{t('redesign.appealsGroup')}</Text>
+                {appeals.map((a) => {
+                  const ban = banById.get(a.banId);
+                  const name = ban?.userName ?? t('redesign.roleUser');
+                  return (
+                    <View key={a.id} style={[styles.card, { backgroundColor: palette.surface }]}>
+                      <View style={styles.cardHead}>
+                        <LetterTile name={name} id={a.userId} size={40} />
+                        <View style={{ flex: 1 }}>
+                          <Text style={[styles.name, { color: palette.text }]}>{name}</Text>
+                          <Text style={[styles.small, { color: palette.textMuted }]}>
+                            {t('redesign.appealedOn', { when: when(a.createdAt) })}
+                            {ban ? ` · ${until(ban)}` : ''}
+                          </Text>
+                        </View>
+                      </View>
+                      {ban && <Text style={[styles.small, { color: palette.textMuted }]}>{t('redesign.quoted', { text: ban.reason })}</Text>}
+                      <Text style={[styles.body, { color: palette.text }]}>{t('redesign.quoted', { text: a.message })}</Text>
+                      <View style={styles.buttons}>
+                        <View style={{ flex: 1 }}>
+                          <SheetButton
+                            tone="quiet"
+                            label={t('redesign.keepBan')}
+                            enabled={!busy}
+                            onPress={() => {
+                              setAppealAnswer('');
+                              setAppeal({ appeal: a, name, accept: false });
+                            }}
+                          />
+                        </View>
+                        <View style={{ flex: 1 }}>
+                          <SheetButton
+                            label={t('redesign.removeBan')}
+                            enabled={!busy}
+                            onPress={() => {
+                              setAppealAnswer('');
+                              setAppeal({ appeal: a, name, accept: true });
+                            }}
+                          />
                         </View>
                       </View>
                     </View>
-
-                    {!isSelf && (
-                      <View style={styles.actionsRow}>
-                        {isAdmin && user.role === 'user' && !user.isBanned && (
-                          invitations.get(user.id) ? (
-                            <Pressable
-                              style={[styles.actionButton, styles.neutralButton]}
-                              disabled={busy}
-                              onPress={() => handleWithdraw(user, invitations.get(user.id)!)}>
-                              <ThemedText type="small">{t('admin.withdrawInvite')}</ThemedText>
-                            </Pressable>
-                          ) : (
-                            <Pressable
-                              style={[styles.actionButton, styles.neutralButton]}
-                              disabled={busy}
-                              onPress={() => handleInvite(user)}>
-                              <ThemedText type="small">{t('admin.inviteSuperuser')}</ThemedText>
-                            </Pressable>
-                          )
-                        )}
-                        {isAdmin && user.role !== 'admin' && user.role !== 'user' && (
-                          <Pressable
-                            style={[styles.actionButton, styles.neutralButton]}
-                            disabled={busy}
-                            onPress={() => handleRoleChange(user, user.role === 'superuser' ? 'user' : 'superuser')}>
-                            <ThemedText type="small">
-                              {user.role === 'superuser'
-                                ? t('admin.removeSuperuser')
-                                : t('admin.makeSuperuser')}
-                            </ThemedText>
-                          </Pressable>
-                        )}
-                        {!user.isBanned && user.role !== 'admin' && (
-                          <Pressable
-                            style={[styles.actionButton, styles.dangerButton]}
-                            disabled={busy}
-                            onPress={() => openBanSheet(user)}>
-                            <ThemedText type="small" style={styles.badgeTextLight}>
-                              {t('admin.ban')}
-                            </ThemedText>
-                          </Pressable>
-                        )}
-                      </View>
-                    )}
-                  </ThemedView>
-                );
-              })
+                  );
+                })}
+              </View>
             )}
-          </ScrollView>
-        ) : loading ? (
-          <ActivityIndicator style={styles.loadingIndicator} />
-        ) : (
-          <ScrollView contentContainerStyle={styles.content}>
-            {bansFailed ? (
-              <ThemedText type="small" themeColor="textSecondary" style={styles.emptyText}>
-                {t('common.somethingWentWrong')}
-              </ThemedText>
-            ) : bans.length === 0 ? (
-              <ThemedText type="small" themeColor="textSecondary" style={styles.emptyText}>
-                {t('admin.noBans')}
-              </ThemedText>
-            ) : (
-              bans.map((ban) => {
-                const busy = busyId === ban.id;
-                return (
-                  <ThemedView key={ban.id} type="backgroundElement" style={styles.card}>
-                    <View style={styles.cardHeader}>
-                      <ThemedText type="smallBold">{ban.userName}</ThemedText>
-                      <View
-                        style={[styles.badge, ban.status === 'pending' ? styles.pendingBadge : styles.bannedBadge]}>
-                        <ThemedText type="small" style={styles.badgeTextLight}>
-                          {ban.status === 'pending' ? t('admin.awaitingReview') : t('admin.banActive')}
-                        </ThemedText>
-                      </View>
-                    </View>
-                    <ThemedText type="small" themeColor="textSecondary">
-                      {banExpiryLabel(ban, t)} · {ban.issuedByName
-                        ? t('admin.banIssuedBy', { name: ban.issuedByName })
-                        : ban.issuedByMe
-                          ? t('admin.banIssuedByYou')
-                          : t('admin.banIssuedByModerator')} ·{' '}
-                      {new Date(ban.createdAt).toLocaleDateString()}
-                    </ThemedText>
-                    <ThemedText type="default" style={styles.reason}>
-                      {ban.reason}
-                    </ThemedText>
 
-                    {ban.status === 'pending' && !isAdmin && (
-                      <ThemedText type="small" themeColor="textSecondary">
-                        {t('admin.pendingAdminConfirm')}
-                      </ThemedText>
-                    )}
+            {active.length > 0 && (
+              <View style={{ gap: 8 }}>
+                <Text style={[styles.groupTitle, { color: palette.textMuted }]}>{t('redesign.bannedNow')}</Text>
+                {active.map((b) =>
+                  banCard(
+                    b,
+                    until(b),
+                    isAdmin ? (
+                      <Pressable onPress={() => setConfirm({ kind: 'lift', ban: b })} disabled={busy} accessibilityRole="button" style={styles.linkButton}>
+                        <Text style={[styles.link, { color: palette.tealBright }]}>{t('redesign.removeBan')}</Text>
+                      </Pressable>
+                    ) : undefined
+                  )
+                )}
+              </View>
+            )}
 
-                    {isAdmin && (
-                      <View style={styles.actionsRow}>
-                        {ban.status === 'pending' && (
-                          <Pressable
-                            style={[styles.actionButton, styles.confirmButton]}
-                            disabled={busy}
-                            onPress={() => handleReviewBan(ban, 'active')}>
-                            <ThemedText type="small" style={styles.badgeTextDark}>
-                              {t('admin.confirm')}
-                            </ThemedText>
-                          </Pressable>
-                        )}
-                        <Pressable
-                          style={[styles.actionButton, styles.neutralButton]}
-                          disabled={busy}
-                          onPress={() => handleReviewBan(ban, ban.status === 'pending' ? 'reversed' : 'lifted')}>
-                          <ThemedText type="small">{ban.status === 'pending' ? t('admin.reverse') : t('admin.lift')}</ThemedText>
-                        </Pressable>
-                      </View>
-                    )}
-                  </ThemedView>
-                );
-              })
+            {pending.length === 0 && active.length === 0 && !(isAdmin && appeals.length > 0) && (
+              <View style={styles.empty}>
+                <Text style={[styles.emptyTitle, { color: palette.text }]}>{t('redesign.nobodyBanned')}</Text>
+              </View>
             )}
           </ScrollView>
         )}
       </SafeAreaView>
 
-      <Modal visible={banTarget !== null} animationType="slide" transparent onRequestClose={() => setBanTarget(null)}>
-        <SheetRoot>
-          <Pressable style={StyleSheet.absoluteFill} onPress={() => setBanTarget(null)} />
-          <Pressable style={styles.modalContent} onPress={() => {}}>
-            <ThemedView type="backgroundElement" style={styles.modalInner}>
-              <ThemedText type="subtitle" style={styles.modalTitle}>
-                {t('admin.banPerson', { name: banTarget?.name ?? '' })}
-              </ThemedText>
-              <ThemedText type="small" themeColor="textSecondary">
-                {isAdmin
-                  ? t('admin.takesEffectAdmin')
-                  : t('admin.takesEffectSuperuser')}
-              </ThemedText>
+      {/* One person ---------------------------------------------------------------- */}
+      <Sheet visible={person !== null} onClose={() => setPerson(null)} title={person?.name ?? ''} onDismissed={handoff.onDismissed}>
+        {person && (
+          <View>
+            {isAdmin && person.role === 'user' && !person.isBanned && (
+              invitations.get(person.id) ? (
+                <SheetRow
+                  first
+                  label={t('redesign.withdrawInvitation')}
+                  detail={t('redesign.withdrawInvitationDetail')}
+                  onPress={() => ask({ kind: 'withdraw', user: person, invitation: invitations.get(person.id)! })}
+                />
+              ) : (
+                <SheetRow
+                  first
+                  label={t('redesign.inviteAsAmbassador')}
+                  detail={t('redesign.inviteAsAmbassadorDetail')}
+                  onPress={() => ask({ kind: 'invite', user: person })}
+                />
+              )
+            )}
+            {isAdmin && person.role === 'superuser' && (
+              <SheetRow
+                first
+                label={t('redesign.removeAsAmbassador')}
+                detail={t('redesign.removeAsAmbassadorDetail')}
+                onPress={() => ask({ kind: 'out', user: person })}
+              />
+            )}
+            {!person.isBanned && (
+              <SheetRow
+                first={!isAdmin}
+                danger
+                label={isAdmin ? t('redesign.banAction') : t('redesign.suggestBan')}
+                detail={isAdmin ? t('redesign.banActionDetail') : t('redesign.suggestBanDetail')}
+                onPress={() => openBan(person)}
+              />
+            )}
+          </View>
+        )}
+      </Sheet>
 
-              <ThemedText type="smallBold" style={styles.fieldLabel}>
-                {t('admin.duration')}
-              </ThemedText>
-              <View style={styles.durationRow}>
-                {DURATIONS.map((option) => (
-                  <Pressable
-                    key={String(option.days)}
-                    style={[
-                      styles.durationChip,
-                      { borderColor: theme.fieldBorder },
-                      banDays === option.days && styles.durationChipActive,
-                    ]}
-                    onPress={() => setBanDays(option.days)}>
-                    <ThemedText type="small" style={banDays === option.days ? styles.badgeTextDark : undefined}>
-                      {option.days === null
-                        ? t('admin.lifetime')
-                        : t('admin.days', { count: option.days })}
-                    </ThemedText>
-                  </Pressable>
+      {/* Ban, or suggest one ------------------------------------------------------- */}
+      <Sheet
+        visible={banTarget !== null}
+        onClose={() => setBanTarget(null)}
+        title={isAdmin ? t('redesign.banName', { name: banTarget?.name ?? '' }) : t('redesign.suggestBan')}
+        form>
+        {banTarget && (
+          <View style={{ gap: 14 }}>
+            <Text style={[styles.body, { color: palette.textMuted }]}>
+              {isAdmin ? t('redesign.banBody') : t('redesign.suggestBody', { name: banTarget.name })}
+              {isAdmin && banTarget.role === 'superuser' ? ` ${t('redesign.banBodyAmb', { name: banTarget.name })}` : ''}
+            </Text>
+            <Field label={t('redesign.howLong')}>
+              <View style={styles.pills}>
+                {DURATIONS.map((d) => (
+                  <Pill
+                    key={String(d)}
+                    label={d === null ? t('redesign.lifetime') : t('redesign.daysN', { count: d })}
+                    on={banDays === d}
+                    onPress={() => setBanDays(d)}
+                  />
                 ))}
               </View>
+              <Text style={[styles.small, { color: palette.textMuted, marginTop: 6 }]}>
+                {banEnd === null
+                  ? t('redesign.banNeverEnds')
+                  : isAdmin
+                    ? t('redesign.banEndsOn', { date: banEnd })
+                    : t('redesign.banEndsIfYes', { date: banEnd })}
+              </Text>
+            </Field>
+            <Field label={t('redesign.why')}>
+              <Input value={banReason} onChangeText={setBanReason} multiline accessibilityLabel={t('redesign.why')} />
+              <Text style={[styles.small, { color: palette.textMuted, marginTop: 6 }]}>
+                {isAdmin ? t('redesign.banWhyHelp', { name: banTarget.name }) : t('redesign.suggestWhyHelp')}
+              </Text>
+            </Field>
+            <SheetButton
+              tone={isAdmin ? 'danger' : 'primary'}
+              label={isAdmin ? (banDays === null ? t('redesign.banForLife') : t('redesign.banForN', { count: banDays })) : t('redesign.sendToAdmin')}
+              enabled={!busy && banReason.trim().length > 0}
+              onPress={submitBan}
+            />
+          </View>
+        )}
+      </Sheet>
 
-              <ThemedText type="smallBold" style={styles.fieldLabel}>
-                {t('admin.reason')}
-              </ThemedText>
-              <TextInput
-                value={banReason}
-                onChangeText={(text) => {
-                  setBanReason(text);
-                  setBanError(null);
-                }}
-                placeholder={t('admin.reasonPlaceholder')}
-                placeholderTextColor={theme.textSecondary}
-                multiline
-                style={[styles.reasonInput, { color: theme.text, borderColor: theme.fieldBorder }]}
-              />
+      {/* Answer an appeal ---------------------------------------------------------- */}
+      <Sheet
+        visible={appeal !== null}
+        onClose={() => setAppeal(null)}
+        title={appeal?.accept ? t('redesign.liftQ') : t('redesign.keepBanQ')}
+        form>
+        {appeal && (
+          <View style={{ gap: 14 }}>
+            <Text style={[styles.body, { color: palette.textMuted }]}>
+              {appeal.accept ? t('redesign.liftAppealQBody', { name: appeal.name }) : t('redesign.keepBanQBody', { name: appeal.name })}
+            </Text>
+            <Field label={t('redesign.yourAnswerOptional')}>
+              <Input value={appealAnswer} onChangeText={setAppealAnswer} multiline accessibilityLabel={t('redesign.yourAnswerOptional')} />
+            </Field>
+            <SheetButton
+              label={appeal.accept ? t('redesign.removeBan') : t('redesign.keepBan')}
+              enabled={!busy}
+              onPress={submitAppeal}
+            />
+          </View>
+        )}
+      </Sheet>
 
-              {banError && (
-                <ThemedText type="small" style={styles.errorText}>
-                  {banError}
-                </ThemedText>
-              )}
+      <ConfirmDialog
+        visible={confirm !== null}
+        title={confirmText.title}
+        body={confirmText.body}
+        confirmLabel={confirmText.label}
+        tone={confirmText.danger ? 'danger' : 'primary'}
+        onConfirm={runConfirm}
+        onCancel={() => setConfirm(null)}
+      />
 
-              <Pressable
-                style={[styles.submitButton, !banReason.trim() && styles.submitButtonDisabled]}
-                disabled={!banReason.trim() || busyId !== null}
-                onPress={handleIssueBan}>
-                <ThemedText type="smallBold" style={styles.badgeTextLight}>
-                  {t('admin.banThisPerson')}
-                </ThemedText>
-              </Pressable>
-            </ThemedView>
-          </Pressable>
-        </SheetRoot>
-      </Modal>
-    </ThemedView>
+      <Toast message={toast} onHide={hideToast} />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
-  safeArea: {
-    flex: 1,
-    width: '100%',
-    maxWidth: MaxContentWidth,
-    alignSelf: 'center',
-  },
-  tabRow: {
-    flexDirection: 'row',
-    gap: Spacing.two,
-    paddingHorizontal: Spacing.three,
-    paddingTop: Spacing.three,
-  },
-  tab: {
-    flex: 1,
-    paddingVertical: Spacing.two,
-    borderRadius: Spacing.five,
-    alignItems: 'center',
-    backgroundColor: 'rgba(128,128,128,0.15)',
-  },
-  tabActive: { backgroundColor: 'rgba(20,116,122,0.3)' },
-  loadingIndicator: { marginTop: Spacing.six },
-  content: { padding: Spacing.three, gap: Spacing.three },
-  searchBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: Spacing.two,
-    paddingHorizontal: Spacing.three,
-    height: 44,
-  },
-  searchInput: { flex: 1, fontSize: 16 },
-  emptyText: { textAlign: 'center', marginTop: Spacing.four },
-  card: { borderRadius: Spacing.two, padding: Spacing.three, gap: Spacing.one },
-  cardHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    gap: Spacing.two,
-  },
-  cardHeaderText: { flexShrink: 1 },
-  badgeRow: { flexDirection: 'row', gap: Spacing.one, alignItems: 'center' },
-  badge: {
-    paddingHorizontal: Spacing.two,
-    paddingVertical: 2,
-    borderRadius: Spacing.five,
-    backgroundColor: 'rgba(128,128,128,0.25)',
-  },
-  roleBadge: { backgroundColor: '#14747A' },
-  bannedBadge: { backgroundColor: '#E05252' },
-  pendingBadge: { backgroundColor: '#E8A93B' },
-  badgeTextLight: { color: '#ffffff' },
-  badgeTextDark: { color: '#1A1400' },
-  reason: { marginTop: Spacing.one },
-  actionsRow: { flexDirection: 'row', gap: Spacing.two, marginTop: Spacing.two },
-  actionButton: {
-    flex: 1,
-    height: 38,
-    borderRadius: Spacing.five,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  neutralButton: { backgroundColor: 'rgba(128,128,128,0.25)' },
-  dangerButton: { backgroundColor: '#E05252' },
-  confirmButton: { backgroundColor: '#E8A93B' },
-  modalContent: {
-    maxHeight: '85%',
-    width: '100%',
-    maxWidth: MaxContentWidth,
-    alignSelf: 'center',
-  },
-  modalInner: {
-    borderTopLeftRadius: Spacing.four,
-    borderTopRightRadius: Spacing.four,
-    padding: Spacing.four,
-    gap: Spacing.two,
-  },
-  modalTitle: { fontSize: 20, lineHeight: 26 },
-  fieldLabel: { marginTop: Spacing.two },
-  durationRow: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
-  durationChip: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: Spacing.five,
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.one,
-  },
-  durationChipActive: { backgroundColor: '#E8A93B', borderColor: '#E8A93B' },
-  reasonInput: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: Spacing.two,
-    padding: Spacing.three,
-    height: 90,
-    textAlignVertical: 'top',
-    fontSize: 15,
-  },
-  errorText: { color: '#E05252' },
-  submitButton: {
-    height: 48,
-    borderRadius: Spacing.five,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#E05252',
-    marginTop: Spacing.two,
-  },
-  submitButtonDisabled: { opacity: 0.5 },
+  screen: { flex: 1 },
+  tabs: { flexDirection: 'row', gap: 4, padding: 4, borderRadius: 16, marginHorizontal: 16, marginTop: 12 },
+  tab: { flex: 1, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  tabLabel: { fontSize: 15, fontFamily: Fonts.semibold },
+  content: { padding: 16, gap: 18, paddingBottom: 32 },
+  body: { fontSize: 15, lineHeight: 21, fontFamily: Fonts.regular },
+  small: { fontSize: 13, lineHeight: 18, fontFamily: Fonts.regular },
+  center: { textAlign: 'center' },
+  search: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 48, borderRadius: 14, borderWidth: 1, paddingHorizontal: 14 },
+  searchInput: { flex: 1, fontSize: 16, fontFamily: Fonts.regular },
+  groupTitle: { fontSize: 13, fontFamily: Fonts.semibold, marginLeft: 4 },
+  card: { borderRadius: 18, padding: 15, gap: 8 },
+  listCard: { paddingVertical: 4 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingVertical: 8, borderTopWidth: 1 },
+  ring: { borderWidth: 2, borderRadius: 14, padding: 1 },
+  name: { fontSize: 16, lineHeight: 21, fontFamily: Fonts.semibold },
+  cardHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  buttons: { flexDirection: 'row', gap: 10, marginTop: 4 },
+  linkButton: { minHeight: 44, justifyContent: 'center', alignSelf: 'flex-start' },
+  link: { fontSize: 15, fontFamily: Fonts.semibold },
+  empty: { alignItems: 'center', paddingVertical: 32, gap: 6 },
+  emptyTitle: { fontSize: 18, lineHeight: 25, fontFamily: Fonts.bold },
+  pills: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
 });

@@ -273,6 +273,7 @@ export {
   reviewBan,
   fetchMyActiveBan,
   searchUsers,
+  fetchStaff,
   setUserRole,
   describeLocationEdit,
   fetchModerationActions,
