@@ -17,7 +17,24 @@ const BATCH_SIZE = 100;
 type Claim = {
   push_token: string;
   platform: string;
-  type: 'friend_request' | 'friend_accepted' | 'share' | 'list_share' | 'role_granted' | 'role_invite' | 'cohost_invite';
+  type:
+    | 'friend_request'
+    | 'friend_accepted'
+    | 'share'
+    | 'list_share'
+    | 'role_granted'
+    | 'role_invite'
+    | 'cohost_invite'
+    // The redesign's kinds (0192-0194). claim_pending_notification_pushes only
+    // hands these out once the 'redesign' flag is on (0199).
+    | 'event_cancelled'
+    | 'event_changed'
+    | 'event_handed_over'
+    | 'list_lost'
+    | 'report_fixed'
+    | 'claim_answered'
+    | 'appeal_answered'
+    | 'ban_suggestion_answered';
   payload: Record<string, unknown>;
   locale: string;
 };
@@ -81,7 +98,88 @@ function textFor(claim: Claim): { title: string; body: string } {
           ? 'Tack för allt du har bidragit med till LocaStar.'
           : 'Thank you for everything you’ve contributed to LocaStar.',
       };
+    case 'event_cancelled': {
+      const ev = (claim.payload.location_name as string | undefined) ?? (sv ? 'Ett evenemang' : 'An event');
+      const reason = claim.payload.reason as string | undefined;
+      return {
+        title: sv ? `${ev} är inställt` : `${ev} is cancelled`,
+        body: reason ? `"${reason}"` : sv ? 'Värden har ställt in det.' : 'The host has cancelled it.',
+      };
+    }
+    case 'event_changed': {
+      const ev = (claim.payload.location_name as string | undefined) ?? (sv ? 'Ett evenemang' : 'An event');
+      const what = Array.isArray(claim.payload.what) ? (claim.payload.what as string[]) : [];
+      const date = what.includes('date');
+      const place = what.includes('address');
+      return {
+        title:
+          date && place
+            ? sv ? `${ev} har fått ny tid och ny plats` : `${ev} has a new time and a new place`
+            : date
+              ? sv ? `${ev} har fått ny tid` : `${ev} has a new date or time`
+              : sv ? `${ev} har flyttat till en ny plats` : `${ev} has moved to a new place`,
+        body: sv ? 'Tryck för att se vad som gäller nu.' : 'Tap to see the details.',
+      };
+    }
+    case 'event_handed_over': {
+      const ev = (claim.payload.location_name as string | undefined) ?? (sv ? 'evenemanget' : 'the event');
+      return {
+        title: sv ? `Du är nu värd för ${ev}` : `You are now the host of ${ev}`,
+        body: sv ? 'Den förra värden har lämnat Locastar.' : 'The previous host has left Locastar.',
+      };
+    }
+    case 'list_lost': {
+      const listName = (claim.payload.list_name as string | undefined) ?? (sv ? 'En lista' : 'A list');
+      return {
+        title: sv ? `${listName} finns inte längre` : `${listName} is no longer available`,
+        body: sv ? 'Den som gjorde listan har tagit bort den eller gjort den privat.' : 'Its owner has deleted it or made it private.',
+      };
+    }
+    case 'report_fixed': {
+      const place = (claim.payload.location_name as string | undefined) ?? (sv ? 'platsen' : 'the place');
+      return {
+        title: sv ? 'Tack!' : 'Thank you!',
+        body: sv ? `Det du rapporterade om ${place} är rättat.` : `What you reported about ${place} is fixed.`,
+      };
+    }
+    case 'claim_answered': {
+      const place = (claim.payload.location_name as string | undefined) ?? (sv ? 'platsen' : 'the place');
+      const yes = claim.payload.approved === true;
+      return {
+        title: yes
+          ? sv ? `Din ansökan om ${place} är godkänd` : `Your claim for ${place} is approved`
+          : sv ? `Din ansökan om ${place} godkändes inte` : `Your claim for ${place} was not approved`,
+        body: yes ? (sv ? 'Nu kan du redigera sidan.' : 'You can now edit the page.') : sv ? 'Tryck för att läsa mer.' : 'Tap to read more.',
+      };
+    }
+    case 'appeal_answered': {
+      const yes = claim.payload.accepted === true;
+      return {
+        title: yes ? (sv ? 'Din överklagan är godkänd' : 'Your appeal is approved') : sv ? 'Din överklagan godkändes inte' : 'Your appeal was not approved',
+        body: yes ? (sv ? 'Ditt konto är inte längre begränsat.' : 'Your account is no longer restricted.') : sv ? 'Tryck för att läsa svaret.' : 'Tap to read the answer.',
+      };
+    }
+    case 'ban_suggestion_answered': {
+      const who = (claim.payload.username as string | undefined) ?? (sv ? 'personen' : 'the person');
+      const yes = claim.payload.banned === true;
+      return {
+        title: yes
+          ? sv ? `Ditt förslag att stänga av ${who} godkändes` : `Your suggestion to ban ${who} was approved`
+          : sv ? `Ditt förslag att stänga av ${who} godkändes inte` : `Your suggestion to ban ${who} was not approved`,
+        body: sv ? 'En admin har bestämt.' : 'An admin has decided.',
+      };
+    }
+    // A share of a private event is an invitation (0199 adds `private`).
     case 'share':
+      if (claim.payload.private === true) {
+        const ev = (claim.payload.location_name as string | undefined) ?? (sv ? 'ett evenemang' : 'an event');
+        const note = claim.payload.note as string | undefined;
+        return {
+          title: sv ? `${name} har bjudit in dig till ${ev}` : `${name} invited you to ${ev}`,
+          body: note ? `"${note}"` : sv ? 'Kommer du? Svara i appen.' : 'Are you coming? Answer in the app.',
+        };
+      }
+    // falls through
     default: {
       const note = claim.payload.note as string | undefined;
       const locationName =
@@ -104,7 +202,18 @@ function dataFor(claim: Claim): Record<string, unknown> {
       return { listId: claim.payload.list_id };
     case 'role_granted':
     case 'role_invite':
+    case 'list_lost':
+    case 'appeal_answered':
+    case 'ban_suggestion_answered':
       return { screen: 'notifications' };
+    // The page still opens for 7 days after a cancellation (0194), and a
+    // removed claim target simply shows "not found".
+    case 'event_cancelled':
+    case 'event_changed':
+    case 'event_handed_over':
+    case 'report_fixed':
+    case 'claim_answered':
+      return claim.payload.location_id ? { locationId: claim.payload.location_id } : { screen: 'notifications' };
     case 'share':
     default:
       return { locationId: claim.payload.location_id };
