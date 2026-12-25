@@ -20,7 +20,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Confetti } from '@/components/confetti';
 import { LinearGradient } from 'expo-linear-gradient';
-import { SvgXml } from 'react-native-svg';
+import Svg, { Path, SvgXml } from 'react-native-svg';
 
 import { LEVEL_ART } from '@/components/redesign/badge-art';
 import { BadgeArt, LevelShield } from '@/components/redesign/badge-parts';
@@ -188,14 +188,16 @@ export default function AchievementsScreen() {
   const earned = data.badges.filter((b) => b.earned);
 
   const tile = (b: BadgeStateV2) => (
-    <Pressable key={b.id} onPress={() => setOpen(b)} accessibilityRole="button" accessibilityLabel={name(b.id)} style={styles.tile}>
-      <BadgeArt id={b.id} size={64} earned={b.earned} />
-      <Text style={[styles.tileName, { color: b.earned ? palette.text : palette.textMuted }]} numberOfLines={2}>
-        {name(b.id)}
-      </Text>
-      <Text style={[styles.tileCount, { color: b.earned ? palette.tealBright : palette.textMuted }]}>
-        {b.earned ? t('redesign.done') : `${b.current} / ${b.goal}`}
-      </Text>
+    <Pressable key={b.id} onPress={() => setOpen(b)} accessibilityRole="button" accessibilityLabel={name(b.id)} style={styles.tileCell}>
+      <View style={[styles.tile, { backgroundColor: palette.surface }]}>
+        <BadgeArt id={b.id} size={72} earned={b.earned} />
+        <Text style={[styles.tileName, { color: palette.text }]} numberOfLines={2}>
+          {name(b.id)}
+        </Text>
+        <Text style={[styles.tileCount, { color: palette.textMuted }]}>
+          {b.earned ? t('redesign.done') : `${b.current} / ${b.goal}`}
+        </Text>
+      </View>
     </Pressable>
   );
 
@@ -229,19 +231,27 @@ export default function AchievementsScreen() {
           </View>
 
           {/* Your level ------------------------------------------------------- */}
-          <View style={[styles.card, styles.levelCard, { backgroundColor: palette.surface }]}>
-            <LevelShield number={level.number} size={58} />
-            <View style={{ flex: 1, gap: 4 }}>
-              <Text style={[styles.levelName, { color: palette.accentText }]}>{levelName(level.number)}</Text>
-              <Text style={[styles.small, { color: palette.textMuted }]}>
-                {t('redesign.levelN', { count: level.number })} · {t('redesign.pointsN', { count: data.points })}
-              </Text>
-              {bar(level.fraction)}
-              <Text style={[styles.small, { color: palette.textMuted }]}>
+          {/* Your level (mockup: Badges): shield and name with the level number, points on the right, the bar, what is left. */}
+          {tab === 'all' && (
+            <View style={[styles.card, styles.levelCard, { backgroundColor: palette.surface }]}>
+              <View style={styles.levelTop}>
+                <View style={styles.levelLeft}>
+                  <LevelShield number={level.number} size={37} />
+                  <Text style={[styles.levelName, { color: palette.accentText }]} numberOfLines={1}>
+                    {levelName(level.number)}
+                  </Text>
+                  <Text style={[styles.levelNo, { color: palette.textMuted }]}>{t('redesign.levelN', { count: level.number })}</Text>
+                </View>
+                <Text style={[styles.levelPoints, { color: palette.accent }]}>{t('redesign.pointsN', { count: data.points })}</Text>
+              </View>
+              <View style={[styles.bar, styles.levelBar, { backgroundColor: palette.borderStrong }]}>
+                <View style={[styles.barFill, { width: `${Math.round(Math.max(0, Math.min(1, level.fraction)) * 100)}%`, backgroundColor: palette.accent }]} />
+              </View>
+              <Text style={[styles.levelNote, { color: palette.textMuted }]}>
                 {level.next ? t('redesign.pointsToLevel', { count: level.pointsToNext, level: levelName(level.next.number) }) : t('redesign.highestLevel')}
               </Text>
             </View>
-          </View>
+          )}
 
           {/* On your picture ------------------------------------------------------ */}
           <View style={styles.section}>
@@ -250,26 +260,33 @@ export default function AchievementsScreen() {
               {[0, 1, 2].map((i) => {
                 const b = featured[i];
                 return b ? (
-                  <View key={b.id} style={[styles.slot, { backgroundColor: palette.surface }]}>
-                    <BadgeArt id={b.id} size={52} />
-                    <Text style={[styles.slotName, { color: palette.text }]} numberOfLines={2}>
-                      {name(b.id)}
-                    </Text>
+                  <View key={b.id} style={styles.slotCol}>
+                    <Pressable onPress={() => setOpen(b)} accessibilityRole="button" style={[styles.slot, { backgroundColor: palette.surface }]}>
+                      <BadgeArt id={b.id} size={62} />
+                      <Text style={[styles.slotName, { color: palette.text }]} numberOfLines={2}>
+                        {name(b.id)}
+                      </Text>
+                    </Pressable>
                     <Pressable
                       onPress={() => void saveChosen(chosen.filter((x) => x !== b.id))}
                       accessibilityRole="button"
-                      accessibilityLabel={t('redesign.removeFromPicture')}>
-                      <Text style={[styles.link, { color: palette.tealBright }]}>{t('common.remove')}</Text>
+                      accessibilityLabel={t('redesign.removeFromPicture')}
+                      style={styles.slotRemove}>
+                      <Text style={[styles.link, { color: palette.dangerText }]}>{t('common.remove')}</Text>
                     </Pressable>
                   </View>
                 ) : (
-                  <Pressable
-                    key={`empty${i}`}
-                    onPress={() => setChoosing(true)}
-                    accessibilityRole="button"
-                    style={[styles.slot, styles.slotEmpty, { borderColor: palette.textMuted }]}>
-                    <Text style={[styles.link, { color: palette.text }]}>+ {t('redesign.choose')}</Text>
-                  </Pressable>
+                  <View key={`empty${i}`} style={styles.slotCol}>
+                    <Pressable
+                      onPress={() => setChoosing(true)}
+                      accessibilityRole="button"
+                      style={[styles.slot, styles.slotEmpty, { borderColor: palette.textMuted }]}>
+                      <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke={palette.text} strokeWidth={2} strokeLinecap="round">
+                        <Path d="M12 5v14M5 12h14" />
+                      </Svg>
+                      <Text style={[styles.slotChoose, { color: palette.text }]}>{t('redesign.choose')}</Text>
+                    </Pressable>
+                  </View>
                 );
               })}
             </View>
@@ -280,23 +297,23 @@ export default function AchievementsScreen() {
               {data.closest.length > 0 && (
                 <View style={styles.section}>
                   <Text style={[styles.sectionTitle, { color: palette.text }]}>{t('redesign.closestToFinish')}</Text>
-                  <View style={[styles.card, { backgroundColor: palette.surface, paddingVertical: 4 }]}>
+                  <View style={[styles.card, { backgroundColor: palette.surface, padding: 0, borderRadius: 18 }]}>
                     {data.closest.map((b, i) => (
                       <Pressable
                         key={b.id}
                         onPress={() => setOpen(b)}
                         accessibilityRole="button"
                         style={[styles.nearRow, { borderTopColor: i ? palette.hairline : 'transparent' }]}>
-                        <BadgeArt id={b.id} size={46} earned={false} />
+                        <BadgeArt id={b.id} size={62} earned={false} />
                         <View style={{ flex: 1, gap: 3 }}>
                           <View style={styles.nearHead}>
                             <Text style={[styles.nearName, { color: palette.text }]}>{name(b.id)}</Text>
-                            <Text style={[styles.small, { color: palette.textMuted }]}>
+                            <Text style={[styles.nearCount, { color: palette.textMuted }]}>
                               {b.current} / {b.goal}
                             </Text>
                           </View>
-                          {bar(b.current / b.goal, palette.tealBright)}
                           <Text style={[styles.small, { color: palette.textMuted }]}>{todoText(b)}</Text>
+                          {bar(Math.max(b.current ? 0.03 : 0, b.current / b.goal))}
                         </View>
                       </Pressable>
                     ))}
@@ -304,7 +321,7 @@ export default function AchievementsScreen() {
                 </View>
               )}
 
-              <Text style={[styles.count, { color: palette.textMuted }]}>{t('redesign.nOf37', { count: data.earnedCount })}</Text>
+              <Text style={[styles.sectionTitle, { color: palette.text }]}>{t('redesign.nOf37', { count: data.earnedCount })}</Text>
 
               {/* North Star: all 37. The banner, faded behind a dashed edge until
                   it is yours (mockup: Badges; earned: NorthYours). */}
@@ -330,7 +347,7 @@ export default function AchievementsScreen() {
 
               {BADGE_GROUPS_V2.map((g) => (
                 <View key={g} style={styles.section}>
-                  <Text style={[styles.sectionTitle, { color: palette.text }]}>{t(GROUP_TITLE[g])}</Text>
+                  <Text style={[styles.groupTitle, { color: palette.textMuted }]}>{t(GROUP_TITLE[g])}</Text>
                   <View style={styles.grid}>{data.badges.filter((b) => b.group === g).map(tile)}</View>
                 </View>
               ))}
@@ -558,25 +575,36 @@ export default function AchievementsScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  content: { padding: 16, gap: 18, paddingBottom: 32 },
-  segment: { flexDirection: 'row', borderRadius: 12, padding: 3, gap: 3 },
-  segmentItem: { flex: 1, height: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  segmentText: { fontSize: 14, fontFamily: Fonts.semibold },
-  card: { borderRadius: 18, padding: 16 },
-  levelCard: { flexDirection: 'row', alignItems: 'center', gap: 16 },
-  levelName: { fontSize: 18, lineHeight: 24, fontFamily: Fonts.bold },
+  content: { paddingTop: 12, paddingHorizontal: 16, paddingBottom: 24, gap: 26 },
+  segment: { flexDirection: 'row', borderRadius: 16, padding: 4, gap: 4 },
+  segmentItem: { flex: 1, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  segmentText: { fontSize: 15, fontFamily: Fonts.semibold },
+  card: { borderRadius: 20, padding: 16 },
+  groupTitle: { fontSize: 14, lineHeight: 19, fontFamily: Fonts.semibold },
+  levelCard: { gap: 9 },
+  levelTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  levelLeft: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 },
+  levelName: { fontSize: 16, lineHeight: 22, fontFamily: Fonts.bold, flexShrink: 1 },
+  levelNo: { fontSize: 14, lineHeight: 20, fontFamily: Fonts.regular, marginLeft: 1 },
+  levelPoints: { fontSize: 18, lineHeight: 24, fontFamily: Fonts.bold },
+  levelBar: { height: 7, borderRadius: 4 },
+  levelNote: { fontSize: 14, lineHeight: 19, fontFamily: Fonts.regular },
   bar: { height: 6, borderRadius: 3, overflow: 'hidden' },
   barFill: { height: '100%', borderRadius: 3 },
-  section: { gap: 10 },
+  section: { gap: 9 },
   sectionTitle: { fontSize: 17, lineHeight: 24, fontFamily: Fonts.bold },
-  slots: { flexDirection: 'row', gap: 10 },
-  slot: { flex: 1, minHeight: 138, borderRadius: 16, padding: 10, alignItems: 'center', justifyContent: 'center', gap: 6 },
-  slotEmpty: { borderWidth: 1.5, borderStyle: 'dashed' },
-  slotName: { fontSize: 13, lineHeight: 17, fontFamily: Fonts.semibold, textAlign: 'center' },
+  slots: { flexDirection: 'row', gap: 8 },
+  slotCol: { flex: 1 },
+  slot: { height: 108, borderRadius: 16, paddingTop: 11, paddingHorizontal: 4, paddingBottom: 10, alignItems: 'center', gap: 7 },
+  slotEmpty: { borderWidth: 1.5, borderStyle: 'dashed', justifyContent: 'center', gap: 5 },
+  slotName: { fontSize: 12, lineHeight: 15, fontFamily: Fonts.medium, textAlign: 'center' },
+  slotChoose: { fontSize: 13, fontFamily: Fonts.semibold },
+  slotRemove: { height: 44, alignItems: 'center', justifyContent: 'center' },
   link: { fontSize: 14, fontFamily: Fonts.semibold },
-  nearRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, borderTopWidth: 1 },
-  nearHead: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
-  nearName: { fontSize: 15, fontFamily: Fonts.semibold },
+  nearRow: { flexDirection: 'row', alignItems: 'center', gap: 13, minHeight: 78, paddingVertical: 12, paddingHorizontal: 14, borderTopWidth: 1 },
+  nearHead: { flexDirection: 'row', justifyContent: 'space-between', gap: 10 },
+  nearName: { flexShrink: 1, fontSize: 16, lineHeight: 21, fontFamily: Fonts.semibold },
+  nearCount: { fontSize: 14, lineHeight: 21, fontFamily: Fonts.medium },
   count: { fontSize: 14, fontFamily: Fonts.semibold },
   banner: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 20, borderWidth: 1.5, paddingVertical: 12, paddingLeft: 6, paddingRight: 16, overflow: 'hidden' },
   bannerLocked: { borderStyle: 'dashed' },
@@ -586,10 +614,11 @@ const styles = StyleSheet.create({
   levelCell: { width: '33.33%', alignItems: 'center', gap: 9, paddingHorizontal: 2 },
   levelCellName: { fontSize: 13, lineHeight: 17, fontFamily: Fonts.semibold, textAlign: 'center' },
   levelCellNote: { fontSize: 12, lineHeight: 16, fontFamily: Fonts.semibold, textAlign: 'center', marginTop: -8 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 16 },
-  tile: { width: '33.33%', alignItems: 'center', gap: 5, paddingHorizontal: 4 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -4, rowGap: 8 },
+  tileCell: { width: '33.33%', paddingHorizontal: 4 },
+  tile: { minHeight: 140, borderRadius: 16, paddingTop: 13, paddingHorizontal: 4, paddingBottom: 11, alignItems: 'center', gap: 6 },
   tileName: { fontSize: 13, lineHeight: 17, fontFamily: Fonts.semibold, textAlign: 'center' },
-  tileCount: { fontSize: 12, fontFamily: Fonts.regular },
+  tileCount: { fontSize: 12, lineHeight: 16, fontFamily: Fonts.regular },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   foldHead: { flexDirection: 'row', alignItems: 'center', minHeight: 30 },
   tableRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, borderTopWidth: 1 },
