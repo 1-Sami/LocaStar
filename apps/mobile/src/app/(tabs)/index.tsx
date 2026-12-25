@@ -397,7 +397,7 @@ export default function HomeScreen() {
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[styles.row, { gap: 14 }]}>
               {top10Cards.map((card, index) => (
                 <View key={card.id} style={styles.ranked}>
-                  <Text style={[styles.rank, { color: rankTint(card.categorySlug, palette.textMuted) }]}>{index + 1}</Text>
+                  <Text style={[styles.rank, { color: rankTint(card.categorySlug) }]}>{index + 1}</Text>
                   <PlaceTile
                     location={card}
                     bookmarked={bucketListIds.has(card.id)}
