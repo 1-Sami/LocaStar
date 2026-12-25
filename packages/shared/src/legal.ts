@@ -167,7 +167,7 @@ export const PRIVACY_POLICY: LegalDocument = {
 export const TERMS_OF_SERVICE: LegalDocument = {
   slug: "terms",
   title: "Terms of Service",
-  lastUpdated: "18 December 2026",
+  lastUpdated: "25 December 2026",
   sections: [
     {
       title: "Who these terms are with",
@@ -275,7 +275,7 @@ export const TERMS_OF_SERVICE: LegalDocument = {
       blocks: [
         {
           kind: "text",
-          text: "We may update these terms as LocaStar develops. If a change is significant, we will tell you in the app before it takes effect. These terms are governed by Swedish law, and disputes fall to the Swedish courts. As a consumer you may also use the EU Online Dispute Resolution platform.",
+          text: "We may update these terms as LocaStar develops. If a change is significant, we will tell you in the app before it takes effect. These terms are governed by Swedish law, and disputes fall to the Swedish courts. As a consumer you may also take a dispute to the National Board for Consumer Disputes (Allmänna reklamationsnämnden, ARN) at arn.se.",
         },
       ],
     },
