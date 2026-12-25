@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { placeholderImageUrl } from "../placeholderImages";
 
 export type ProfileStats = {
   favorites: number;
@@ -111,6 +112,10 @@ export type MyReview = {
   title: string | null;
   body: string | null;
   created_at: string;
+  /** The place's first photo (or its category drawing) and category, for the card. */
+  location_image_url: string | null;
+  location_category_slug: string | null;
+  location_kind: "place" | "activity";
 };
 
 type MyReviewRow = {
@@ -120,7 +125,12 @@ type MyReviewRow = {
   title: string | null;
   body: string | null;
   created_at: string;
-  locations: { name: string } | null;
+  locations: {
+    name: string;
+    kind: "place" | "activity";
+    location_categories: { categories: { slug: string } | null }[];
+    location_photos: { storage_path: string }[];
+  } | null;
 };
 
 export async function fetchMyReviews(
@@ -129,7 +139,7 @@ export async function fetchMyReviews(
 ): Promise<MyReview[]> {
   const { data, error } = await client
     .from("reviews")
-    .select("id, location_id, rating, title, body, created_at, locations(name)")
+    .select("id, location_id, rating, title, body, created_at, locations(name, kind, location_categories(categories(slug)), location_photos(storage_path))")
     .eq("user_id", userId)
     .order("created_at", { ascending: false });
   if (error) throw error;
@@ -147,6 +157,11 @@ export async function fetchMyReviews(
       title: row.title,
       body: row.body,
       created_at: row.created_at,
+      location_kind: row.locations!.kind,
+      location_category_slug: row.locations!.location_categories?.[0]?.categories?.slug ?? null,
+      location_image_url: row.locations!.location_photos?.[0]?.storage_path
+        ? client.storage.from("media").getPublicUrl(row.locations!.location_photos[0].storage_path).data.publicUrl
+        : placeholderImageUrl(row.locations!.location_categories?.[0]?.categories?.slug ?? null),
     }));
 }
 

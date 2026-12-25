@@ -33,6 +33,7 @@ import {
   type UserRole,
   type UserWarning,
 } from '@locastar/shared';
+import { Image } from 'expo-image';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -51,6 +52,7 @@ import {
   DirectionsIcon,
   HeartIcon,
   LockIcon,
+  PencilIcon,
   PinIcon,
   ShareIcon,
   StarIcon,
@@ -58,6 +60,7 @@ import {
 } from '@/components/redesign/icons';
 import { Chips, EmptyTab, GridCard, NewListTile, RowCard, SquareAvatar, StackListCard } from '@/components/redesign/profile-parts';
 import { tileColor } from '@/components/redesign/place-tile';
+import { timeAgo } from '@/lib/time-ago';
 import { ConfirmDialog, Sheet, SheetButton } from '@/components/redesign/sheet';
 import { Toast } from '@/components/redesign/toast';
 import { ShareModal } from '@/components/share-modal';
@@ -138,6 +141,8 @@ export default function ProfileScreen() {
   const [likedKind, setLikedKind] = useState<'all' | 'places' | 'lists'>('all');
   const [addedKind, setAddedKind] = useState<'all' | 'places' | 'events'>('all');
   const [data, setData] = useState<Data>(EMPTY);
+  // When the tabs were loaded, for "2 weeks ago" (read once, not during render).
+  const [now, setNow] = useState(0);
   const [loadFailed, setLoadFailed] = useState(false);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [username, setUsername] = useState<string | null>(null);
@@ -179,6 +184,7 @@ export default function ProfileScreen() {
       .then(([liked, bookmarks, shares, listShares, likedLists, lists, reviews, added]) => {
         if (cancelled) return;
         setData({ liked, bookmarks, shares, listShares, likedLists, lists, reviews, added });
+        setNow(Date.now());
         setLoadedAt(Date.now());
         setLoadFailed(false);
       })
@@ -449,29 +455,49 @@ export default function ProfileScreen() {
           <EmptyTab title={t('redesign.noReviewsMine')} body={t('redesign.noReviewsMineBody')} />
         ) : (
           <View style={styles.rows}>
+            {/* Coloured cards with the place's picture (mockup: Profile, Reviews tab). */}
             {data.reviews.map((r) => (
               <Pressable
                 key={r.id}
                 onPress={() => openLocation(r.location_id)}
                 accessibilityRole="button"
-                style={[styles.reviewCard, { backgroundColor: palette.surface }]}>
-                <View style={styles.reviewHead}>
-                  <Text style={[styles.reviewPlace, { color: palette.text }]} numberOfLines={1}>
+                accessibilityLabel={r.location_name}
+                style={[styles.reviewCard, { backgroundColor: tileColor(r.location_category_slug ?? 'default') }]}>
+                {r.location_image_url ? <Image source={{ uri: r.location_image_url }} style={styles.reviewImage} contentFit="cover" /> : <View style={styles.reviewImage} />}
+                <View style={styles.reviewBody}>
+                  <Text style={styles.reviewPlace} numberOfLines={1}>
                     {r.location_name}
                   </Text>
-                  <ChevronRightIcon color={palette.textMuted} size={16} />
+                  <StarRow rating={r.rating} size={16} color="#E8A93B" />
+                  {r.body || r.title ? (
+                    <Text style={styles.reviewText} numberOfLines={2}>
+                      {r.body || r.title}
+                    </Text>
+                  ) : null}
+                  <Text style={styles.reviewWhen}>{timeAgo(r.created_at, now, t)}</Text>
+                  <Pressable
+                    onPress={() =>
+                      router.push({
+                        pathname: '/write-review',
+                        params: {
+                          locationId: r.location_id,
+                          locationName: r.location_name,
+                          locationKind: r.location_kind,
+                          image: r.location_image_url ?? '',
+                          category: r.location_category_slug ?? '',
+                          reviewId: r.id,
+                          rating: String(r.rating),
+                          title: r.title ?? '',
+                          body: r.body ?? '',
+                        },
+                      })
+                    }
+                    accessibilityRole="button"
+                    accessibilityLabel={t('redesign.editReview')}
+                    style={styles.reviewEdit}>
+                    <PencilIcon color="#FFFFFF" size={18} />
+                  </Pressable>
                 </View>
-                <View style={styles.reviewMeta}>
-                  <StarRow rating={r.rating} size={15} color={palette.accent} />
-                  <Text style={[styles.small, { color: palette.textMuted }]}>{t('redesign.youGave', { count: r.rating })}</Text>
-                </View>
-                {r.title ? <Text style={[styles.reviewTitle, { color: palette.text }]}>{r.title}</Text> : null}
-                {r.body ? (
-                  <Text style={[styles.body, { color: palette.text }]} numberOfLines={3}>
-                    {r.body}
-                  </Text>
-                ) : null}
-                <Text style={[styles.small, { color: palette.textMuted }]}>{dateFmt(r.created_at, true)}</Text>
               </Pressable>
             ))}
           </View>
@@ -870,11 +896,13 @@ const styles = StyleSheet.create({
   cell: { width: '47.5%', flexGrow: 1, maxWidth: '50%' },
   groupTitle: { paddingHorizontal: 16, fontSize: 17, lineHeight: 24, fontFamily: Fonts.bold, letterSpacing: -0.2 },
   rows: { paddingHorizontal: 16, gap: 10 },
-  reviewCard: { borderRadius: 18, padding: 15, gap: 6 },
-  reviewHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  reviewPlace: { flex: 1, fontSize: 16, fontFamily: Fonts.bold },
-  reviewMeta: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  reviewTitle: { fontSize: 15, fontFamily: Fonts.semibold },
+  reviewCard: { borderRadius: 18, overflow: 'hidden', flexDirection: 'row', minHeight: 138 },
+  reviewImage: { width: 112 },
+  reviewBody: { flex: 1, minWidth: 0, paddingTop: 13, paddingRight: 14, paddingBottom: 13, paddingLeft: 15, gap: 6 },
+  reviewPlace: { paddingRight: 30, color: '#FFFFFF', fontSize: 16, lineHeight: 20, fontFamily: Fonts.bold, letterSpacing: -0.2 },
+  reviewText: { color: '#FFFFFF', fontSize: 14, lineHeight: 19, fontFamily: Fonts.regular },
+  reviewWhen: { marginTop: 'auto', color: 'rgba(255,255,255,0.85)', fontSize: 13, lineHeight: 17, fontFamily: Fonts.regular },
+  reviewEdit: { position: 'absolute', right: 0, top: 0, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   body: { fontSize: 15, lineHeight: 21, fontFamily: Fonts.regular },
   bodyStrong: { fontSize: 15, lineHeight: 21, fontFamily: Fonts.semibold },
   small: { fontSize: 13, lineHeight: 18, fontFamily: Fonts.regular },

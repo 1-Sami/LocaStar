@@ -1888,7 +1888,18 @@
     "editProfile": "Edit profile",
     "resetFilters": "Reset",
     "showResults_one": "Show 1 result",
-    "showResults_other": "Show {{formatted}} results"
+    "showResults_other": "Show {{formatted}} results",
+    "agoToday": "Today",
+    "agoDays_one": "{{count}} day ago",
+    "agoDays_other": "{{count}} days ago",
+    "agoWeeks_one": "{{count}} week ago",
+    "agoWeeks_other": "{{count}} weeks ago",
+    "agoMonths_one": "{{count}} month ago",
+    "agoMonths_other": "{{count}} months ago",
+    "agoYears_one": "{{count}} year ago",
+    "agoYears_other": "{{count}} years ago",
+    "editReview": "Edit review",
+    "levelNamed": "{{name}}, level {{count}}"
   },
   "badges": {
     "firstOnTheMap": {

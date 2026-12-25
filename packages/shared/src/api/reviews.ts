@@ -14,6 +14,8 @@ export type Review = {
   author_avatar_url: string | null;
   /** Ambassador or LocaStar staff, for the seal on the author's picture. */
   author_mark: PublicMark | null;
+  /** The badges the author chose for their picture (redesign), shown under the name. */
+  author_badges: string[];
   likeCount: number;
   likedByMe: boolean;
   photos: string[];
@@ -26,7 +28,7 @@ type ReviewRow = {
   title: string | null;
   body: string | null;
   created_at: string;
-  profiles: { username: string | null; display_name: string | null; avatar_url: string | null; role: UserRole | null } | null;
+  profiles: { username: string | null; display_name: string | null; avatar_url: string | null; role: UserRole | null; featured_badges: string[] | null } | null;
   review_likes: { count: number }[];
   review_photos: { storage_path: string; hidden_at: string | null; removed_at: string | null }[];
 };
@@ -39,7 +41,7 @@ export async function fetchReviews(
   const { data, error } = await client
     .from("reviews")
     .select(
-      "id, user_id, rating, title, body, created_at, profiles(username, display_name, avatar_url, role), review_likes(count), review_photos(storage_path, hidden_at, removed_at)"
+      "id, user_id, rating, title, body, created_at, profiles(username, display_name, avatar_url, role, featured_badges), review_likes(count), review_photos(storage_path, hidden_at, removed_at)"
     )
     .eq("location_id", locationId)
     .eq("status", "visible")
@@ -81,6 +83,7 @@ export async function fetchReviews(
       : DELETED_ACCOUNT_NAME,
     author_avatar_url: row.profiles?.avatar_url ?? null,
     author_mark: markForRole(row.profiles?.role),
+    author_badges: row.profiles?.featured_badges ?? [],
     likeCount: row.review_likes?.[0]?.count ?? 0,
     likedByMe: likedReviewIds.has(row.id),
     /*

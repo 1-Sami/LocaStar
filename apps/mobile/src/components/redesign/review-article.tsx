@@ -3,18 +3,20 @@ import { Image } from 'expo-image';
 import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { LevelBadge } from '@/components/level-badge';
 import { WithSeal } from '@/components/seal';
 import { Fonts } from '@/constants/design';
 import { usePalette } from '@/hooks/use-palette';
 
+import { BADGE_ART } from './badge-art';
+import { BadgeArt, LevelShield } from './badge-parts';
 import { HeartIcon, MoreIcon, StarRow } from './icons';
 
 /*
  * One review on a place or event page (mockup: Place, the review cards).
  *
- * The level badge is 1.3.x's for now: the mockup's new shields arrive with the
- * redesigned badges and levels.
+ * Beside the name, the author's level as its shield alone; under it, the
+ * badges they chose for their picture, overlapping a little (mockup). Badge
+ * names from the old system are skipped: they have no picture any more.
  */
 
 const AVATAR_COLORS = ['#723E5A', '#1E2947', '#3A5B50', '#594B26', '#69316B', '#623D21', '#214A5C'];
@@ -45,6 +47,7 @@ type Props = {
 export function ReviewArticle({ review, reply, organisationName, level, onToggleLike, onMore, onOpenPhoto }: Props) {
   const palette = usePalette();
   const { t, i18n } = useTranslation();
+  const badges = review.author_badges.filter((b) => BADGE_ART[b]).slice(0, 3);
 
   return (
     <View style={[styles.card, { backgroundColor: palette.surfaceSubtle }]}>
@@ -63,8 +66,21 @@ export function ReviewArticle({ review, reply, organisationName, level, onToggle
             <Text numberOfLines={1} style={[styles.name, { color: palette.text }]}>
               {review.author_name ?? t('redesign.formerUser')}
             </Text>
-            {review.user_id && <LevelBadge level={level} />}
+            {review.user_id && level && (
+              <View accessible accessibilityRole="image" accessibilityLabel={t('redesign.levelNamed', { name: t(`levels.l${level.number}`), count: level.number })}>
+                <LevelShield number={level.number} size={23} />
+              </View>
+            )}
           </View>
+          {badges.length > 0 && (
+            <View style={styles.badges} accessible accessibilityLabel={badges.map((b) => t(`badges.${b}.name`)).join(', ')}>
+              {badges.map((b, i) => (
+                <View key={b} style={[styles.badgeRing, { borderColor: palette.surfaceSubtle, marginLeft: i ? -5 : 0 }]}>
+                  <BadgeArt id={b} size={20} />
+                </View>
+              ))}
+            </View>
+          )}
         </View>
       </View>
 
@@ -123,7 +139,9 @@ const styles = StyleSheet.create({
   avatar: { width: 56, height: 56, borderRadius: 13, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   initial: { color: '#FFFFFF', fontSize: 23, fontFamily: Fonts.bold },
   who: { flex: 1, minWidth: 0, gap: 4 },
-  nameLine: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  nameLine: { flexDirection: 'row', alignItems: 'center', gap: 7, minHeight: 27 },
+  badges: { flexDirection: 'row', alignItems: 'center', marginTop: -2 },
+  badgeRing: { borderWidth: 1.5, borderRadius: 12 },
   name: { flexShrink: 1, fontSize: 16, lineHeight: 22, fontFamily: Fonts.semibold },
   meta: { flexDirection: 'row', alignItems: 'center', gap: 9 },
   date: { fontSize: 13, lineHeight: 18, fontFamily: Fonts.regular },

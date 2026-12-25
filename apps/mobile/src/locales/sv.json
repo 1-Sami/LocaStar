@@ -1888,7 +1888,18 @@
     "editProfile": "Redigera profilen",
     "resetFilters": "Återställ",
     "showResults_one": "Visa 1 resultat",
-    "showResults_other": "Visa {{formatted}} resultat"
+    "showResults_other": "Visa {{formatted}} resultat",
+    "agoToday": "I dag",
+    "agoDays_one": "För {{count}} dag sedan",
+    "agoDays_other": "För {{count}} dagar sedan",
+    "agoWeeks_one": "För {{count}} vecka sedan",
+    "agoWeeks_other": "För {{count}} veckor sedan",
+    "agoMonths_one": "För {{count}} månad sedan",
+    "agoMonths_other": "För {{count}} månader sedan",
+    "agoYears_one": "För {{count}} år sedan",
+    "agoYears_other": "För {{count}} år sedan",
+    "editReview": "Redigera recensionen",
+    "levelNamed": "{{name}}, nivå {{count}}"
   },
   "badges": {
     "firstOnTheMap": {
