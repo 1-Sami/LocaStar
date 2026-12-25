@@ -137,6 +137,8 @@ function ThemedNavigation() {
           <Stack.Screen name="lists/index" options={{ headerTitle: () => <ScreenTitle titleKey="myLists" /> }} />
           <Stack.Screen name="lists/[id]" options={{ title: t('nav.list') }} />
           <Stack.Screen name="friends" options={{ headerTitle: () => <ScreenTitle titleKey="friends" /> }} />
+          {/* A sheet over Profile (mockup: ProfileMenu); profile-menu.tsx draws the scrim and sheet. */}
+          <Stack.Screen name="profile-menu" options={{ presentation: 'transparentModal', animation: 'slide_from_bottom', headerShown: false }} />
           <Stack.Screen name="achievements" options={{ headerTitle: () => <ScreenTitle titleKey="achievements" /> }} />
           <Stack.Screen name="notifications" options={{ headerTitle: () => <ScreenTitle titleKey="notifications" /> }} />
         </Stack>

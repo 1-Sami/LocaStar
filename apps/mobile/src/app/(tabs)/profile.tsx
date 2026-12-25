@@ -46,6 +46,7 @@ import { LetterTile } from '@/components/redesign/private-event';
 import {
   BellIcon,
   BookmarkIcon,
+  ChevronDownIcon,
   ChevronRightIcon,
   DirectionsIcon,
   HeartIcon,
@@ -554,23 +555,27 @@ export default function ProfileScreen() {
             )}
             <SquareAvatar url={avatarUrl} size={94} mark={markForRole(myRole)} />
             <View style={styles.headerText}>
-              <Text style={[styles.name, { color: palette.text }]} numberOfLines={1}>
-                {username ?? ''}
-              </Text>
+              {/* Name and the chevron that says the menu opens (mockup: Profile). */}
+              <View style={styles.nameRow}>
+                <Text style={[styles.name, { color: palette.text }]} numberOfLines={1}>
+                  {username ?? ''}
+                </Text>
+                <ChevronDownIcon color={palette.text} size={18} />
+              </View>
               {myLevel && (
                 <>
                   <View style={styles.levelRow}>
-                    <LevelShield number={myLevel.number} size={18} />
+                    <LevelShield number={myLevel.number} size={29} />
                     <Text style={[styles.levelName, { color: palette.accentText }]}>{t(`levels.l${myLevel.number}`)}</Text>
                   </View>
                   <View style={[styles.bar, { backgroundColor: palette.track }]}>
                     <View style={[styles.barFill, { width: `${Math.round(myLevel.fraction * 100)}%`, backgroundColor: palette.accent }]} />
                   </View>
-                  {myLevel.next && (
-                    <Text style={[styles.small, { color: palette.textMuted }]}>
-                      {t('redesign.toLevel', { count: myLevel.pointsToNext, level: t(`levels.l${myLevel.next.number}`) })}
-                    </Text>
-                  )}
+                  <Text style={[styles.small, { color: palette.textMuted }]}>
+                    {myLevel.next
+                      ? t('redesign.toLevel', { count: myLevel.pointsToNext, level: t(`levels.l${myLevel.next.number}`) })
+                      : t('redesign.highestLevel')}
+                  </Text>
                 </>
               )}
             </View>
@@ -828,12 +833,13 @@ const styles = StyleSheet.create({
   menuText: { flex: 1, fontSize: 16, fontFamily: Fonts.semibold },
   header: { flexDirection: 'row', alignItems: 'flex-start', paddingTop: 14, paddingRight: 8, paddingBottom: 18, paddingLeft: 16 },
   headerPress: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 18, minWidth: 0 },
-  headerText: { flex: 1, minWidth: 0, gap: 5 },
+  headerText: { flex: 1, minWidth: 0, gap: 6 },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   badgeColumn: { width: 36, height: 94, marginRight: -8, borderRadius: 18, alignItems: 'center', justifyContent: 'center', gap: 4 },
-  name: { fontSize: 22, lineHeight: 28, fontFamily: Fonts.bold, letterSpacing: -0.4 },
-  levelRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  name: { fontSize: 24, lineHeight: 28, fontFamily: Fonts.bold, letterSpacing: -0.5, flexShrink: 1 },
+  levelRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   levelName: { fontSize: 15, lineHeight: 22, fontFamily: Fonts.bold },
-  bar: { width: 152, height: 5, borderRadius: 3, overflow: 'hidden' },
+  bar: { width: 168, height: 6, borderRadius: 3, overflow: 'hidden' },
   barFill: { height: '100%', borderRadius: 3 },
   bell: { width: 48, height: 48, marginTop: -10, alignItems: 'center', justifyContent: 'center' },
   bellCount: {
