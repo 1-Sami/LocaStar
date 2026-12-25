@@ -714,3 +714,15 @@ export async function fetchSavedLists(client: SupabaseClient, userId: string): P
     ownerDisplayName: row.owner?.display_name ?? null,
   }));
 }
+
+/** One list's likes and whether the viewer is among them, for the list page's heart. */
+export async function fetchListLikes(
+  client: SupabaseClient,
+  listId: string,
+  viewerId: string | null
+): Promise<{ count: number; likedByMe: boolean }> {
+  const { data, error } = await client.from("list_likes").select("user_id").eq("list_id", listId);
+  if (error) throw error;
+  const rows = (data ?? []) as { user_id: string }[];
+  return { count: rows.length, likedByMe: viewerId !== null && rows.some((r) => r.user_id === viewerId) };
+}

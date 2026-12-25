@@ -319,6 +319,7 @@ export {
   renameList,
   setListVisibility,
   setListLiked,
+  fetchListLikes,
   fetchListItems,
   fetchListMeta,
   addLocationToList,

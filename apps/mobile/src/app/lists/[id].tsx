@@ -1,13 +1,17 @@
 import {
   DELETED_ACCOUNT_NAME,
   deleteList,
+  deleteListShare,
   fetchListItems,
+  fetchListLikes,
   fetchListMeta,
   fetchListSavedState,
   fetchListShareRecipients,
+  removeList,
   removeLocationFromList,
   renameList,
   reportList,
+  setListLiked,
   setListSaved,
   setListVisibility,
   shareList,
@@ -15,683 +19,554 @@ import {
   type ListMeta,
   type ListShareRecipient,
 } from '@locastar/shared';
-import { Ionicons } from '@expo/vector-icons';
+import { Image } from 'expo-image';
+import { LinearGradient } from 'expo-linear-gradient';
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Switch, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import Svg, { Path } from 'react-native-svg';
 
-import { LocationPhoto } from '@/components/location-photo';
-import { ReportModal } from '@/components/report-modal';
-import { useBlockAndReport } from '@/lib/block-and-report';
+import { Input, SwitchRow } from '@/components/redesign/form';
+import {
+  BlockIcon,
+  BookmarkIcon,
+  DirectionsIcon,
+  FlagIcon,
+  HeartIcon,
+  MoreIcon,
+  PencilIcon,
+  PinIcon,
+  ShareIcon,
+  StarIcon,
+  TrashIcon,
+} from '@/components/redesign/icons';
+import { LetterTile } from '@/components/redesign/private-event';
+import { tileColor } from '@/components/redesign/place-tile';
+import { ReportSheet } from '@/components/redesign/report-sheet';
+import { ConfirmDialog, Sheet, SheetButton, SheetRow, SheetSection, useSheetHandoff } from '@/components/redesign/sheet';
+import { Toast } from '@/components/redesign/toast';
 import { ShareModal } from '@/components/share-modal';
-import { StarRating } from '@/components/star-rating';
-import { SheetRoot } from '@/components/sheet-root';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Colors, MaxContentWidth, Spacing } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
+import { Fonts } from '@/constants/design';
+import { usePalette } from '@/hooks/use-palette';
 import { useAuth } from '@/lib/auth-context';
-import { supabase } from '@/lib/supabase';
-import { confirmAsync } from '@/lib/confirm';
+import { useBlockAndReport } from '@/lib/block-and-report';
+import { categoryLabel } from '@/lib/categories';
+import { openDirections } from '@/lib/directions';
 import { useSharedProfile } from '@/lib/profile-context';
+import { supabase } from '@/lib/supabase';
 
-function formatListDate(iso: string): string {
-  return new Date(iso).toLocaleDateString(undefined, {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-  });
-}
+type Ask = 'delete' | 'private' | 'modDelete' | null;
 
-function sameDay(a: string, b: string): boolean {
-  return formatListDate(a) === formatListDate(b);
-}
-export default function ListDetailScreen() {
-  const { t } = useTranslation();
-  const { id, name, shared, isPublic: isPublicParam } = useLocalSearchParams<{
-    id: string;
-    name?: string;
-    shared?: string;
-    isPublic?: string;
-  }>();
+const LIST_COLOURS = ['#1E2947', '#3A2A4F', '#1F3D3B', '#4A2A23'];
+const colourFor = (id: string) => {
+  let h = 0;
+  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) | 0;
+  return LIST_COLOURS[Math.abs(h) % LIST_COLOURS.length];
+};
+
+/*
+ * A list (mockup: ListMine, ListOther and their sheets). Yours: Edit (name,
+ * Public switch, remove places, delete), Share, and who it is shared with.
+ * Someone else's: Like, Save, Share, and a menu to report or block; staff
+ * may remove it (restorable for 30 days, 0192).
+ */
+export default function ListScreen() {
+  const { t, i18n } = useTranslation();
+  const { id, name: nameParam } = useLocalSearchParams<{ id: string; name?: string }>();
   const router = useRouter();
-  const theme = useTheme();
+  const palette = usePalette();
   const { session } = useAuth();
   const { isModerator } = useSharedProfile();
+  const blockAndReport = useBlockAndReport();
+  const handoff = useSheetHandoff();
 
   const [items, setItems] = useState<ListItemLocation[]>([]);
   const [meta, setMeta] = useState<ListMeta | null>(null);
   const [loading, setLoading] = useState(true);
-  const [busyLocationId, setBusyLocationId] = useState<string | null>(null);
-  const [shareVisible, setShareVisible] = useState(false);
-  const [listName, setListName] = useState(name ?? 'List');
-  const [renameVisible, setRenameVisible] = useState(false);
-  const [renameInput, setRenameInput] = useState('');
-  const [renaming, setRenaming] = useState(false);
-  const [renameError, setRenameError] = useState<string | null>(null);
-  const [isPublic, setIsPublic] = useState(isPublicParam === '1');
-  const [visibilitySaving, setVisibilitySaving] = useState(false);
-  const [shareRecipients, setShareRecipients] = useState<ListShareRecipient[]>([]);
-  const [isSaved, setIsSaved] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
+  const [recipients, setRecipients] = useState<ListShareRecipient[]>([]);
+  const [likes, setLikes] = useState<{ count: number; likedByMe: boolean }>({ count: 0, likedByMe: false });
+  const [saved, setSaved] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+  const hideToast = useCallback(() => setToast(null), []);
 
-  /*
-   * Every screen that links here passes shared:'1' whenever the list came
-   * from a "public"/"shared" section — including your own list, if you made
-   * it public. That made your own list open read-only, looking like someone
-   * else's. Route params are only a hint for the first paint, before the
-   * list's real owner has loaded; once fetchListMeta resolves, the actual
-   * owner id decides, overriding whatever the caller guessed.
-   */
-  const [reportVisible, setReportVisible] = useState(false);
-  const blockAndReport = useBlockAndReport();
+  const [editing, setEditing] = useState(false);
+  const [draftName, setDraftName] = useState('');
+  const [removing, setRemoving] = useState<Set<string>>(new Set());
+  const [ask, setAsk] = useState<Ask>(null);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [peopleOpen, setPeopleOpen] = useState(false);
+  const [unsharing, setUnsharing] = useState<Set<string>>(new Set());
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
 
-  const isOwner = meta ? meta.ownerId === session?.user?.id : null;
-
-  const handleOpenListReport = () => {
-    if (!session) {
-      router.push('/sign-in');
-      return;
-    }
-    setReportVisible(true);
-  };
-
-  const handleBlockListOwner = async () => {
-    if (!session) {
-      router.push('/sign-in');
-      return;
-    }
-    if (!meta?.ownerId) return;
-    const blocked = await blockAndReport(
-      meta.ownerId,
-      meta.ownerUsername ?? meta.ownerDisplayName,
-      { kind: 'list', listId: meta.id }
-    );
-    // Nothing left to look at once its author is blocked — the list itself is
-    // the thing that was objected to.
-    if (blocked) router.back();
-  };
-  const isSharedView = isOwner === null ? shared === '1' : !isOwner;
-
-  // Only meaningful on someone else's list — you can't "save" your own.
-  const reloadSavedState = useCallback(() => {
-    if (!id || !isSharedView || !session) return;
-    fetchListSavedState(supabase, id, session.user.id)
-      .then(setIsSaved)
-      .catch((err) => {
-        // Only decides which way the Save control points; it corrects itself
-        // on the next load.
-        console.error('Failed to load the saved state', err);
-      });
-  }, [id, isSharedView, session]);
-
-  const handleToggleSaved = () => {
-    if (!session) {
-      router.push('/sign-in');
-      return;
-    }
-    const next = !isSaved;
-    setIsSaved(next);
-    setListSaved(supabase, id, session.user.id, next).catch(() => setIsSaved(!next));
-  };
+  const me = session?.user.id ?? null;
+  const isOwner = meta ? meta.ownerId === me : false;
 
   const reload = useCallback(() => {
     if (!id) return;
-    setLoading(true);
     setLoadFailed(false);
-    fetchListItems(supabase, id)
-      .then(setItems)
+    Promise.all([fetchListItems(supabase, id), fetchListMeta(supabase, id)])
+      .then(([rows, m]) => {
+        setItems(rows);
+        setMeta(m);
+      })
       .catch((err) => {
-        // Emptying renders "No places in this list yet", which is a claim about
-        // someone's list rather than about the request that failed.
+        // Not an empty list: that would say its places were gone.
         console.error('Failed to load the list', err);
-        setItems([]);
         setLoadFailed(true);
       })
       .finally(() => setLoading(false));
-    fetchListMeta(supabase, id)
-      .then(setMeta)
-      .catch((err) => {
-        console.error('Failed to load the list details', err);
-        setMeta(null);
-      });
-  }, [id]);
-
-  const reloadShareRecipients = useCallback(() => {
-    if (!id || isSharedView) return;
-    fetchListShareRecipients(supabase, id)
-      .then(setShareRecipients)
-      .catch((err) => {
-        console.error('Failed to load who this list is shared with', err);
-        setShareRecipients([]);
-      });
-  }, [id, isSharedView]);
+    fetchListLikes(supabase, id, me)
+      .then(setLikes)
+      .catch(() => {});
+    if (me) {
+      fetchListSavedState(supabase, id, me).then(setSaved).catch(() => {});
+      fetchListShareRecipients(supabase, id).then(setRecipients).catch(() => setRecipients([]));
+    }
+  }, [id, me]);
 
   useFocusEffect(
     useCallback(() => {
       reload();
-      reloadShareRecipients();
-      reloadSavedState();
-    }, [reload, reloadShareRecipients, reloadSavedState])
+    }, [reload])
   );
 
-  const handleRemove = async (locationId: string) => {
-    const confirmed = await confirmAsync(t('listDetail.removeTitle'), t('listDetail.removeBody'));
-    if (!confirmed) return;
-    setBusyLocationId(locationId);
-    try {
-      await removeLocationFromList(supabase, id, locationId);
-      setItems((current) => current.filter((item) => item.locationId !== locationId));
-    } finally {
-      setBusyLocationId(null);
+  const requireSignIn = () => {
+    if (!session) {
+      router.push('/sign-in');
+      return true;
     }
+    return false;
   };
 
-  const handleDeleteList = async () => {
-    const confirmed = await confirmAsync(
-      t('listDetail.deleteTitle'),
-      t('listDetail.deleteBody')
-    );
-    if (!confirmed) return;
-    await deleteList(supabase, id);
-    router.back();
+  const toggleLike = () => {
+    if (requireSignIn() || !me) return;
+    const next = !likes.likedByMe;
+    setLikes((l) => ({ count: l.count + (next ? 1 : -1), likedByMe: next }));
+    setListLiked(supabase, id, me, next).catch(() => reload());
   };
 
-  // Deleting somebody else's list is a moderation action, so it says so, and
-  // it's recorded in the moderation log by a database trigger either way.
-  const handleModeratorDeleteList = async () => {
-    const confirmed = await confirmAsync(
-      t('listDetail.moderatorDeleteTitle'),
-      t('listDetail.moderatorDeleteBody'),
-      t('common.delete')
-    );
-    if (!confirmed) return;
-    await deleteList(supabase, id);
-    router.back();
+  const toggleSaved = () => {
+    if (requireSignIn() || !me) return;
+    const next = !saved;
+    setSaved(next);
+    setListSaved(supabase, id, me, next).catch(() => setSaved(!next));
   };
 
-  const handleShareList = async (recipientId: string) => {
-    if (!session) return;
-    await shareList(supabase, id, session.user.id, recipientId);
-    reloadShareRecipients();
+  const startEdit = () => {
+    setDraftName(meta?.name ?? '');
+    setRemoving(new Set());
+    setEditing(true);
   };
 
-  const handleToggleVisibility = async (value: boolean) => {
-    setIsPublic(value);
-    setVisibilitySaving(true);
+  // Removals wait for Done, so Undo in the row costs nothing.
+  const finishEdit = async () => {
+    const trimmed = draftName.trim();
     try {
-      await setListVisibility(supabase, id, value);
+      if (meta && trimmed && trimmed !== meta.name) await renameList(supabase, id, trimmed);
+      for (const locationId of removing) await removeLocationFromList(supabase, id, locationId);
     } catch {
-      setIsPublic(!value);
-    } finally {
-      setVisibilitySaving(false);
+      setToast(t('common.somethingWentWrong'));
     }
+    setEditing(false);
+    reload();
   };
 
-  const handleOpenRename = () => {
-    setRenameInput(listName);
-    setRenameError(null);
-    setRenameVisible(true);
+  const setPublic = async (value: boolean) => {
+    if (!meta) return;
+    if (!value) {
+      setAsk('private');
+      return;
+    }
+    setMeta({ ...meta, isPublic: true });
+    await setListVisibility(supabase, id, true).catch(() => setMeta({ ...meta, isPublic: false }));
   };
 
-  const handleRename = async () => {
-    const trimmed = renameInput.trim();
-    if (!trimmed) return;
-    setRenaming(true);
-    setRenameError(null);
+  const confirmAsk = async () => {
+    const a = ask;
+    setAsk(null);
     try {
-      await renameList(supabase, id, trimmed);
-      setListName(trimmed);
-      setRenameVisible(false);
+      if (a === 'private' && meta) {
+        setMeta({ ...meta, isPublic: false });
+        await setListVisibility(supabase, id, false);
+      } else if (a === 'delete') {
+        await deleteList(supabase, id);
+        router.back();
+      } else if (a === 'modDelete') {
+        // A moderator's removal is restorable for 30 days (0192), not a hard delete.
+        await removeList(supabase, id, null);
+        router.back();
+      }
     } catch {
-      setRenameError(t('listDetail.renameError'));
-    } finally {
-      setRenaming(false);
+      setToast(t('common.somethingWentWrong'));
+      reload();
     }
   };
+
+  const closePeople = () => {
+    const gone = recipients.filter((r) => unsharing.has(r.shareId));
+    setPeopleOpen(false);
+    setUnsharing(new Set());
+    if (gone.length === 0) return;
+    Promise.all(gone.map((r) => deleteListShare(supabase, r.shareId)))
+      .catch(() => setToast(t('common.somethingWentWrong')))
+      .finally(reload);
+  };
+
+  const ownerName = meta ? (meta.ownerUsername ?? meta.ownerDisplayName ?? DELETED_ACCOUNT_NAME) : '';
+  const dateFmt = (iso: string) =>
+    new Date(iso).toLocaleDateString(i18n.language === 'sv' ? 'sv-SE' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  const colour = colourFor(id ?? '');
+  const shown = editing ? items : items.filter((i) => !removing.has(i.locationId));
+  const [main, ...side] = items.slice(0, 3);
+  const recipientName = (r: ListShareRecipient) => r.recipientUsername ?? r.recipientDisplayName ?? t('guests.someone');
+  const stillShared = recipients.filter((r) => !unsharing.has(r.shareId)).length;
+
+  const pill = (icon: React.ReactNode, text: string, onPress?: () => void, on?: boolean) => (
+    <Pressable
+      disabled={!onPress}
+      onPress={onPress}
+      accessibilityRole={onPress ? 'button' : undefined}
+      style={[styles.pill, { backgroundColor: on ? '#FFFFFF' : 'rgba(255,255,255,0.17)' }]}>
+      {icon}
+      <Text style={[styles.pillText, { color: on ? colour : '#FFFFFF' }]}>{text}</Text>
+    </Pressable>
+  );
 
   return (
-    <ThemedView style={styles.container}>
+    <View style={[styles.screen, { backgroundColor: palette.background }]}>
       <Stack.Screen
         options={{
-          headerTitle: () => (
-            <View style={styles.headerTitleRow}>
-              <ThemedText type="default" style={styles.headerTitleText} numberOfLines={1}>
-                {listName}
-              </ThemedText>
-              {!isSharedView && (
-                <Pressable style={styles.headerPencilButton} onPress={handleOpenRename} hitSlop={8}>
-                  <Ionicons name="pencil" size={14} color="#000000" />
-                </Pressable>
-              )}
-            </View>
-          ),
+          title: meta?.name ?? nameParam ?? '',
           headerRight: () =>
-            isSharedView ? (
-              <View style={styles.headerActions}>
-                <Pressable style={styles.headerSaveButton} onPress={handleToggleSaved} hitSlop={8}>
-                  <Ionicons
-                    name={isSaved ? 'bookmark' : 'bookmark-outline'}
-                    size={18}
-                    color={isSaved ? '#F5C242' : theme.text}
-                  />
+            meta && !editing ? (
+              isOwner ? (
+                <Pressable onPress={startEdit} accessibilityRole="button" hitSlop={8} style={styles.headerButton}>
+                  <PencilIcon color={palette.text} size={20} />
+                  <Text style={[styles.headerButtonText, { color: palette.text }]}>{t('common.edit')}</Text>
                 </Pressable>
-                {isModerator && (
-                  <Pressable
-                    style={styles.headerDeleteButton}
-                    onPress={handleModeratorDeleteList}
-                    accessibilityLabel={t('listDetail.moderatorDeleteLabel')}
-                    hitSlop={8}>
-                    <Ionicons name="trash-outline" size={16} color="#ffffff" />
-                  </Pressable>
-                )}
-              </View>
-            ) : (
-              <View style={styles.headerActions}>
-                {/*
-                  Straight to Search, and no further. Adding a place to a list
-                  already works from the place itself, so this only has to
-                  close the gap that was actually missing: standing in a list
-                  with no way to go and find the next one.
-                */}
-                <Pressable
-                  style={[styles.headerAddButton, { backgroundColor: theme.primary }]}
-                  onPress={() => router.push('/search')}
-                  accessibilityRole="button"
-                  accessibilityLabel={t('listDetail.addPlacesLabel')}
-                  hitSlop={8}>
-                  <Ionicons name="add" size={20} color="#ffffff" />
+              ) : (
+                <Pressable onPress={() => setMenuOpen(true)} accessibilityRole="button" accessibilityLabel={t('redesign.more')} hitSlop={8}>
+                  <MoreIcon color={palette.text} />
                 </Pressable>
-                <Pressable style={styles.headerDeleteButton} onPress={handleDeleteList} hitSlop={8}>
-                  <Ionicons name="trash-outline" size={16} color="#ffffff" />
-                </Pressable>
-              </View>
-            ),
+              )
+            ) : editing ? (
+              <Pressable onPress={() => void finishEdit()} accessibilityRole="button" hitSlop={8}>
+                <Text style={[styles.headerButtonText, { color: palette.tealBright }]}>{t('redesign.done')}</Text>
+              </Pressable>
+            ) : null,
         }}
       />
-      <SafeAreaView style={styles.safeArea} edges={['bottom']}>
+      <SafeAreaView edges={['bottom']} style={styles.screen}>
         {loading ? (
-          <ActivityIndicator style={styles.loadingIndicator} />
+          <ActivityIndicator color={palette.textMuted} style={{ marginTop: 40 }} />
+        ) : loadFailed || !meta ? (
+          <Text style={[styles.body, styles.center, { color: palette.textMuted, marginTop: 40 }]}>{t('common.somethingWentWrong')}</Text>
         ) : (
-          <ScrollView contentContainerStyle={styles.content}>
-            {meta && (
-              <View style={styles.attribution}>
-                <ThemedText type="smallBold" themeColor="textSecondary">
-                  by {meta.ownerUsername ?? meta.ownerDisplayName ?? DELETED_ACCOUNT_NAME}
-                </ThemedText>
-                <ThemedText type="small" themeColor="textSecondary">
-                  {t('listDetail.created', { date: formatListDate(meta.createdAt) })}
-                  {/* Only worth a second date once it differs — otherwise every
-                      untouched list reads "Created X · Updated X". */}
-                  {!sameDay(meta.createdAt, meta.updatedAt) &&
-                    t('listDetail.updatedSuffix', { date: formatListDate(meta.updatedAt) })}
-                </ThemedText>
-                {/* A list is somebody's words — a name and a description on a
-                    public screen — and until now it was the one kind of
-                    content with no way to complain about it and no way to
-                    stop seeing who wrote it. Hidden on your own list, where
-                    both would be meaningless. */}
-                {!isOwner && meta.ownerId && (
-                  <View style={styles.safetyRow}>
-                    <Pressable onPress={handleOpenListReport} hitSlop={8} style={styles.safetyAction}>
-                      <Ionicons name="flag-outline" size={14} color={theme.textSecondary} />
-                      <ThemedText type="small" themeColor="textSecondary">
-                        {t('common.report')}
-                      </ThemedText>
-                    </Pressable>
-                    <Pressable onPress={handleBlockListOwner} hitSlop={8} style={styles.safetyAction}>
-                      <Ionicons name="ban-outline" size={14} color={theme.textSecondary} />
-                      <ThemedText type="small" themeColor="textSecondary">
-                        {t('safety.blockUser')}
-                      </ThemedText>
-                    </Pressable>
-                  </View>
-                )}
-              </View>
-            )}
-            {loadFailed ? (
-              <ThemedText type="default" themeColor="textSecondary" style={styles.emptyText}>
-                {t('common.somethingWentWrong')}
-              </ThemedText>
-            ) : items.length === 0 ? (
-              <ThemedText type="default" themeColor="textSecondary" style={styles.emptyText}>
-                {t('listDetail.empty')}
-              </ThemedText>
-            ) : (
-              items.map((item) => (
-                <ThemedView key={item.locationId} type="backgroundElement" style={styles.card}>
-                  {/*
-                    The whole card opens the place, not just its name.
-
-                    The Pressable used to wrap the title text alone, so the
-                    stars, the note, the photo and every bit of padding around
-                    them did nothing — the one live target was the width of the
-                    words, and there was no way to tell by looking. Remove from
-                    list stays a Pressable of its own inside; the inner one
-                    takes the touch.
-                  */}
-                  <Pressable
-                    style={({ pressed }) => [styles.cardRow, pressed && styles.cardRowPressed]}
-                    accessibilityRole="button"
-                    accessibilityLabel={item.name}
-                    onPress={() => router.push({ pathname: '/location/[id]', params: { id: item.locationId } })}>
-                    <View style={styles.cardContent}>
-                      <ThemedText type="smallBold">{item.name}</ThemedText>
-                      <View style={styles.ratingRow}>
-                        <StarRating rating={item.avgRating} size={14} />
-                        <ThemedText type="small" themeColor="textSecondary">
-                          {item.avgRating.toFixed(1)} · {item.reviewCount}{' '}
-                          {t('reviewCount.label', { count: item.reviewCount })}
-                        </ThemedText>
-                      </View>
-                      {item.note && (
-                        <ThemedText type="small" themeColor="textSecondary">
-                          {item.note}
-                        </ThemedText>
-                      )}
-                      {!isSharedView && (
-                        <Pressable
-                          onPress={() => handleRemove(item.locationId)}
-                          disabled={busyLocationId === item.locationId}
-                          style={styles.removeButton}>
-                          <ThemedText type="small" style={styles.removeButtonText}>
-                            {t('listDetail.removeFromList')}
-                          </ThemedText>
-                        </Pressable>
-                      )}
-                    </View>
-                    <LocationPhoto url={item.imageUrl} style={styles.cardImage} />
-                  </Pressable>
-                </ThemedView>
-              ))
-            )}
-
-            {!isSharedView && (
-              <>
-                <View style={styles.actionsRow}>
-                  <Pressable style={styles.shareListButton} onPress={() => setShareVisible(true)}>
-                    <ThemedText type="small" style={styles.shareListButtonText}>
-                      {t('listDetail.shareTitle')}
-                    </ThemedText>
-                  </Pressable>
-
-                  <View style={styles.visibilityInline}>
-                    <ThemedText type="default">
-                      {isPublic ? t('lists.publicList') : t('lists.privateList')}
-                    </ThemedText>
-                    <Switch
-                      value={isPublic}
-                      onValueChange={handleToggleVisibility}
-                      disabled={visibilitySaving}
-                      trackColor={{ true: Colors.light.primary }}
-                    />
-                  </View>
-                </View>
-
-                {shareRecipients.length > 0 && (
-                  <View style={styles.sharedWithSection}>
-                    <ThemedText type="small" themeColor="textSecondary">
-                      {t('listDetail.sharedWith')}
-                    </ThemedText>
-                    {shareRecipients.map((recipient) => (
-                      <ThemedText key={recipient.shareId} type="small" themeColor="textSecondary">
-                        @{recipient.recipientUsername ?? recipient.recipientDisplayName ?? 'someone'}
-                      </ThemedText>
+          <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+            {/* The header card ------------------------------------------------------ */}
+            <View style={[styles.hero, { backgroundColor: colour }]}>
+              <View style={styles.mosaic}>
+                {main ? <Image source={{ uri: main.imageUrl ?? undefined }} style={{ flex: 1.6 }} contentFit="cover" /> : <View style={{ flex: 1.6 }} />}
+                {side.length > 0 && (
+                  <View style={{ flex: 1, gap: 2 }}>
+                    {side.map((p) => (
+                      <Image key={p.locationId} source={{ uri: p.imageUrl ?? undefined }} style={{ flex: 1 }} contentFit="cover" />
                     ))}
                   </View>
                 )}
-              </>
+              </View>
+              <LinearGradient colors={['transparent', colour]} style={styles.heroFade} />
+              <View style={styles.heroText}>
+                {editing ? (
+                  <Input value={draftName} onChangeText={setDraftName} accessibilityLabel={t('redesign.listName')} placeholder={t('redesign.listName')} />
+                ) : (
+                  <Text style={styles.heroName}>{meta.name}</Text>
+                )}
+                {isOwner && !editing && (
+                  <View style={styles.visibilityRow}>
+                    <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                      {meta.isPublic ? <Path d="M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18" /> : <Path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3" />}
+                    </Svg>
+                    <Text style={styles.heroSmall}>{meta.isPublic ? t('redesign.public') : t('redesign.private')}</Text>
+                  </View>
+                )}
+                <View style={styles.ownerRow}>
+                  <LetterTile name={ownerName} id={meta.ownerId} size={22} />
+                  <Text style={styles.heroSmall}>{ownerName}</Text>
+                </View>
+                <Text style={styles.heroSmall}>{t('redesign.createdUpdated', { created: dateFmt(meta.createdAt), updated: dateFmt(meta.updatedAt) })}</Text>
+                <View style={styles.pills}>
+                  {pill(<PinIcon color="#FFFFFF" size={15} />, t('redesign.placesCount', { count: items.length - removing.size }))}
+                  {isOwner && pill(<ShareIcon color="#FFFFFF" size={15} />, t('redesign.sharedWithN', { count: recipients.length }), () => setPeopleOpen(true))}
+                  {pill(
+                    <HeartIcon color={likes.likedByMe ? '#C2335C' : '#FFFFFF'} filled={likes.likedByMe} size={15} />,
+                    t('redesign.likesCount', { count: likes.count }),
+                    isOwner ? undefined : toggleLike,
+                    likes.likedByMe
+                  )}
+                </View>
+              </View>
+            </View>
+
+            {/* Actions --------------------------------------------------------------- */}
+            {!editing && (
+              <View style={styles.actions}>
+                {!isOwner && (
+                  <Pressable onPress={toggleSaved} accessibilityRole="button" accessibilityState={{ selected: saved }} style={[styles.action, { backgroundColor: palette.surfaceRaised, borderColor: palette.border }]}>
+                    <BookmarkIcon color={saved ? palette.accent : palette.text} filled={saved} fillColor={palette.accent} size={20} />
+                    <Text style={[styles.actionText, { color: palette.text }]}>{saved ? t('redesign.savedList') : t('redesign.saveList')}</Text>
+                  </Pressable>
+                )}
+                <Pressable
+                  onPress={() => !requireSignIn() && setShareOpen(true)}
+                  accessibilityRole="button"
+                  style={[styles.action, { backgroundColor: palette.teal, borderColor: palette.teal }]}>
+                  <ShareIcon color="#FFFFFF" size={20} />
+                  <Text style={[styles.actionText, { color: '#FFFFFF' }]}>{t('location.share')}</Text>
+                </Pressable>
+              </View>
             )}
+
+            {editing && (
+              <View style={[styles.editCard, { backgroundColor: palette.surface }]}>
+                <Pressable onPress={() => router.push('/(tabs)/search')} accessibilityRole="button" style={styles.editRow}>
+                  <PinIcon color={palette.text} size={20} />
+                  <Text style={[styles.actionText, { color: palette.text }]}>{t('redesign.addAPlace')}</Text>
+                </Pressable>
+                <View style={[styles.editRow, { borderTopColor: palette.hairline, borderTopWidth: 1 }]}>
+                  <View style={{ flex: 1 }}>
+                    <SwitchRow
+                      label={t('redesign.publicList')}
+                      detail={meta.isPublic ? t('redesign.everyoneInCommunity') : t('redesign.onlyYouAndShared')}
+                      value={meta.isPublic}
+                      onChange={(v) => void setPublic(v)}
+                    />
+                  </View>
+                </View>
+                <Pressable onPress={() => setAsk('delete')} accessibilityRole="button" style={[styles.editRow, { borderTopColor: palette.hairline, borderTopWidth: 1 }]}>
+                  <TrashIcon color={palette.dangerText} size={20} />
+                  <Text style={[styles.actionText, { color: palette.dangerText }]}>{t('redesign.deleteList')}</Text>
+                </Pressable>
+              </View>
+            )}
+
+            {/* The places -------------------------------------------------------------- */}
+            <View style={{ gap: 10 }}>
+              {shown.map((item) => {
+                const off = removing.has(item.locationId);
+                return (
+                  <View key={item.locationId} style={[styles.row, { backgroundColor: tileColor(item.categorySlug ?? 'default'), opacity: off ? 0.45 : 1 }]}>
+                    <Pressable
+                      onPress={() => router.push({ pathname: '/location/[id]', params: { id: item.locationId } })}
+                      accessibilityRole="button"
+                      accessibilityLabel={item.name}
+                      style={styles.rowPress}>
+                      <Image source={{ uri: item.imageUrl ?? undefined }} style={styles.rowImage} contentFit="cover" />
+                      <View style={styles.rowText}>
+                        <Text style={styles.rowName} numberOfLines={1}>
+                          {item.name}
+                        </Text>
+                        <View style={styles.rowMeta}>
+                          <StarIcon color="#FFFFFF" size={13} />
+                          <Text style={styles.rowSmall}>
+                            {item.reviewCount > 0 ? `${item.avgRating.toFixed(1)} · ${t('redesign.reviewCount', { count: item.reviewCount })}` : t('redesign.noReviewsYet')}
+                          </Text>
+                        </View>
+                        <Text style={styles.rowSmall} numberOfLines={1}>
+                          {[categoryLabel(t, item.categorySlug ?? 'other', t('form.otherCategory')), item.city].filter(Boolean).join(' · ')}
+                        </Text>
+                      </View>
+                    </Pressable>
+                    {editing ? (
+                      <Pressable
+                        onPress={() =>
+                          setRemoving((cur) => {
+                            const next = new Set(cur);
+                            if (next.has(item.locationId)) next.delete(item.locationId);
+                            else next.add(item.locationId);
+                            return next;
+                          })
+                        }
+                        accessibilityRole="button"
+                        accessibilityLabel={off ? t('redesign.undoRemoving', { name: item.name }) : t('redesign.removeFromList', { name: item.name })}
+                        style={styles.rowAction}>
+                        <Text style={styles.rowActionText}>{off ? t('redesign.undo') : t('common.remove')}</Text>
+                      </Pressable>
+                    ) : (
+                      <Pressable
+                        onPress={() => openDirections(null, [item.name, item.city].filter(Boolean).join(', '))}
+                        accessibilityRole="button"
+                        accessibilityLabel={t('components.directions')}
+                        style={styles.rowAction}>
+                        <View style={styles.dirDisc}>
+                          <DirectionsIcon color="#FFFFFF" size={16} />
+                        </View>
+                      </Pressable>
+                    )}
+                  </View>
+                );
+              })}
+              {items.length === 0 && <Text style={[styles.body, styles.center, { color: palette.textMuted, paddingVertical: 24 }]}>{t('listDetail.empty')}</Text>}
+            </View>
           </ScrollView>
         )}
       </SafeAreaView>
 
+      {/* Someone else's list: the menu ----------------------------------------------- */}
+      <Sheet visible={menuOpen} onClose={() => setMenuOpen(false)} title={meta?.name ?? ''} onDismissed={handoff.onDismissed}>
+        <SheetRow
+          first
+          icon={<FlagIcon color={palette.text} />}
+          label={t('redesign.reportList')}
+          detail={t('redesign.tellIfWrong')}
+          onPress={() => handoff.handOff(() => setMenuOpen(false), () => !requireSignIn() && setReportOpen(true))}
+        />
+        <SheetRow
+          icon={<BlockIcon color={palette.text} />}
+          label={t('redesign.blockName', { name: ownerName })}
+          detail={t('redesign.noMoreListsFrom', { name: ownerName })}
+          onPress={() =>
+            handoff.handOff(
+              () => setMenuOpen(false),
+              async () => {
+                if (requireSignIn() || !meta) return;
+                const blocked = await blockAndReport(meta.ownerId, ownerName, { kind: 'list', listId: meta.id });
+                if (blocked) router.back();
+              }
+            )
+          }
+        />
+        {isModerator && (
+          <>
+            <SheetSection label={t('redesign.onlyForAdmins')} />
+            <SheetRow
+              first
+              danger
+              icon={<TrashIcon color={palette.dangerText} />}
+              label={t('redesign.deleteList')}
+              detail={t('redesign.removesForEveryone')}
+              onPress={() => handoff.handOff(() => setMenuOpen(false), () => setAsk('modDelete'))}
+            />
+          </>
+        )}
+      </Sheet>
+
+      {/* Who it is shared with ---------------------------------------------------------- */}
+      <Sheet visible={peopleOpen} onClose={closePeople} title={t('redesign.sharedWith')}>
+        <Text style={[styles.body, { color: palette.textMuted, marginBottom: 6 }]}>
+          {stillShared > 0 ? t('redesign.sharedWithN', { count: stillShared }) : t('redesign.notSharedAnymore')}
+        </Text>
+        {recipients.map((r) => {
+          const off = unsharing.has(r.shareId);
+          return (
+            <View key={r.shareId} style={[styles.personRow, { opacity: off ? 0.4 : 1 }]}>
+              <LetterTile name={recipientName(r)} id={r.shareId} size={40} />
+              <Text style={[styles.personName, { color: palette.text }]}>{recipientName(r)}</Text>
+              <Pressable
+                onPress={() =>
+                  setUnsharing((cur) => {
+                    const next = new Set(cur);
+                    if (next.has(r.shareId)) next.delete(r.shareId);
+                    else next.add(r.shareId);
+                    return next;
+                  })
+                }
+                accessibilityRole="button"
+                style={styles.personAction}>
+                <Text style={[styles.link, { color: off ? palette.tealBright : palette.dangerText }]}>{off ? t('redesign.undo') : t('common.remove')}</Text>
+              </Pressable>
+            </View>
+          );
+        })}
+        <View style={{ marginTop: 12 }}>
+          <SheetButton
+            label={t('redesign.shareWithMore')}
+            onPress={() => {
+              closePeople();
+              setShareOpen(true);
+            }}
+          />
+        </View>
+      </Sheet>
+
       <ShareModal
-        visible={shareVisible}
-        onClose={() => setShareVisible(false)}
-        onShare={handleShareList}
-        title={t('listDetail.shareTitle')}
+        visible={shareOpen}
+        onClose={() => setShareOpen(false)}
+        title={t('redesign.shareThisList')}
         successNoun={t('listDetail.shareSuccessNoun')}
         showNote={false}
-      />
-
-      {/* The review reasons, not the location ones. A list has no opening
-          hours and cannot be permanently closed, so "Doesn't exist", "Incorrect
-          information" and "Duplicate of another listing" are all claims about a
-          place that a moderator could only ever dismiss here. What is left —
-          spam, inappropriate content, other — is the whole of what can actually
-          be wrong with somebody's list. */}
-      <ReportModal
-        visible={reportVisible}
-        target="review"
-        title={t('safety.reportListTitle')}
-        confirmationText={t('safety.reportListConfirm')}
-        onClose={() => setReportVisible(false)}
-        onSubmit={async (reason, details) => {
-          if (!session || !meta) return;
-          await reportList(supabase, {
-            listId: meta.id,
-            reporterId: session.user.id,
-            reason,
-            details,
-          });
+        onShare={async (recipientId) => {
+          if (!me) return;
+          await shareList(supabase, id, me, recipientId);
+          reload();
         }}
       />
 
-      <Modal visible={renameVisible} animationType="slide" transparent onRequestClose={() => setRenameVisible(false)}>
-        <SheetRoot>
-          <Pressable style={StyleSheet.absoluteFill} onPress={() => setRenameVisible(false)} />
-          <ThemedView type="backgroundElement" style={styles.modalContent}>
-            <ThemedText type="subtitle" style={styles.modalTitle}>
-              {t('listDetail.renameTitle')}
-            </ThemedText>
-            <TextInput
-              value={renameInput}
-              onChangeText={setRenameInput}
-              placeholder={t('listDetail.namePlaceholder')}
-              placeholderTextColor={theme.textSecondary}
-              style={[styles.input, { color: theme.text, borderColor: theme.fieldBorder }]}
-              autoFocus
-            />
-            {renameError && (
-              <ThemedText type="small" style={styles.errorText}>
-                {renameError}
-              </ThemedText>
-            )}
-            <Pressable
-              style={[styles.saveRenameButton, (!renameInput.trim() || renaming) && styles.saveRenameButtonDisabled]}
-              disabled={!renameInput.trim() || renaming}
-              onPress={handleRename}>
-              <ThemedText type="smallBold" style={styles.shareListButtonText}>
-                {renaming ? 'Saving…' : 'Save'}
-              </ThemedText>
-            </Pressable>
-          </ThemedView>
-        </SheetRoot>
-      </Modal>
-    </ThemedView>
+      <ReportSheet
+        visible={reportOpen}
+        title={t('redesign.reportList')}
+        onClose={() => setReportOpen(false)}
+        onSubmit={async (reason, details) => {
+          if (!me || !meta) return;
+          await reportList(supabase, { listId: meta.id, reporterId: me, reason, details });
+        }}
+      />
+
+      <ConfirmDialog
+        visible={ask !== null}
+        tone={ask === 'private' ? 'primary' : 'danger'}
+        title={ask === 'private' ? t('redesign.makePrivateQ') : t('redesign.deleteListQ')}
+        body={ask === 'private' ? t('redesign.makePrivateBody') : t('redesign.deleteListBody', { list: meta?.name ?? '' })}
+        confirmLabel={ask === 'private' ? t('redesign.makePrivate') : t('redesign.deleteList')}
+        cancelLabel={t('common.cancel')}
+        onCancel={() => setAsk(null)}
+        onConfirm={() => void confirmAsk()}
+      />
+
+      <Toast message={toast} onHide={hideToast} />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  safeArea: {
-    flex: 1,
-    width: '100%',
-    maxWidth: MaxContentWidth,
-    alignSelf: 'center',
-  },
-  loadingIndicator: {
-    marginTop: Spacing.six,
-  },
-  content: {
-    padding: Spacing.three,
-    gap: Spacing.three,
-  },
-  emptyText: {
-    textAlign: 'center',
-    marginTop: Spacing.four,
-    paddingHorizontal: Spacing.four,
-  },
-  card: {
-    borderRadius: Spacing.two,
-    padding: Spacing.three,
-  },
-  cardRowPressed: {
-    opacity: 0.6,
-  },
-  cardRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    gap: Spacing.three,
-  },
-  cardContent: {
-    flex: 1,
-    gap: Spacing.half,
-  },
-  cardImage: {
-    width: 100,
-    height: 76,
-    borderRadius: Spacing.two,
-  },
-  ratingRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
-  },
-  removeButton: {
-    marginTop: Spacing.one,
-    alignSelf: 'flex-start',
-  },
-  removeButtonText: {
-    color: '#E05252',
-  },
-  headerTitleRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
-  },
-  headerTitleText: {
-    maxWidth: 140,
-  },
-  headerPencilButton: {
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    backgroundColor: '#ffffff',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  /* The delete button carries the row's right margin, so this one only needs
-     the gap between the two. */
-  headerAddButton: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: Spacing.two,
-  },
-  headerDeleteButton: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: '#C1272D',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: Spacing.three,
-  },
-  headerSaveButton: {
-    width: 32,
-    height: 32,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: Spacing.three,
-  },
-  headerActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  attribution: {
-    gap: Spacing.half,
-    marginBottom: Spacing.one,
-  },
-  safetyRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.four,
-    marginTop: Spacing.one,
-  },
-  safetyAction: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.one,
-  },
-  actionsRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    gap: Spacing.three,
-    marginTop: Spacing.three,
-  },
-  shareListButton: {
-    height: 29,
-    paddingHorizontal: 19,
-    borderRadius: 999,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#14747A',
-  },
-  shareListButtonText: {
-    color: '#ffffff',
-  },
-  visibilityInline: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
-  },
-  sharedWithSection: {
-    marginTop: Spacing.two,
-    gap: Spacing.half,
-  },
-  modalContent: {
-    width: '100%',
-    maxWidth: MaxContentWidth,
-    alignSelf: 'center',
-    borderTopLeftRadius: Spacing.four,
-    borderTopRightRadius: Spacing.four,
-    padding: Spacing.four,
-    gap: Spacing.two,
-  },
-  modalTitle: {
-    fontSize: 20,
-    lineHeight: 26,
-    marginBottom: Spacing.two,
-  },
-  input: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: Spacing.two,
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.two,
-    fontSize: 16,
-  },
-  errorText: {
-    color: '#E05252',
-  },
-  saveRenameButton: {
-    height: 48,
-    paddingHorizontal: Spacing.five,
-    borderRadius: Spacing.five,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#14747A',
-    marginTop: Spacing.two,
-  },
-  saveRenameButtonDisabled: {
-    opacity: 0.5,
-  },
+  screen: { flex: 1 },
+  content: { padding: 16, gap: 16, paddingBottom: 32 },
+  body: { fontSize: 15, lineHeight: 21, fontFamily: Fonts.regular },
+  center: { textAlign: 'center' },
+  headerButton: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  headerButtonText: { fontSize: 15, fontFamily: Fonts.semibold },
+  hero: { borderRadius: 20, overflow: 'hidden' },
+  mosaic: { height: 170, flexDirection: 'row', gap: 2 },
+  heroFade: { position: 'absolute', left: 0, right: 0, top: 80, height: 92 },
+  heroText: { padding: 16, paddingTop: 4, gap: 6 },
+  heroName: { color: '#FFFFFF', fontSize: 24, lineHeight: 30, fontFamily: Fonts.bold, letterSpacing: -0.4 },
+  heroSmall: { color: '#FFFFFF', fontSize: 13, lineHeight: 18, fontFamily: Fonts.regular },
+  visibilityRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  ownerRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  pills: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 6 },
+  pill: { height: 32, paddingHorizontal: 11, borderRadius: 16, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  pillText: { fontSize: 13, fontFamily: Fonts.semibold },
+  actions: { flexDirection: 'row', gap: 10 },
+  action: { flex: 1, height: 50, borderRadius: 14, borderWidth: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  actionText: { fontSize: 15, fontFamily: Fonts.semibold },
+  editCard: { borderRadius: 18, paddingHorizontal: 16 },
+  editRow: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  row: { minHeight: 88, borderRadius: 16, overflow: 'hidden', flexDirection: 'row', alignItems: 'center' },
+  rowPress: { flex: 1, flexDirection: 'row', alignItems: 'stretch', minHeight: 88 },
+  rowImage: { width: 92 },
+  rowText: { flex: 1, paddingVertical: 11, paddingHorizontal: 14, justifyContent: 'center', gap: 3 },
+  rowName: { color: '#FFFFFF', fontSize: 16, lineHeight: 20, fontFamily: Fonts.bold },
+  rowMeta: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  rowSmall: { color: '#FFFFFF', fontSize: 13, lineHeight: 18, fontFamily: Fonts.regular },
+  rowAction: { width: 64, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center' },
+  rowActionText: { color: '#FFFFFF', fontSize: 14, fontFamily: Fonts.semibold },
+  dirDisc: { width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(16,18,22,0.5)', alignItems: 'center', justifyContent: 'center' },
+  personRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 6 },
+  personName: { flex: 1, fontSize: 16, fontFamily: Fonts.semibold },
+  personAction: { minHeight: 44, paddingHorizontal: 6, justifyContent: 'center' },
+  link: { fontSize: 15, fontFamily: Fonts.semibold },
 });
