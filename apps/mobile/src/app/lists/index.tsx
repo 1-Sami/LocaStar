@@ -1,62 +1,54 @@
-import { createList, fetchLists, fetchProfile, setListLiked, type LocationList } from '@locastar/shared';
-import { useLocalSearchParams, useFocusEffect, useRouter } from 'expo-router';
+import { createList, fetchLists, type LocationList } from '@locastar/shared';
+import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  ActivityIndicator,
-  Modal,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Switch,
-  TextInput,
-  View,
-} from 'react-native';
+import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { ListCard } from '@/components/list-card';
-import { SheetRoot } from '@/components/sheet-root';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Colors, MaxContentWidth, Spacing } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
+import { Field, Input, SwitchRow } from '@/components/redesign/form';
+import { NewListTile, StackListCard } from '@/components/redesign/profile-parts';
+import { Sheet, SheetButton } from '@/components/redesign/sheet';
+import { Fonts } from '@/constants/design';
+import { usePalette } from '@/hooks/use-palette';
 import { useAuth } from '@/lib/auth-context';
 import { writeFailureMessage } from '@/lib/restriction';
 import { supabase } from '@/lib/supabase';
 
+const LIST_STACK: [string, string, string][] = [
+  ['#1E2947', '#723E5A', '#3A5B50'],
+  ['#1E2947', '#3A5B50', '#69316B'],
+  ['#2B2440', '#7A5518', '#34507F'],
+];
+
+/*
+ * Your lists, and the place a new one is made: Profile's "New list" and
+ * Community's "Share your own list" both land here with ?create=1.
+ */
 export default function MyListsScreen() {
   const { t } = useTranslation();
-  const { session } = useAuth();
   const router = useRouter();
-  const theme = useTheme();
-
-  const [lists, setLists] = useState<LocationList[]>([]);
-  const [username, setUsername] = useState('you');
-  const [loading, setLoading] = useState(true);
-  // Profile's "New list" tile lands here with ?create=1 and opens the box at once.
+  const palette = usePalette();
+  const { session } = useAuth();
   const { create } = useLocalSearchParams<{ create?: string }>();
-  const [createVisible, setCreateVisible] = useState(create === '1');
+  const [lists, setLists] = useState<LocationList[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [createOpen, setCreateOpen] = useState(create === '1');
   const [name, setName] = useState('');
   const [isPublic, setIsPublic] = useState(false);
   const [creating, setCreating] = useState(false);
-  const [loadFailed, setLoadFailed] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [refreshing, setRefreshing] = useState(false);
 
   const reload = useCallback(() => {
     if (!session) return;
-    setLoading(true);
-    setLoadFailed(false);
-    Promise.all([fetchLists(supabase, session.user.id), fetchProfile(supabase, session.user.id).catch(() => null)])
-      .then(([listRows, profile]) => {
-        setLists(listRows);
-        setUsername(profile?.username ?? profile?.display_name ?? 'you');
+    fetchLists(supabase, session.user.id)
+      .then((rows) => {
+        setLists(rows);
+        setLoadFailed(false);
       })
       .catch((err) => {
-        // "No lists yet. Create one to start organizing places you love." is a
-        // sentence about this person, and a failed request is not entitled to
-        // say it over lists they have already made.
+        // Not "no lists": that would be a claim about what you made.
         console.error('Failed to load your lists', err);
         setLoadFailed(true);
       })
@@ -66,234 +58,94 @@ export default function MyListsScreen() {
       });
   }, [session]);
 
-  /* The spinner is cleared in reload's finally, where the request settles. */
-  const onPullToRefresh = useCallback(() => {
-    setRefreshing(true);
-    reload();
-  }, [reload]);
-
   useFocusEffect(
     useCallback(() => {
       reload();
     }, [reload])
   );
 
-  const handleCreate = async () => {
+  const createNow = async () => {
     if (!session || !name.trim()) return;
     setCreating(true);
     setError(null);
     try {
-      /*
-       * No description. This screen used to ask for one, save it, and then
-       * never show it anywhere in the app — it surfaced only on the website,
-       * where nothing could edit or clear it. On 2026-11-27 that left a public
-       * list captioned "Test place 2". The website stopped asking the same day.
-       */
-      await createList(supabase, session.user.id, name.trim(), null, isPublic);
-      setCreateVisible(false);
+      const id = await createList(supabase, session.user.id, name.trim(), null, isPublic);
+      setCreateOpen(false);
       setName('');
       setIsPublic(false);
-      reload();
+      // Straight into it: an empty list is only useful once something is in it.
+      router.push({ pathname: '/lists/[id]', params: { id } });
     } catch {
-      setError(
-        await writeFailureMessage(session.user.id, t('validation.createListFailed'), t)
-      );
+      setError(await writeFailureMessage(session.user.id, t('validation.createListFailed'), t));
     } finally {
       setCreating(false);
     }
   };
 
-  const handleToggleLike = async (list: LocationList) => {
-    if (!session) return;
-    const nextLiked = !list.likedByMe;
-    setLists((current) =>
-      current.map((item) =>
-        item.id === list.id
-          ? { ...item, likedByMe: nextLiked, likeCount: item.likeCount + (nextLiked ? 1 : -1) }
-          : item
-      )
-    );
-    setListLiked(supabase, list.id, session.user.id, nextLiked).catch(() => reload());
-  };
-
   return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea} edges={['bottom']}>
+    <View style={[styles.screen, { backgroundColor: palette.background }]}>
+      <Stack.Screen options={{ title: t('redesign.tabMyLists') }} />
+      <SafeAreaView edges={['bottom']} style={styles.screen}>
         {loading ? (
-          <ActivityIndicator style={styles.loadingIndicator} />
+          <ActivityIndicator color={palette.textMuted} style={{ marginTop: 40 }} />
+        ) : loadFailed ? (
+          <Text style={[styles.body, { color: palette.textMuted, textAlign: 'center', marginTop: 40 }]}>{t('common.somethingWentWrong')}</Text>
         ) : (
           <ScrollView
             contentContainerStyle={styles.content}
             refreshControl={
               <RefreshControl
                 refreshing={refreshing}
-                onRefresh={onPullToRefresh}
-                // Both are needed: iOS draws the spinner in tintColor, Android
-                // in colors, and the default is a dark grey that disappears on
-                // the dark theme.
-                tintColor={theme.primary}
-                colors={[theme.primary]}
-                progressBackgroundColor={theme.backgroundElement}
+                onRefresh={() => {
+                  setRefreshing(true);
+                  reload();
+                }}
+                tintColor={palette.tealBright}
               />
-            }
-          >
-            <Pressable style={styles.newListButton} onPress={() => setCreateVisible(true)}>
-              <ThemedText type="smallBold" style={styles.newListButtonText}>
-                {t('lists.newListButton')}
-              </ThemedText>
-            </Pressable>
-
-            {loadFailed ? (
-              <ThemedText type="default" themeColor="textSecondary" style={styles.emptyText}>
-                {t('common.somethingWentWrong')}
-              </ThemedText>
-            ) : lists.length === 0 ? (
-              <ThemedText type="default" themeColor="textSecondary" style={styles.emptyText}>
-                {t('lists.empty')}
-              </ThemedText>
-            ) : (
-              lists.map((list) => (
-                <ListCard
-                  key={list.id}
-                  list={list}
-                  ownerUsername={username}
-                  onPress={() =>
-                    router.push({
-                      pathname: '/lists/[id]',
-                      params: { id: list.id, name: list.name, isPublic: list.isPublic ? '1' : '0' },
-                    })
-                  }
-                  onToggleLike={() => handleToggleLike(list)}
-                />
-              ))
-            )}
+            }>
+            <View style={styles.grid}>
+              {lists.map((l, i) => (
+                <View key={l.id} style={styles.cell}>
+                  <StackListCard
+                    name={l.name}
+                    sub={`${t('redesign.placesCount', { count: l.itemCount })} · ${t('redesign.likesCount', { count: l.likeCount })}`}
+                    images={l.previewLocations.slice(0, 3).map((p) => p.imageUrl)}
+                    colors={LIST_STACK[i % LIST_STACK.length]}
+                    onPress={() => router.push({ pathname: '/lists/[id]', params: { id: l.id } })}
+                  />
+                </View>
+              ))}
+              <View style={styles.cell}>
+                <NewListTile label={t('redesign.newList')} onPress={() => setCreateOpen(true)} />
+              </View>
+            </View>
           </ScrollView>
         )}
       </SafeAreaView>
 
-      <Modal visible={createVisible} animationType="slide" transparent onRequestClose={() => setCreateVisible(false)}>
-        <SheetRoot>
-          <Pressable style={StyleSheet.absoluteFill} onPress={() => setCreateVisible(false)} />
-          <ThemedView type="backgroundElement" style={styles.modalContent}>
-            <ThemedText type="subtitle" style={styles.modalTitle}>
-              {t('lists.newListTitle')}
-            </ThemedText>
-            <TextInput
-              value={name}
-              onChangeText={setName}
-              placeholder={t('lists.namePlaceholder')}
-              placeholderTextColor={theme.textSecondary}
-              style={[styles.input, { color: theme.text, borderColor: theme.fieldBorder }]}
-            />
-            <View style={styles.visibilityRow}>
-              <View style={styles.visibilityRowText}>
-                <ThemedText type="default">{t('lists.publicList')}</ThemedText>
-                <ThemedText type="small" themeColor="textSecondary">
-                  {isPublic ? t('lists.publicExplainer') : t('lists.privateExplainer')}
-                </ThemedText>
-              </View>
-              <Switch value={isPublic} onValueChange={setIsPublic} trackColor={{ true: Colors.light.primary }} />
-            </View>
-            {error && (
-              <ThemedText type="small" style={styles.errorText}>
-                {error}
-              </ThemedText>
-            )}
-            <Pressable
-              style={[styles.createButton, (!name.trim() || creating) && styles.createButtonDisabled]}
-              disabled={!name.trim() || creating}
-              onPress={handleCreate}>
-              <ThemedText type="smallBold" style={styles.createButtonText}>
-                {creating ? t('lists.creating') : t('lists.createList')}
-              </ThemedText>
-            </Pressable>
-          </ThemedView>
-        </SheetRoot>
-      </Modal>
-    </ThemedView>
+      <Sheet visible={createOpen} onClose={() => setCreateOpen(false)} title={t('redesign.newList')} form>
+        <View style={{ gap: 14 }}>
+          <Field label={t('redesign.listName')}>
+            <Input value={name} onChangeText={setName} autoFocus accessibilityLabel={t('redesign.listName')} />
+          </Field>
+          <SwitchRow
+            label={t('redesign.publicList')}
+            detail={isPublic ? t('redesign.everyoneInCommunity') : t('redesign.onlyYouAndShared')}
+            value={isPublic}
+            onChange={setIsPublic}
+          />
+          {error && <Text style={[styles.body, { color: palette.dangerText }]}>{error}</Text>}
+          <SheetButton label={t('redesign.createList')} enabled={Boolean(name.trim()) && !creating} onPress={createNow} />
+        </View>
+      </Sheet>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  safeArea: {
-    flex: 1,
-    width: '100%',
-    maxWidth: MaxContentWidth,
-    alignSelf: 'center',
-  },
-  loadingIndicator: {
-    marginTop: Spacing.six,
-  },
-  content: {
-    padding: Spacing.three,
-    gap: Spacing.three,
-  },
-  newListButton: {
-    height: 44,
-    borderRadius: Spacing.five,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#14747A',
-  },
-  newListButtonText: {
-    color: '#ffffff',
-  },
-  emptyText: {
-    textAlign: 'center',
-    marginTop: Spacing.four,
-    paddingHorizontal: Spacing.four,
-  },
-  modalContent: {
-    width: '100%',
-    maxWidth: MaxContentWidth,
-    alignSelf: 'center',
-    borderTopLeftRadius: Spacing.four,
-    borderTopRightRadius: Spacing.four,
-    padding: Spacing.four,
-    gap: Spacing.two,
-  },
-  modalTitle: {
-    fontSize: 20,
-    lineHeight: 26,
-    marginBottom: Spacing.two,
-  },
-  input: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: Spacing.two,
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.two,
-    fontSize: 16,
-  },
-  visibilityRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    gap: Spacing.three,
-    marginTop: Spacing.one,
-  },
-  visibilityRowText: {
-    flex: 1,
-    gap: Spacing.half,
-  },
-  errorText: {
-    color: '#E05252',
-  },
-  createButton: {
-    height: 48,
-    paddingHorizontal: Spacing.five,
-    borderRadius: Spacing.five,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#14747A',
-    marginTop: Spacing.two,
-  },
-  createButtonDisabled: {
-    opacity: 0.5,
-  },
-  createButtonText: {
-    color: '#ffffff',
-  },
+  screen: { flex: 1 },
+  content: { padding: 16, paddingBottom: 32 },
+  body: { fontSize: 15, lineHeight: 21, fontFamily: Fonts.regular },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 12, rowGap: 14 },
+  cell: { width: '47.5%', flexGrow: 1, maxWidth: '50%' },
 });

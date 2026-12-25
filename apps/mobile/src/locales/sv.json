@@ -1572,7 +1572,8 @@
     "makePrivateBody": "Den försvinner från Community, och för alla som har sparat den eller fått den av en vän. De du har delat den med har den kvar.",
     "makePrivate": "Gör privat",
     "deleteListQ": "Vill du radera listan?",
-    "deleteListBody": "”{{list}}” försvinner för alla, även för dem som har sparat den eller fått den av en vän. Platserna finns kvar i Locastar."
+    "deleteListBody": "”{{list}}” försvinner för alla, även för dem som har sparat den eller fått den av en vän. Platserna finns kvar i Locastar.",
+    "createList": "Skapa lista"
   },
   "badges": {
     "firstOnTheMap": {

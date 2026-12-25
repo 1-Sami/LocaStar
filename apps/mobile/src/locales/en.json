@@ -1572,7 +1572,8 @@
     "makePrivateBody": "It disappears from Community, and for everyone who saved it or got it from a friend. The people you shared it with keep it.",
     "makePrivate": "Make private",
     "deleteListQ": "Delete this list?",
-    "deleteListBody": "“{{list}}” will be gone for everyone, also for those who saved it or got it from a friend. The places stay in Locastar."
+    "deleteListBody": "“{{list}}” will be gone for everyone, also for those who saved it or got it from a friend. The places stay in Locastar.",
+    "createList": "Create list"
   },
   "badges": {
     "firstOnTheMap": {
