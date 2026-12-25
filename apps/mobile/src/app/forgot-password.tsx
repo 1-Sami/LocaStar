@@ -1,32 +1,42 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, StyleSheet, TextInput } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Text } from 'react-native';
 
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { MaxContentWidth, Spacing } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
-import { authRedirectTo } from '@/lib/auth-redirect';
+import { AuthDone, AuthPage, authStyles } from '@/components/redesign/auth-parts';
+import { Field, Input } from '@/components/redesign/form';
+import { SheetButton } from '@/components/redesign/sheet';
+import { usePalette } from '@/hooks/use-palette';
 import { authErrorKey } from '@/lib/auth-errors';
+import { authRedirectTo } from '@/lib/auth-redirect';
 import { supabase } from '@/lib/supabase';
 
+/*
+ * Forgot your password? (mockup: Forgot, ForgotSent). The answer never says
+ * whether the address has an account — "if there is an account" — so the form
+ * cannot be used to find out who uses Locastar.
+ */
 export default function ForgotPasswordScreen() {
-  const theme = useTheme();
+  const palette = usePalette();
   const router = useRouter();
   const { t } = useTranslation();
   const [email, setEmail] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
+  const [resent, setResent] = useState(false);
+
+  const send = async () => {
+    const { error: resetError } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+      redirectTo: authRedirectTo('/reset-password'),
+    });
+    return resetError;
+  };
 
   const onSubmit = async () => {
     setSubmitting(true);
     setError(null);
-    const { error: resetError } = await supabase.auth.resetPasswordForEmail(email.trim(), {
-      redirectTo: authRedirectTo('/reset-password'),
-    });
+    const resetError = await send();
     setSubmitting(false);
     if (resetError) {
       setError(t(authErrorKey(resetError)));
@@ -37,95 +47,49 @@ export default function ForgotPasswordScreen() {
 
   if (sent) {
     return (
-      <ThemedView style={styles.container}>
-        <SafeAreaView style={styles.safeArea}>
-          <ThemedText type="subtitle">{t('auth.checkYourEmail')}</ThemedText>
-          <ThemedText type="default" themeColor="textSecondary">
-            {t('auth.resetLinkSent', { email })}
-          </ThemedText>
-          <Pressable style={[styles.submitButton, { backgroundColor: theme.primary }]} onPress={() => router.back()}>
-            <ThemedText type="smallBold" style={styles.submitButtonText}>
-              {t('auth.backToLogIn')}
-            </ThemedText>
-          </Pressable>
-        </SafeAreaView>
-      </ThemedView>
+      <AuthPage title={t('redesign.forgotPassword')}>
+        <AuthDone
+          title={t('auth.checkYourEmail')}
+          body={t('redesign.forgotSentBody', { email: email.trim() })}
+          action={{ label: t('auth.backToLogIn'), onPress: () => router.back() }}
+          again={{
+            label: resent ? t('redesign.sentAgain') : t('redesign.sendAgain'),
+            enabled: !resent,
+            onPress: () =>
+              void send().then((resendError) => {
+                if (resendError) console.error('Failed to resend the reset link', resendError);
+                else setResent(true);
+              }),
+          }}
+        />
+      </AuthPage>
     );
   }
 
   return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea}>
-        <ThemedText type="subtitle">{t('auth.resetPassword')}</ThemedText>
-        <ThemedText type="default" themeColor="textSecondary">
-          {t('auth.resetPasswordIntro')}
-        </ThemedText>
-
-        <TextInput
+    <AuthPage title={t('redesign.forgotPassword')}>
+      <Text style={[authStyles.body, { color: palette.textMuted }]}>{t('redesign.forgotIntro')}</Text>
+      <Field label={t('auth.email')}>
+        <Input
           value={email}
-          onChangeText={setEmail}
-          placeholder={t('auth.email')}
-          placeholderTextColor={theme.textSecondary}
+          onChangeText={(v) => {
+            setEmail(v);
+            setError(null);
+          }}
           autoCapitalize="none"
+          autoCorrect={false}
           keyboardType="email-address"
-          style={[styles.input, { color: theme.text, borderColor: theme.fieldBorder }]}
+          textContentType="emailAddress"
+          autoComplete="email"
+          accessibilityLabel={t('auth.email')}
         />
-
-        {error && (
-          <ThemedText type="small" style={styles.error}>
-            {error}
-          </ThemedText>
-        )}
-
-        <Pressable
-          onPress={onSubmit}
-          disabled={submitting || !email.trim()}
-          style={[
-            styles.submitButton,
-            { backgroundColor: theme.primary },
-            (submitting || !email.trim()) && styles.submitButtonDisabled,
-          ]}>
-          <ThemedText type="smallBold" style={styles.submitButtonText}>
-            {submitting ? t('auth.sending') : t('auth.sendResetLink')}
-          </ThemedText>
-        </Pressable>
-      </SafeAreaView>
-    </ThemedView>
+      </Field>
+      {error && <Text style={[authStyles.body, { color: palette.dangerText }]}>{error}</Text>}
+      <SheetButton
+        label={submitting ? t('auth.sending') : t('redesign.sendLink')}
+        enabled={!submitting && email.includes('@')}
+        onPress={onSubmit}
+      />
+    </AuthPage>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  safeArea: {
-    flex: 1,
-    width: '100%',
-    maxWidth: MaxContentWidth,
-    alignSelf: 'center',
-    padding: Spacing.four,
-    gap: Spacing.three,
-  },
-  input: {
-    height: 48,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: Spacing.two,
-    paddingHorizontal: Spacing.three,
-    fontSize: 16,
-  },
-  error: {
-    color: '#E85C4C',
-  },
-  submitButton: {
-    height: 48,
-    borderRadius: Spacing.five,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  submitButtonDisabled: {
-    opacity: 0.5,
-  },
-  submitButtonText: {
-    color: '#ffffff',
-  },
-});

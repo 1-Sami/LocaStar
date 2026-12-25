@@ -1867,7 +1867,19 @@
     "lgOrgChanged": "<b>{{actor}}</b> changed an organisation",
     "lgReplyChanged": "<b>{{actor}}</b> changed a reply to a review",
     "lgOther": "<b>{{actor}}</b> did something: {{action}}",
-    "lgSomeone": "someone"
+    "lgSomeone": "someone",
+    "loginWrong": "The email or the password is wrong. Try again.",
+    "noAccountYet": "No account yet?",
+    "createAccount": "Create account",
+    "usernameHelp": "Everyone sees this next to your reviews and the places you add. You can change it later.",
+    "signupSentBody": "We have sent a link to {{email}}. Press it to start using your account. Look in your spam folder too.",
+    "sendAgain": "Send again",
+    "sentAgain": "Sent again",
+    "forgotIntro": "Write your email. We send you a link, and then you can choose a new password.",
+    "forgotSentBody": "If there is an account for {{email}}, we have sent a link to it. Look in your spam folder too.",
+    "passwordChangedTitle": "Your password is changed",
+    "passwordChangedBody": "You can log in with it now.",
+    "consentLoginBefore": "By logging in you agree to our "
   },
   "badges": {
     "firstOnTheMap": {

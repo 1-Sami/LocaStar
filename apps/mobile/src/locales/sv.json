@@ -1867,7 +1867,19 @@
     "lgOrgChanged": "<b>{{actor}}</b> ändrade en organisation",
     "lgReplyChanged": "<b>{{actor}}</b> ändrade ett svar på en recension",
     "lgOther": "<b>{{actor}}</b> gjorde något: {{action}}",
-    "lgSomeone": "någon"
+    "lgSomeone": "någon",
+    "loginWrong": "E-postadressen eller lösenordet är fel. Försök igen.",
+    "noAccountYet": "Inget konto än?",
+    "createAccount": "Skapa konto",
+    "usernameHelp": "Alla ser det här vid dina recensioner och de platser du lägger till. Du kan ändra det senare.",
+    "signupSentBody": "Vi har skickat en länk till {{email}}. Tryck på den för att börja använda ditt konto. Titta i skräpposten också.",
+    "sendAgain": "Skicka igen",
+    "sentAgain": "Skickat igen",
+    "forgotIntro": "Skriv din e-post. Vi skickar en länk, och sedan kan du välja ett nytt lösenord.",
+    "forgotSentBody": "Om det finns ett konto för {{email}} har vi skickat en länk till det. Titta i skräpposten också.",
+    "passwordChangedTitle": "Ditt lösenord är ändrat",
+    "passwordChangedBody": "Du kan logga in med det nu.",
+    "consentLoginBefore": "Genom att logga in godkänner du våra "
   },
   "badges": {
     "firstOnTheMap": {

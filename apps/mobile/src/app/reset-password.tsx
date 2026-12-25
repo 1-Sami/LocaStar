@@ -1,22 +1,20 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Platform, Pressable, StyleSheet } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { ActivityIndicator, Platform, Text } from 'react-native';
 
-import { PasswordInput } from '@/components/password-input';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
+import { AuthDone, AuthPage, authStyles } from '@/components/redesign/auth-parts';
+import { Field, PasswordField } from '@/components/redesign/form';
+import { SheetButton } from '@/components/redesign/sheet';
 import { passwordProblem } from '@/constants/auth';
-import { MaxContentWidth, Spacing } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
+import { usePalette } from '@/hooks/use-palette';
 import { APP_SCHEME_URL } from '@/lib/auth-redirect';
 import { authErrorKey } from '@/lib/auth-errors';
 import { supabase } from '@/lib/supabase';
 
 export default function ResetPasswordScreen() {
   const { t } = useTranslation();
-  const theme = useTheme();
+  const palette = usePalette();
   const router = useRouter();
   const { code } = useLocalSearchParams<{ code?: string }>();
 
@@ -32,7 +30,6 @@ export default function ResetPasswordScreen() {
    */
   const [linkInvalid, setLinkInvalid] = useState(false);
   const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -86,10 +83,9 @@ export default function ResetPasswordScreen() {
     };
   }, [code]);
 
-  const mismatch = confirmPassword.length > 0 && password !== confirmPassword;
+  // One box with an eye to show it, as on Create account (mockup: NewPassword).
   const problem = passwordProblem(password);
-  const showPasswordProblem = password.length > 0 && problem !== null;
-  const canSave = problem === null && !mismatch && !saving;
+  const canSave = problem === null && !saving;
 
   const handleSave = async () => {
     setSaving(true);
@@ -105,154 +101,66 @@ export default function ResetPasswordScreen() {
 
   if (saved) {
     return (
-      <ThemedView style={styles.container}>
-        <SafeAreaView style={styles.safeArea}>
-          <ThemedText type="subtitle">{t('resetPassword.updatedTitle')}</ThemedText>
-          <ThemedText type="default" themeColor="textSecondary">
-            {t('resetPassword.updatedBody')}
-          </ThemedText>
-          {/*
-            Reset links are read wherever mail is read, so this page is usually
-            reached in a browser — and `router.replace('/')` there meant the
-            website's home page. The reset worked and the person was simply left
-            on the website wondering what had happened. /auth/confirmed already
-            solved this; the same handoff belongs here.
+      <AuthPage title={t('redesign.newPassword')}>
+        {/*
+          Reset links are read wherever mail is read, so this page is usually
+          reached in a browser — and `router.replace('/')` there meant the
+          website's home page. The reset worked and the person was simply left
+          on the website wondering what had happened. /auth/confirmed already
+          solved this; the same handoff belongs here.
 
-            Not fired automatically, for the reason given there: on a desktop, or
-            a phone without the app installed, an unhandled scheme throws a
-            browser error dialog. A button press is a choice.
-          */}
-          <Pressable
-            style={[styles.submitButton, { backgroundColor: theme.primary }]}
-            onPress={() => {
+          Not fired automatically, for the reason given there: on a desktop, or
+          a phone without the app installed, an unhandled scheme throws a
+          browser error dialog. A button press is a choice.
+        */}
+        <AuthDone
+          icon={false}
+          title={t('redesign.passwordChangedTitle')}
+          body={t('redesign.passwordChangedBody')}
+          action={{
+            label: Platform.OS === 'web' ? t('common.openApp') : t('common.continue'),
+            onPress: () => {
               if (Platform.OS === 'web') window.location.href = APP_SCHEME_URL;
               else router.replace('/');
-            }}>
-            <ThemedText type="smallBold" style={styles.submitButtonText}>
-              {Platform.OS === 'web' ? t('common.openApp') : t('common.continue')}
-            </ThemedText>
-          </Pressable>
-        </SafeAreaView>
-      </ThemedView>
+            },
+          }}
+        />
+      </AuthPage>
     );
   }
 
   if (exchanging) {
     return (
-      <ThemedView style={styles.container}>
-        <SafeAreaView style={styles.safeArea}>
-          <ThemedText type="default" themeColor="textSecondary">
-            {t('resetPassword.verifying')}
-          </ThemedText>
-        </SafeAreaView>
-      </ThemedView>
+      <AuthPage title={t('redesign.newPassword')}>
+        <ActivityIndicator color={palette.textMuted} style={{ marginTop: 24 }} />
+        <Text style={[authStyles.body, { color: palette.textMuted, textAlign: 'center' }]}>{t('resetPassword.verifying')}</Text>
+      </AuthPage>
     );
   }
 
   if (linkInvalid) {
     return (
-      <ThemedView style={styles.container}>
-        <SafeAreaView style={styles.safeArea}>
-          <ThemedText type="subtitle">{t('resetPassword.linkExpired')}</ThemedText>
-          <ThemedText type="default" themeColor="textSecondary">
-            {t('resetPassword.invalidLink')}
-          </ThemedText>
-          <Pressable
-            style={[styles.submitButton, { backgroundColor: theme.primary }]}
-            onPress={() => router.replace('/forgot-password' as never)}>
-            <ThemedText type="smallBold" style={styles.submitButtonText}>
-              {t('resetPassword.requestNewLink')}
-            </ThemedText>
-          </Pressable>
-        </SafeAreaView>
-      </ThemedView>
+      <AuthPage title={t('redesign.newPassword')}>
+        <AuthDone
+          icon={false}
+          title={t('resetPassword.linkExpired')}
+          body={t('resetPassword.invalidLink')}
+          action={{ label: t('resetPassword.requestNewLink'), onPress: () => router.replace('/forgot-password' as never) }}
+        />
+      </AuthPage>
     );
   }
 
   return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea}>
-        <ThemedText type="subtitle">{t('resetPassword.setNewPassword')}</ThemedText>
-        <ThemedText type="small" themeColor="textSecondary">
-          {t('resetPassword.chooseNew')}
-        </ThemedText>
-
-        <PasswordInput
-          value={password}
-          onChangeText={setPassword}
-          placeholder={t('settings.newPassword')}
-          placeholderTextColor={theme.textSecondary}
-          style={[styles.input, { color: theme.text, borderColor: theme.fieldBorder }]}
-        />
-        {showPasswordProblem && (
-          <ThemedText type="small" style={styles.error}>
-            {t(problem.key, problem.params)}
-          </ThemedText>
-        )}
-        <PasswordInput
-          value={confirmPassword}
-          onChangeText={setConfirmPassword}
-          placeholder={t('settings.confirmNewPassword')}
-          placeholderTextColor={theme.textSecondary}
-          style={[styles.input, { color: theme.text, borderColor: theme.fieldBorder }]}
-        />
-
-        {mismatch && (
-          <ThemedText type="small" style={styles.error}>
-            {t('settings.passwordsDontMatch')}
-          </ThemedText>
-        )}
-        {error && (
-          <ThemedText type="small" style={styles.error}>
-            {error}
-          </ThemedText>
-        )}
-
-        <Pressable
-          onPress={handleSave}
-          disabled={!canSave}
-          style={[styles.submitButton, { backgroundColor: theme.primary }, !canSave && styles.submitButtonDisabled]}>
-          <ThemedText type="smallBold" style={styles.submitButtonText}>
-            {saving ? 'Saving…' : 'Save new password'}
-          </ThemedText>
-        </Pressable>
-      </SafeAreaView>
-    </ThemedView>
+    <AuthPage title={t('redesign.newPassword')}>
+      <Field label={t('redesign.newPassword')}>
+        <PasswordField value={password} onChangeText={setPassword} isNew accessibilityLabel={t('redesign.newPassword')} />
+        <Text style={[authStyles.small, { color: password && problem ? palette.dangerText : palette.textMuted }]}>
+          {password && problem ? t(problem.key, problem.params) : t('redesign.passwordRule')}
+        </Text>
+      </Field>
+      {error && <Text style={[authStyles.body, { color: palette.dangerText }]}>{error}</Text>}
+      <SheetButton label={t('redesign.savePassword')} enabled={canSave} onPress={handleSave} />
+    </AuthPage>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  safeArea: {
-    flex: 1,
-    width: '100%',
-    maxWidth: MaxContentWidth,
-    alignSelf: 'center',
-    padding: Spacing.four,
-    gap: Spacing.three,
-  },
-  input: {
-    height: 48,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: Spacing.two,
-    paddingHorizontal: Spacing.three,
-    fontSize: 16,
-  },
-  error: {
-    color: '#E85C4C',
-  },
-  submitButton: {
-    height: 48,
-    borderRadius: Spacing.five,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  submitButtonDisabled: {
-    opacity: 0.5,
-  },
-  submitButtonText: {
-    color: '#ffffff',
-  },
-});
