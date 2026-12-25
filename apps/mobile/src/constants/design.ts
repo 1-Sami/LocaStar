@@ -47,6 +47,20 @@ export const Palette = {
     like: '#F28AA0',
     onImage: '#FFFFFF',
     scrim: 'rgba(10,12,16,0.62)',
+    /** The category label on a place page. */
+    chipTealBg: '#12292B',
+    chipTealText: '#57C3BE',
+    /** "Temporarily closed": an amber outline on a dark amber wash. */
+    warnBorder: '#B98630',
+    warnBg: '#2A2110',
+    /** "Your claim is sent" and other quiet notices. */
+    noticeBg: '#2D2412',
+    /** Centred dialogs ("Remove your name?"). */
+    dialog: '#26262D',
+    dialogScrim: 'rgba(4,4,6,0.66)',
+    sheetScrim: 'rgba(4,4,6,0.62)',
+    /** The empty part of a rating bar. */
+    track: '#2A2A32',
   },
   light: {
     background: '#FFFFFF',
@@ -78,6 +92,15 @@ export const Palette = {
     like: '#C2335C',
     onImage: '#FFFFFF',
     scrim: 'rgba(10,12,16,0.62)',
+    chipTealBg: '#E0F0F0',
+    chipTealText: '#0F5E63',
+    warnBorder: '#B98630',
+    warnBg: '#FCF3E1',
+    noticeBg: '#FDF1DE',
+    dialog: '#FFFFFF',
+    dialogScrim: 'rgba(4,4,6,0.66)',
+    sheetScrim: 'rgba(4,4,6,0.62)',
+    track: '#E2E2E8',
   },
 } as const;
 

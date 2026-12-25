@@ -19,6 +19,7 @@ import {
   reportLocation,
   recordPlaceEvent,
   reportReview,
+  removeLocationWithReason,
   setLocationCreatorVisible,
   setReviewLiked,
   setReviewStatus,
@@ -30,6 +31,7 @@ import {
   type LevelState,
   type LocationDetail,
   type OpeningHours,
+  type RemovalReason,
   type Review,
 } from '@locastar/shared';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
@@ -39,7 +41,20 @@ import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Dimensions, Linking, Modal, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Alert,
+  Dimensions,
+  Linking,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -57,6 +72,42 @@ import { STAR_COLOR, StarRating } from '@/components/star-rating';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { ZoomableImage } from '@/components/zoomable-image';
+import {
+  AddressIcon,
+  AddToListIcon,
+  BackIcon,
+  BlockIcon,
+  BookmarkIcon,
+  CalendarIcon,
+  ChevronDownIcon,
+  ChevronUpIcon,
+  ClaimIcon,
+  ClockIcon,
+  FlagIcon,
+  GlobeIcon,
+  HeartIcon,
+  HideIcon,
+  LinkIcon,
+  LockIcon,
+  MailIcon,
+  MoreIcon,
+  NavigateIcon,
+  PencilIcon,
+  PhoneIcon,
+  PhotosIcon,
+  RemoveNameIcon,
+  ShareIcon,
+  SortIcon,
+  StarIcon,
+  StarRow,
+  TrashIcon,
+  VerifiedIcon,
+} from '@/components/redesign/icons';
+import { ReviewArticle } from '@/components/redesign/review-article';
+import { ConfirmDialog, RadioRow, Sheet, SheetButton, SheetRow, SheetSection, useSheetHandoff } from '@/components/redesign/sheet';
+import { Fonts } from '@/constants/design';
+import { usePalette } from '@/hooks/use-palette';
+import { useMyRestriction } from '@/lib/restriction';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useSaves } from '@/hooks/use-saves';
 import { useTheme } from '@/hooks/use-theme';
@@ -342,6 +393,18 @@ export default function LocationDetailScreen() {
   const [descriptionTruncated, setDescriptionTruncated] = useState(false);
   const [reviewSort, setReviewSort] = useState<ReviewSort>('newest');
   const [sortMenuVisible, setSortMenuVisible] = useState(false);
+  // The redesign's sheets (components/redesign/sheet.tsx).
+  const palette = usePalette();
+  const handoff = useSheetHandoff();
+  const restriction = useMyRestriction(session?.user.id);
+  const [reviewMenu, setReviewMenu] = useState<Review | null>(null);
+  const [ownReviewMenu, setOwnReviewMenu] = useState<Review | null>(null);
+  const [removeVisible, setRemoveVisible] = useState(false);
+  const [removeReason, setRemoveReason] = useState<RemovalReason | null>(null);
+  const [removeNote, setRemoveNote] = useState('');
+  const [removeNameVisible, setRemoveNameVisible] = useState(false);
+  // The title of the "your account is restricted" dialog when one is up.
+  const [lockTitle, setLockTitle] = useState<string | null>(null);
 
   useFocusEffect(
     useCallback(() => {
@@ -509,13 +572,24 @@ export default function LocationDetailScreen() {
    * rating other people gave it, verification, boost.
    */
   const isCreator = Boolean(session && location.created_by === session.user.id);
+  /*
+   * Whoever added a place edits it for 48 hours from when it was added (owner,
+   * 2026-12-25; places go live at once, without approval). After that they
+   * claim it or send a report. The database enforces the same window from the
+   * redesign's release. Events are edited freely until they end.
+   */
+  const editWindowEnds =
+    location.kind === 'place' && location.created_at
+      ? new Date(Date.parse(location.created_at) + 48 * 60 * 60 * 1000)
+      : null;
+  const withinEditWindow = !editWindowEnds || Date.now() < editWindowEnds.getTime();
   const canEditLocation =
     staffMayEdit ||
     orgPowers ||
     Boolean(session && location.is_verified && location.claimed_by === session.user.id) ||
     // Once an organisation manages a place, whoever added it keeps their credit
     // but no longer edits it — the database reverts them, so no button (0182).
-    (isCreator && !location.organisation_id) ||
+    (isCreator && !location.organisation_id && withinEditWindow) ||
     // A co-host edits details and photos, never deletes (0176).
     (location.visibility === 'private' && eventRole === 'cohost');
 
@@ -873,6 +947,17 @@ export default function LocationDetailScreen() {
     router.back();
   };
 
+  const handleRemoveWithReason = async () => {
+    if (!removeReason) return;
+    try {
+      await removeLocationWithReason(supabase, location.id, removeReason, removeNote.trim() || null);
+      setRemoveVisible(false);
+      router.back();
+    } catch {
+      Alert.alert(t('common.somethingWentWrong'));
+    }
+  };
+
   const handleRemoveCreatorCredit = async () => {
     const confirmed = await confirmAsync(
       t('location.removeCreatorTitle'),
@@ -982,22 +1067,46 @@ export default function LocationDetailScreen() {
     });
   };
 
+  /*
+   * What the More sheet offers, and to whom (mockup: PlaceMenu, PlaceMenuAdmin,
+   * PlaceMenuAmb). Removing a public place is for admins and ambassadors, with
+   * a reason (0192); a private event's host still deletes their own outright.
+   */
+  const staffMayRemove = isModerator && location.visibility === 'public' && location.status !== 'removed';
+  const reviewSortLabel = t(REVIEW_SORT_OPTIONS.find((o) => o.key === reviewSort)?.labelKey ?? 'location.sortNewest');
+  const nextReviewSort = (): ReviewSort =>
+    reviewSort === 'newest' ? 'highest' : reviewSort === 'highest' ? 'lowest' : 'newest';
+  const closedUntilText = location.closed_until
+    ? new Date(`${location.closed_until}T12:00:00Z`).toLocaleDateString(i18n.language === 'sv' ? 'sv-SE' : 'en-GB', {
+        day: 'numeric',
+        month: 'long',
+        year: 'numeric',
+      })
+    : null;
+  const editUntilText =
+    editWindowEnds && isCreator && !location.organisation_id && !staffMayEdit
+      ? editWindowEnds.toLocaleDateString(i18n.language === 'sv' ? 'sv-SE' : 'en-GB', { day: 'numeric', month: 'short' })
+      : null;
+  const iOwnThis = Boolean(session && location.is_verified && location.claimed_by === session.user.id);
+  const lockedTap = (titleKey: string) => () => {
+    setMenuVisible(false);
+    setLockTitle(t(titleKey));
+  };
+  const priceText = location.is_free === null ? null : location.is_free ? t('search.free') : t('search.paid');
+  const distanceLine = [distanceLabel ? t('location.distanceAway', { distance: distanceLabel }) : null, priceText]
+    .filter(Boolean)
+    .join(' · ');
+
   return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea} edges={['top']}>
-        <ScrollView contentContainerStyle={styles.scrollContent}>
-          <View style={styles.heroWrapper} onLayout={(e) => setHeroWidth(e.nativeEvent.layout.width)}>
+    <View style={[s.screen, { backgroundColor: palette.background }]}>
+      <SafeAreaView style={s.safe} edges={['top']}>
+        <ScrollView contentContainerStyle={s.content}>
+          {/* Photos ------------------------------------------------------------ */}
+          <View style={s.hero} onLayout={(e) => setHeroWidth(e.nativeEvent.layout.width)}>
             {illustration ? (
-              <View>
-                <Image source={{ uri: illustration }} style={[styles.hero, { width: heroWidth }]} contentFit="cover" />
-                <View style={styles.illustrationTag} pointerEvents="none">
-                  <ThemedText type="small" style={styles.photoCountText}>
-                    {t('location.illustration')}
-                  </ThemedText>
-                </View>
-              </View>
+              <Image source={{ uri: illustration }} style={StyleSheet.absoluteFill} contentFit="cover" />
             ) : heroImages.length === 0 ? (
-              <LocationPhoto url={null} style={[styles.hero, { width: heroWidth }]} iconSize={44} />
+              <View style={[StyleSheet.absoluteFill, { backgroundColor: palette.surfaceRaised }]} />
             ) : (
               <ScrollView
                 ref={heroScrollRef}
@@ -1005,685 +1114,632 @@ export default function LocationDetailScreen() {
                 pagingEnabled
                 showsHorizontalScrollIndicator={false}
                 onScroll={(e) => {
-                  if (heroWidth > 0) {
-                    setActivePhotoIndex(Math.round(e.nativeEvent.contentOffset.x / heroWidth));
-                  }
+                  if (heroWidth > 0) setActivePhotoIndex(Math.round(e.nativeEvent.contentOffset.x / heroWidth));
                 }}
                 scrollEventThrottle={32}>
                 {heroImages.map((uri, index) => (
-                  <Pressable key={index} onPress={() => openViewerAt(index)}>
-                    <Image source={{ uri }} style={[styles.hero, { width: heroWidth }]} contentFit="cover" />
+                  <Pressable
+                    key={uri}
+                    onPress={() => openViewerAt(index)}
+                    accessibilityRole="imagebutton"
+                    accessibilityLabel={t('redesign.seePhotos')}>
+                    <Image source={{ uri }} style={{ width: heroWidth, height: 226 }} contentFit="cover" />
                   </Pressable>
                 ))}
               </ScrollView>
             )}
-            <Pressable style={styles.backButton} onPress={() => router.back()} hitSlop={8}>
-              <Ionicons name="arrow-back" size={18} color="#ffffff" />
+            <Pressable
+              onPress={() => router.back()}
+              accessibilityRole="button"
+              accessibilityLabel={t('redesign.back')}
+              style={[s.heroBack, { backgroundColor: palette.scrim }]}>
+              <BackIcon color="#FFFFFF" />
             </Pressable>
-            {photos.length > 0 && (
-              <Pressable style={styles.photoCountButton} onPress={() => setGalleryVisible(true)}>
-                <Ionicons name="images-outline" size={13} color="#ffffff" />
-                <ThemedText type="small" style={styles.photoCountText}>
-                  {activePhotoIndex + 1}/{photos.length}
-                </ThemedText>
-              </Pressable>
-            )}
             {heroImages.length > 1 && (
-              <View style={styles.photoDotsRow} pointerEvents="none">
-                {heroImages.map((_, index) => (
-                  <View
-                    key={index}
-                    style={[styles.photoDot, index === activePhotoIndex && styles.photoDotActive]}
-                  />
+              <View style={s.dots} pointerEvents="none">
+                {heroImages.map((uri, index) => (
+                  <View key={uri} style={[s.dot, { backgroundColor: index === activePhotoIndex ? '#FFFFFF' : 'rgba(255,255,255,0.5)' }]} />
                 ))}
               </View>
             )}
+            {photos.length > 0 ? (
+              <Pressable onPress={() => setGalleryVisible(true)} style={[s.count, { backgroundColor: 'rgba(10,12,16,0.66)' }]}>
+                <PhotosIcon color="#FFFFFF" />
+                <Text style={s.countText}>
+                  {activePhotoIndex + 1}/{photos.length}
+                </Text>
+              </Pressable>
+            ) : illustration ? (
+              <View style={[s.count, { backgroundColor: 'rgba(10,12,16,0.66)' }]} pointerEvents="none">
+                <Text style={s.countText}>{t('location.illustration')}</Text>
+              </View>
+            ) : null}
           </View>
 
-          <View style={styles.body}>
-            {/* Shut for now (0145): said before the opening hours it overrides. */}
-            {isTemporarilyClosed(location) && (
-              <View style={styles.closedBanner}>
-                <Ionicons name="lock-closed-outline" size={15} color="#E8A93B" />
-                <ThemedText type="smallBold" style={styles.closedText}>
-                  {location.closed_until
-                    ? t('location.closedUntil', {
-                        date: new Date(`${location.closed_until}T12:00:00Z`).toLocaleDateString(
-                          i18n.language === 'sv' ? 'sv-SE' : 'en-GB',
-                          { day: 'numeric', month: 'long' }
-                        ),
-                      })
-                    : t('location.closedNow')}
-                </ThemedText>
-              </View>
-            )}
-            <View style={styles.titleRow}>
-              <View style={styles.titleRowLeft}>
-                {location.category_label && (
-                  <View style={styles.categoryPill}>
-                    <ThemedText type="small" style={styles.categoryPillText}>
+          {/* Title ------------------------------------------------------------- */}
+          <View style={s.titleBlock}>
+            <View style={s.chipRow}>
+              <View style={s.chipLeft}>
+                {location.category_label ? (
+                  <View style={[s.categoryChip, { backgroundColor: palette.chipTealBg }]}>
+                    <Text style={[s.categoryChipText, { color: palette.chipTealText }]}>
                       {categoryLabelFromName(t, location.category_label)}
-                    </ThemedText>
+                    </Text>
                   </View>
-                )}
-                {location.other_category_detail && (
-                  <ThemedText
-                    type="small"
-                    themeColor="textSecondary"
-                    style={styles.otherCategoryDetail}
-                    numberOfLines={1}>
-                    {location.other_category_detail}
-                  </ThemedText>
-                )}
-                {location.visibility === 'private' && (
-                  <View style={styles.privateBadge}>
-                    <Ionicons name="lock-closed" size={11} color="#1A1400" />
-                    <ThemedText type="small" style={styles.privateBadgeText}>
-                      {t('common.private')}
-                    </ThemedText>
+                ) : null}
+                {isPrivateEvent && (
+                  <View style={[s.categoryChip, { backgroundColor: palette.surfaceMuted }]}>
+                    <Text style={[s.categoryChipText, { color: palette.text }]}>{t('common.private')}</Text>
                   </View>
                 )}
               </View>
               {canEditLocation && (
-                <Pressable onPress={() => router.push({ pathname: '/edit-location', params: { id: location.id } })}>
-                  <ThemedText type="linkPrimary" style={styles.editLink}>
-                    {t('common.edit')}
-                  </ThemedText>
-                </Pressable>
+                <View style={s.editWrap}>
+                  {editUntilText ? (
+                    <Text style={[s.editUntil, { color: palette.textMuted }]}>
+                      {t('redesign.youCanEditUntil', { date: editUntilText })}
+                    </Text>
+                  ) : null}
+                  <Pressable
+                    onPress={() => router.push({ pathname: '/edit-location', params: { id: location.id } })}
+                    accessibilityRole="button"
+                    hitSlop={6}>
+                    <Text style={[s.editLink, { color: palette.tealBright }]}>{t('common.edit')}</Text>
+                  </Pressable>
+                </View>
               )}
             </View>
 
-            <View style={styles.nameRow}>
-              <ThemedText type="default" style={styles.name}>
-                {location.name}
-              </ThemedText>
-              {location.is_verified && !isPrivateEvent && <Ionicons name="checkmark-circle" size={18} color="#4CD37A" />}
-            </View>
+            <Text accessibilityRole="header" style={[s.name, { color: palette.text }]}>
+              {location.name}
+            </Text>
+            {location.other_category_detail ? (
+              <Text style={[s.infoText, { color: palette.textMuted }]}>{location.other_category_detail}</Text>
+            ) : null}
 
-            {!isPrivateEvent && (
-              <View style={styles.ratingRow}>
-                <StarRating rating={location.avg_rating} size={16} />
-                <ThemedText type="small" themeColor="textSecondary">
-                  {location.avg_rating.toFixed(1)} · {location.review_count}{' '}
-                  {t('reviewCount.label', { count: location.review_count })}
-                </ThemedText>
-              </View>
-            )}
-
-            {/* Above the address, and out of the grey metadata list entirely.
-                For an activity the dates are not one detail among six — they
-                are the whole question of whether you can go at all, and they
-                were losing a legibility contest with the street name. */}
-            {/* Otherwise the screen looks exactly as it did while the activity
-                was running, and only the creator can see it at all — so say so
-                rather than let them assume it is still out there. */}
-            {location.status === 'past' && (
-              <ThemedText type="small" themeColor="textSecondary" style={styles.pastNotice}>
-                {t('location.activityEndedOnlyYou')}
-              </ThemedText>
-            )}
-            {dateRange && (
-              <View style={[styles.dateBanner, { borderColor: theme.accent }]}>
-                <Ionicons name="calendar" size={18} color={theme.accent} />
-                <View style={styles.dateBannerText}>
-                  <ThemedText type="default" style={styles.dateRangeText}>
-                    {dateRange}
-                  </ThemedText>
-                  {whenNow && (
-                    <ThemedText type="smallBold" style={{ color: theme.accent }}>
-                      {activityWhenLabel(whenNow, location.starts_at, t)}
-                    </ThemedText>
-                  )}
-                </View>
-              </View>
-            )}
-
-            {location.address && (
-              <View style={styles.infoRow}>
-                <Ionicons name="location-outline" size={16} color={theme.textSecondary} />
-                <ThemedText type="default" themeColor="textSecondary" style={styles.addressText}>
-                  {location.address}
-                </ThemedText>
-              </View>
-            )}
-
-            {distanceLabel && (
-              <View style={styles.infoRow}>
-                <Ionicons name="navigate-outline" size={16} color={theme.textSecondary} />
-                <ThemedText type="default" themeColor="textSecondary" style={styles.addressText}>
-                  {t('location.distanceAway', { distance: distanceLabel })}
-                </ThemedText>
-              </View>
-            )}
-
-            {/* Only when somebody has answered — null is "nobody has said",
-                not "free". Above the website and the phone because whether it
-                costs anything decides whether the rest matters. */}
-            {location.is_free !== null && (
-              <View style={styles.infoRow}>
-                <Ionicons name="pricetag-outline" size={16} color={theme.textSecondary} />
-                <ThemedText type="default" themeColor="textSecondary" style={styles.addressText}>
-                  {location.is_free ? t('search.free') : t('search.paid')}
-                </ThemedText>
-              </View>
-            )}
-
-            {/* Both were collected when a place was added and then shown
-                nowhere, so a website someone had typed in was simply lost. */}
-            {websiteUrl && (
-              <Pressable style={styles.infoRow} onPress={() => {
-                  void recordPlaceEvent(supabase, location.id, 'website');
-                  openUrl(websiteUrl);
-                }}>
-                <Ionicons name="globe-outline" size={16} color={theme.textSecondary} />
-                <ThemedText type="default" style={[styles.addressText, styles.linkUnderline]} numberOfLines={1}>
-                  {websiteLabel}
-                </ThemedText>
-              </Pressable>
-            )}
-
-            {location.phone && (
-              <Pressable style={styles.infoRow} onPress={() => {
-                  void recordPlaceEvent(supabase, location.id, 'phone');
-                  openUrl(`tel:${location.phone}`);
-                }}>
-                <Ionicons name="call-outline" size={16} color={theme.textSecondary} />
-                <ThemedText type="default" style={[styles.addressText, styles.linkUnderline]}>
-                  {location.phone}
-                </ThemedText>
-              </Pressable>
-            )}
-
-            {location.email && (
-              <Pressable style={styles.infoRow} onPress={() => openUrl(`mailto:${location.email}`)}>
-                <Ionicons name="mail-outline" size={16} color={theme.textSecondary} />
-                <ThemedText type="default" style={[styles.addressText, styles.linkUnderline]} numberOfLines={1}>
-                  {location.email}
-                </ThemedText>
-              </Pressable>
-            )}
-
-            {location.creator_visible && location.creator_username && (
-              <View style={styles.addedByRow}>
-                <ThemedText type="small" themeColor="textSecondary">
-                  Added by @{location.creator_username}
-                </ThemedText>
-                {location.creator_mark && <Seal mark={location.creator_mark} size={16} />}
-                {session?.user.id === location.created_by && (
-                  <Pressable onPress={handleRemoveCreatorCredit} hitSlop={8}>
-                    <ThemedText type="small" style={styles.removeCreditText}>
-                      {t('common.delete')}
-                    </ThemedText>
-                  </Pressable>
-                )}
-              </View>
-            )}
-
-            {/* Said "you can edit it for 3 hours more" until the window went.
-                Still worth saying at all: it is what explains the Edit link
-                being here for you and not for anybody else. */}
-            {isCreator && !isModerator && (
-              <ThemedText type="small" themeColor="textSecondary" style={styles.statusLine}>
-                {t('location.youAddedThis')}
-              </ThemedText>
-            )}
-
-            {isPrivateEvent ? null : location.organisation_name && location.organisation_slug ? (
-              // The organisation's page lives on the website; the app has no
-              // screen for it yet, so the line opens it there.
+            {!isPrivateEvent && location.organisation_name && location.organisation_slug ? (
               <Pressable
                 onPress={() => openUrl(`https://locastar.se/org/${location.organisation_slug}`)}
-                accessibilityRole="link">
-                <ThemedText type="small" themeColor="textSecondary" style={[styles.statusLine, styles.linkUnderline]}>
-                  {/* "Arranged by" for an event, as decided 2026-12-17. */}
-                  {t(location.kind === 'activity' ? 'location.arrangedBy' : 'location.managedBy', {
-                    name: location.organisation_name,
-                  })}
-                </ThemedText>
+                accessibilityRole="link"
+                style={s.verifiedLine}>
+                <VerifiedIcon color={palette.tealBright} />
+                <Text style={[s.verifiedText, { color: palette.tealBright }]}>
+                  {t('redesign.verified')} ·{' '}
+                  <Text style={{ color: palette.text, fontFamily: Fonts.regular }}>
+                    {t(isActivity ? 'redesign.arrangedBy' : 'redesign.managedBy', { organisation: location.organisation_name })}
+                  </Text>
+                </Text>
               </Pressable>
-            ) : location.is_verified ? (
-              <ThemedText type="small" themeColor="textSecondary" style={styles.statusLine}>
-                ✓ Verified{location.owner_username ? ` · Owned by @${location.owner_username}` : ''}
-              </ThemedText>
-            ) : (
-              myClaim?.status === 'pending' && (
-                <ThemedText type="small" themeColor="textSecondary" style={styles.statusLine}>
-                  {t('location.claimPending')}
-                </ThemedText>
-              )
-            )}
+            ) : !isPrivateEvent && location.is_verified ? (
+              <View style={s.verifiedLine}>
+                <VerifiedIcon color={palette.tealBright} />
+                <Text style={[s.verifiedText, { color: palette.tealBright }]}>
+                  {t('redesign.verified')}
+                  {iOwnThis ? (
+                    <Text style={{ color: palette.textMuted, fontFamily: Fonts.regular }}> {t('redesign.youTakeCare')}</Text>
+                  ) : null}
+                </Text>
+              </View>
+            ) : null}
 
-            <View style={styles.actionButtonsRow}>
-              <Pressable
-                style={styles.directionsButton}
-                onPress={() => {
-                  void recordPlaceEvent(supabase, location.id, 'directions');
-                  openDirections({ lat: location.lat, lng: location.lng }, location.name);
-                }}>
-                <Ionicons name="navigate-outline" size={18} color={DIRECTIONS_TEXT} />
-                <ThemedText type="smallBold" style={styles.directionsButtonText}>
-                  {t('components.directions')}
-                </ThemedText>
-              </Pressable>
-              <Pressable
-                style={[styles.squareActionButton, { borderColor: theme.fieldBorder, backgroundColor: theme.backgroundElement }]}
-                onPress={() => toggleBucketList(location.id)}
-                accessibilityLabel={t('location.wantToGo')}>
-                <Ionicons
-                  name={isBucketListed ? 'bookmark' : 'bookmark-outline'}
-                  size={22}
-                  color={isBucketListed ? '#F5C242' : theme.text}
-                />
-              </Pressable>
-              {/* Where the favourite heart used to be. This menu was a white
-                  glyph on a scrim in the corner of the photo, which reads as
-                  part of the picture; here it sits with Directions and the
-                  bookmark, where someone looks for what they can do. Favourite
-                  is the first row inside it.
-
-                  theme.text rather than a fixed colour: this button is on
-                  theme.backgroundElement, not the dark scrim, and the white
-                  the photo needed was invisible in light mode. */}
-              {/* A private event's menu would hold only Report (its Invite is in
-                  the Guests section below), so the button is Report itself
-                  (owner, 2026-12-17). */}
-              {isPrivateEvent ? (
-                <Pressable
-                  style={[styles.squareActionButton, { borderColor: theme.fieldBorder, backgroundColor: theme.backgroundElement }]}
-                  onPress={handleOpenLocationReport}
-                  accessibilityLabel={t('common.report')}>
-                  <Ionicons name="flag-outline" size={20} color="#E05252" />
-                </Pressable>
-              ) : (
-              <Pressable
-                style={[styles.squareActionButton, { borderColor: theme.fieldBorder, backgroundColor: theme.backgroundElement }]}
-                onPress={() => setMenuVisible(true)}
-                accessibilityLabel={t('location.moreOptions')}>
-                <Ionicons name="ellipsis-horizontal" size={22} color={theme.text} />
-              </Pressable>
-              )}
-            </View>
-
-            {location.description && (
-              <View style={[styles.infoCard, { borderColor: theme.fieldBorder }]}>
-                <ThemedText
-                  type="default"
-                  themeColor="textSecondary"
-                  style={styles.descriptionText}
-                  numberOfLines={descriptionExpanded ? undefined : DESCRIPTION_LINES}
-                  // Measured on the clamped render: onTextLayout reports the
-                  // lines actually drawn, so a description that fits shows no
-                  // "Read more" at all. Guessing from character count would be
-                  // wrong the moment someone changes font size.
-                  onTextLayout={(event) => {
-                    if (!descriptionExpanded && event.nativeEvent.lines.length >= DESCRIPTION_LINES) {
-                      setDescriptionTruncated(true);
-                    }
-                  }}>
-                  {location.description}
-                </ThemedText>
-                {descriptionTruncated && (
-                  <Pressable onPress={() => setDescriptionExpanded((open) => !open)} hitSlop={8}>
-                    <ThemedText type="smallBold" style={styles.readMoreText}>
-                      {descriptionExpanded ? t('location.showLess') : t('location.readMore')}
-                    </ThemedText>
-                  </Pressable>
-                )}
+            {!isPrivateEvent && (
+              <View style={s.ratingLine}>
+                <StarRow rating={location.avg_rating} color={palette.accent} />
+                <Text style={[s.infoText, { color: palette.textMuted }]}>
+                  {location.review_count > 0
+                    ? `${location.avg_rating.toFixed(1)} · ${t('redesign.reviewCount', { count: location.review_count })}`
+                    : t('redesign.noReviewsYet')}
+                </Text>
               </View>
             )}
 
-            {location.hours_not_applicable ? (
-              <View style={[styles.infoCard, styles.hoursNaCard, { borderColor: theme.fieldBorder }]}>
-                <Ionicons name="time-outline" size={16} color={theme.textSecondary} />
-                <ThemedText type="default" themeColor="textSecondary">
-                  {t('location.hoursNotSpecified')}
-                </ThemedText>
+            {isTemporarilyClosed(location) && (
+              <View accessibilityRole="alert" style={[s.closedBox, { borderColor: palette.warnBorder, backgroundColor: palette.warnBg }]}>
+                <LockIcon color={palette.accentText} size={22} />
+                <View style={{ gap: 2, flex: 1 }}>
+                  <Text style={[s.closedTitle, { color: palette.text }]}>{t('redesign.temporarilyClosed')}</Text>
+                  {closedUntilText ? (
+                    <Text style={[s.closedWhen, { color: palette.accentText }]}>{t('redesign.opensDate', { date: closedUntilText })}</Text>
+                  ) : null}
+                </View>
               </View>
-            ) : (
-              hasHours &&
-              hoursStatus && (
-                <View style={[styles.infoCard, { borderColor: theme.fieldBorder }]}>
-                  <Pressable style={styles.hoursRow} onPress={() => setHoursExpanded((v) => !v)}>
-                    <View style={styles.hoursRowLeft}>
-                      <Ionicons name="time-outline" size={16} color={theme.text} />
-                      <ThemedText type="smallBold">{hoursStatus.primaryLabel}</ThemedText>
-                    </View>
-                    <View style={styles.hoursRowRight}>
-                      <ThemedText type="small" themeColor="textSecondary">
-                        {hoursStatus.secondaryLabel}
-                      </ThemedText>
-                      <Ionicons
-                        name={hoursExpanded ? 'chevron-up' : 'chevron-down'}
-                        size={16}
-                        color={theme.textSecondary}
-                      />
-                    </View>
-                  </Pressable>
-                  {hoursExpanded && (
-                    <View style={styles.hoursExpandedList}>
-                      {HOURS_DAYS.map((day) => {
-                        const entry = location.hours?.[day];
-                        const isToday = day === todayKey;
-                        return (
-                          <View key={day} style={styles.hoursDisplayRow}>
-                            <ThemedText type="small" themeColor={isToday ? undefined : 'textSecondary'}>
-                              {t(`days.${day}`)}
-                            </ThemedText>
-                            <ThemedText type="small" themeColor={entry && isToday ? undefined : 'textSecondary'}>
-                              {entry ? `${entry.open} – ${entry.close}` : t('location.closed')}
-                            </ThemedText>
-                          </View>
-                        );
-                      })}
-                    </View>
+            )}
+
+            {location.status === 'past' && (
+              <Text style={[s.infoText, { color: palette.textMuted }]}>{t('location.activityEndedOnlyYou')}</Text>
+            )}
+            {dateRange && (
+              <View style={[s.dateBox, { borderColor: palette.accent }]}>
+                <CalendarIcon color={palette.accent} size={20} />
+                <View style={{ flex: 1 }}>
+                  <Text style={[s.dateText, { color: palette.text }]}>{dateRange}</Text>
+                  {whenNow && (
+                    <Text style={[s.dateWhen, { color: palette.accent }]}>{activityWhenLabel(whenNow, location.starts_at, t)}</Text>
                   )}
                 </View>
-              )
-            )}
-
-            <View style={[styles.divider, { backgroundColor: theme.backgroundSelected }]} />
-
-            {isPrivateEvent && session ? (
-              <EventGuests
-                locationId={location.id}
-                userId={session.user.id}
-                refreshKey={guestsKey}
-                onInvite={() => setShareVisible(true)}
-                onLeft={() => router.back()}
-                onRole={setEventRole}
-              />
-            ) : (
-            <>
-            <View style={styles.reviewsHeaderRow}>
-              <ThemedText type="subtitle" style={styles.sectionTitle}>
-                {t('location.reviews')}
-              </ThemedText>
-              {/* People who manage a place do not review it (0182). */}
-              {!orgPowers && (
-              <Pressable style={styles.writeReviewButton} onPress={handleWriteReview}>
-                <ThemedText type="smallBold" style={styles.writeReviewButtonText}>
-                  {myReview ? t('location.editReview') : t('location.writeReview')}
-                </ThemedText>
-              </Pressable>
-              )}
-            </View>
-
-            {reviews.length > 0 && (
-              <>
-                <View style={styles.ratingSummaryRow}>
-                  <View style={styles.ratingSummaryLeft}>
-                    <View style={styles.ratingSummaryTopRow}>
-                      <ThemedText style={styles.ratingSummaryNumber}>{location.avg_rating.toFixed(1)}</ThemedText>
-                      <StarRating rating={location.avg_rating} size={14} />
-                    </View>
-                    <ThemedText type="small" themeColor="textSecondary">
-                      {reviews.length} {t('reviewCount.label', { count: reviews.length })}
-                    </ThemedText>
-                  </View>
-                  <View style={styles.breakdown}>
-                    {[5, 4, 3, 2, 1].map((star, index) => (
-                      <View key={star} style={styles.breakdownRow}>
-                        <ThemedText type="small" numberOfLines={1} style={styles.breakdownLabel}>
-                          {star}★
-                        </ThemedText>
-                        <View style={[styles.breakdownTrack, { backgroundColor: theme.backgroundElement }]}>
-                          <View
-                            style={[
-                              styles.breakdownFill,
-                              { width: `${(ratingCounts[index] / maxCount) * 100}%` },
-                            ]}
-                          />
-                        </View>
-                        <ThemedText
-                          type="small"
-                          themeColor="textSecondary"
-                          numberOfLines={1}
-                          style={styles.breakdownCount}>
-                          {ratingCounts[index]}
-                        </ThemedText>
-                      </View>
-                    ))}
-                  </View>
-                </View>
-
-                <Pressable
-                  style={[styles.sortButton, { backgroundColor: theme.backgroundElement }]}
-                  onPress={() => setSortMenuVisible(true)}>
-                  <Ionicons name="swap-vertical-outline" size={13} color={theme.textSecondary} />
-                  <ThemedText type="small" themeColor="textSecondary">
-                    {t(REVIEW_SORT_OPTIONS.find((o) => o.key === reviewSort)?.labelKey ?? 'location.sortNewest')}
-                  </ThemedText>
-                </Pressable>
-              </>
-            )}
-
-            {reviews.length === 0 ? (
-              <ThemedText type="small" themeColor="textSecondary" style={styles.emptyReviews}>
-                {t('location.noReviews')}
-              </ThemedText>
-            ) : (
-              <View style={styles.reviewList}>
-                {sortedReviews.map((review) => (
-                  <View
-                    key={review.id}
-                    style={[styles.reviewCard, { borderColor: theme.fieldBorder }]}>
-                    {/* Reporting your own review achieves nothing — it would
-                        only put your own words in front of a moderator. Your
-                        own gets a delete instead, and a moderator gets the
-                        take-down directly rather than having to file a report
-                        against content they are already looking at. */}
-                    <View style={styles.reviewActions}>
-                      {session && review.user_id === session.user.id ? (
-                        <Pressable onPress={() => handleDeleteOwnReview(review.id)} hitSlop={8}>
-                          <Ionicons name="trash-outline" size={14} color={theme.textSecondary} />
-                        </Pressable>
-                      ) : (
-                        <>
-                          {isModerator && staffActsHere && (
-                            <Pressable onPress={() => handleRemoveReview(review.id)} hitSlop={8}>
-                              <Ionicons name="eye-off-outline" size={15} color="#E05252" />
-                            </Pressable>
-                          )}
-                          <Pressable onPress={() => handleOpenReviewReport(review.id)} hitSlop={8}>
-                            <Ionicons name="flag-outline" size={14} color={theme.textSecondary} />
-                          </Pressable>
-                          {/* Beside Report, because this is where someone
-                              looks when a review is the problem — and until
-                              now the only way to block anyone was to wait for
-                              them to send a friend request. An anonymised
-                              review has no author left to block. */}
-                          {review.user_id && (
-                            <Pressable onPress={() => handleBlockReviewAuthor(review)} hitSlop={8}>
-                              <Ionicons name="ban-outline" size={14} color={theme.textSecondary} />
-                            </Pressable>
-                          )}
-                        </>
-                      )}
-                    </View>
-                    <View style={styles.reviewHeader}>
-                      {/* The seal sits on the picture, not among the level and stars. */}
-                      <WithSeal mark={review.author_mark} size={36}>
-                      {review.author_avatar_url ? (
-                        <Image source={{ uri: review.author_avatar_url }} style={styles.reviewAvatar} />
-                      ) : (
-                        <View
-                          style={[
-                            styles.reviewAvatar,
-                            styles.reviewAvatarFallback,
-                            {
-                              // An anonymised review has no author id, so fall
-                              // back to the review's own id — still stable, so
-                              // the placeholder colour doesn't change per render.
-                              backgroundColor: avatarColorFor(review.user_id ?? review.id),
-                            },
-                          ]}>
-                          <ThemedText type="smallBold" style={styles.reviewAvatarInitial}>
-                            {(review.author_name?.[0] ?? '?').toUpperCase()}
-                          </ThemedText>
-                        </View>
-                      )}
-                      </WithSeal>
-                      <View style={styles.reviewAuthorColumn}>
-                        <View style={styles.reviewAuthorLine}>
-                          <ThemedText type="smallBold">{review.author_name}</ThemedText>
-                          {review.user_id && <LevelBadge level={reviewerLevels.get(review.user_id) ?? null} />}
-                        </View>
-                        <ThemedText type="small" themeColor="textSecondary">
-                          {new Date(review.created_at).toLocaleDateString()}
-                        </ThemedText>
-                      </View>
-                    </View>
-                    <StarRating rating={review.rating} size={14} />
-                    {review.title && (
-                      <ThemedText type="smallBold" style={styles.reviewTitle}>
-                        {review.title}
-                      </ThemedText>
-                    )}
-                    {review.body && (
-                      <ThemedText type="default" style={styles.reviewBody}>
-                        {review.body}
-                      </ThemedText>
-                    )}
-                    {replies.get(review.id) && (
-                      <View style={[styles.orgReply, { borderLeftColor: '#E8A93B' }]}>
-                        <ThemedText type="smallBold" style={styles.orgReplyWho}>
-                          {t('location.replyFrom', {
-                            name: replies.get(review.id)?.organisation?.name ?? location?.organisation_name ?? '',
-                          })}
-                        </ThemedText>
-                        <ThemedText type="small" themeColor="textSecondary">
-                          {replies.get(review.id)?.body}
-                        </ThemedText>
-                      </View>
-                    )}
-                    {review.photos.length > 0 && (
-                      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.reviewPhotoRow}>
-                        {review.photos.map((uri, index) => (
-                          <Pressable
-                            key={index}
-                            onPress={() => {
-                              const galleryIndex = photos.findIndex((photo) => photo.url === uri);
-                              openViewerAt(galleryIndex >= 0 ? galleryIndex : 0);
-                            }}>
-                            <Image source={{ uri }} style={styles.reviewPhotoThumb} contentFit="cover" />
-                          </Pressable>
-                        ))}
-                      </ScrollView>
-                    )}
-                    <Pressable style={styles.likeRow} onPress={() => handleToggleLike(review)} hitSlop={8}>
-                      <Ionicons
-                        name={review.likedByMe ? 'heart' : 'heart-outline'}
-                        size={16}
-                        color={review.likedByMe ? '#E05252' : theme.textSecondary}
-                      />
-                      <ThemedText type="small" themeColor="textSecondary">
-                        {review.likeCount}
-                      </ThemedText>
-                    </Pressable>
-                  </View>
-                ))}
               </View>
             )}
-            </>
-            )}
 
-            {canDeleteLocation && (
-              <Pressable style={styles.adminDeleteButton} onPress={handleDeleteLocation}>
-                <ThemedText type="smallBold" style={styles.adminDeleteButtonText}>
-                  Delete this {location.kind}
-                  {isAdmin && !ownsPrivateActivity ? ' (admin)' : ''}
-                </ThemedText>
+            <View style={s.infoRows}>
+              {location.address ? (
+                <View style={s.infoRow}>
+                  <AddressIcon color={palette.textMuted} />
+                  <Text style={[s.infoText, { color: palette.textMuted, flex: 1 }]}>{location.address}</Text>
+                </View>
+              ) : null}
+              {distanceLine ? (
+                <View style={s.infoRow}>
+                  <NavigateIcon color={palette.textMuted} />
+                  <Text style={[s.infoText, { color: palette.textMuted, flex: 1 }]}>{distanceLine}</Text>
+                </View>
+              ) : null}
+              {websiteUrl ? (
+                <Pressable
+                  style={s.infoRow}
+                  accessibilityRole="link"
+                  onPress={() => {
+                    void recordPlaceEvent(supabase, location.id, 'website');
+                    openUrl(websiteUrl);
+                  }}>
+                  <GlobeIcon color={palette.textMuted} />
+                  <Text numberOfLines={1} style={[s.infoText, s.underline, { color: palette.text, flex: 1 }]}>
+                    {websiteLabel}
+                  </Text>
+                </Pressable>
+              ) : null}
+              {location.phone ? (
+                <Pressable
+                  style={s.infoRow}
+                  accessibilityRole="link"
+                  onPress={() => {
+                    void recordPlaceEvent(supabase, location.id, 'phone');
+                    openUrl(`tel:${location.phone}`);
+                  }}>
+                  <PhoneIcon color={palette.textMuted} />
+                  <Text style={[s.infoText, s.underline, { color: palette.text, flex: 1 }]}>{location.phone}</Text>
+                </Pressable>
+              ) : null}
+              {location.email ? (
+                <Pressable style={s.infoRow} accessibilityRole="link" onPress={() => openUrl(`mailto:${location.email}`)}>
+                  <MailIcon color={palette.textMuted} />
+                  <Text numberOfLines={1} style={[s.infoText, s.underline, { color: palette.text, flex: 1 }]}>
+                    {location.email}
+                  </Text>
+                </Pressable>
+              ) : null}
+            </View>
+
+            {location.creator_visible && location.creator_username ? (
+              <View style={s.addedBy}>
+                <Text style={[s.addedByText, { color: palette.textMuted }]}>
+                  {isCreator ? t('redesign.addedByYou') : t('redesign.addedBy', { name: location.creator_username })}
+                </Text>
+                {location.creator_mark && <Seal mark={location.creator_mark} size={16} />}
+              </View>
+            ) : null}
+          </View>
+
+          {/* Actions ----------------------------------------------------------- */}
+          <View style={s.actions}>
+            <Pressable
+              onPress={() => {
+                void recordPlaceEvent(supabase, location.id, 'directions');
+                openDirections({ lat: location.lat, lng: location.lng }, location.name);
+              }}
+              accessibilityRole="button"
+              style={[s.directions, { backgroundColor: palette.teal }]}>
+              <NavigateIcon color="#FFFFFF" size={20} strokeWidth={2} />
+              <Text style={s.directionsText}>{t('components.directions')}</Text>
+            </Pressable>
+            {!isPrivateEvent && (
+              <Pressable
+                onPress={() => toggleFavorite(location.id)}
+                accessibilityRole="button"
+                accessibilityLabel={t('redesign.like')}
+                accessibilityState={{ selected: isFavorite }}
+                style={[s.square, { borderColor: palette.border, backgroundColor: palette.surfaceRaised }]}>
+                <HeartIcon color={isFavorite ? palette.like : palette.text} filled={isFavorite} size={24} />
               </Pressable>
             )}
+            <Pressable
+              onPress={() => toggleBucketList(location.id)}
+              accessibilityRole="button"
+              accessibilityLabel={t('redesign.bookmark')}
+              accessibilityState={{ selected: isBucketListed }}
+              style={[s.square, { borderColor: palette.border, backgroundColor: palette.surfaceRaised }]}>
+              <BookmarkIcon color={isBucketListed ? palette.accent : palette.text} filled={isBucketListed} fillColor={palette.accent} size={24} />
+            </Pressable>
+            <Pressable
+              onPress={() => (isPrivateEvent ? handleOpenLocationReport() : setMenuVisible(true))}
+              accessibilityRole="button"
+              accessibilityLabel={isPrivateEvent ? t('common.report') : t('redesign.more')}
+              style={[s.square, { borderColor: palette.border, backgroundColor: palette.surfaceRaised }]}>
+              {isPrivateEvent ? <FlagIcon color={palette.dangerText} /> : <MoreIcon color={palette.text} />}
+            </Pressable>
           </View>
+
+          {myClaim?.status === 'pending' && !location.is_verified && (
+            <View accessibilityRole="alert" style={[s.notice, { backgroundColor: palette.noticeBg }]}>
+              <ClaimIcon color={palette.accentText} size={21} />
+              <Text style={[s.noticeText, { color: palette.accentText }]}>
+                <Text style={{ fontFamily: Fonts.bold }}>{t('redesign.claimSent')}</Text>
+                {'\n'}
+                {t('redesign.claimSentBody')}
+              </Text>
+            </View>
+          )}
+
+          {location.description ? (
+            <View style={[s.card, { borderColor: palette.border }]}>
+              <Text
+                style={[s.description, { color: palette.text }]}
+                numberOfLines={descriptionExpanded ? undefined : DESCRIPTION_LINES}
+                onTextLayout={(event) => {
+                  if (!descriptionExpanded && event.nativeEvent.lines.length >= DESCRIPTION_LINES) {
+                    setDescriptionTruncated(true);
+                  }
+                }}>
+                {location.description}
+              </Text>
+              {descriptionTruncated && (
+                <Pressable onPress={() => setDescriptionExpanded((open) => !open)} hitSlop={8}>
+                  <Text style={[s.readMore, { color: palette.tealBright }]}>
+                    {descriptionExpanded ? t('location.showLess') : t('location.readMore')}
+                  </Text>
+                </Pressable>
+              )}
+            </View>
+          ) : null}
+
+          {!isTemporarilyClosed(location) && hasHours && hoursStatus && (
+            <View style={[s.hoursCard, { borderColor: palette.border }]}>
+              <Pressable
+                onPress={() => setHoursExpanded((v) => !v)}
+                accessibilityRole="button"
+                accessibilityState={{ expanded: hoursExpanded }}
+                style={s.hoursHead}>
+                <ClockIcon color={palette.text} size={24} />
+                <Text style={[s.hoursTitle, { color: palette.text }]}>{hoursStatus.primaryLabel}</Text>
+                <Text style={[s.hoursSide, { color: palette.textMuted }]}>{hoursStatus.secondaryLabel}</Text>
+                {hoursExpanded ? <ChevronUpIcon color={palette.textMuted} /> : <ChevronDownIcon color={palette.textMuted} />}
+              </Pressable>
+              {hoursExpanded && (
+                <View style={s.hoursList}>
+                  {HOURS_DAYS.map((day) => {
+                    const entry = location.hours?.[day];
+                    const today = day === todayKey;
+                    const color = today ? palette.text : palette.textMuted;
+                    const font = today ? Fonts.semibold : Fonts.regular;
+                    return (
+                      <View key={day} style={s.hoursRow}>
+                        <Text style={[s.hoursDay, { color, fontFamily: font }]}>{t(`days.${day}`)}</Text>
+                        <Text style={[s.hoursDay, { color, fontFamily: font }]}>
+                          {entry ? `${entry.open} – ${entry.close}` : t('location.closed')}
+                        </Text>
+                      </View>
+                    );
+                  })}
+                </View>
+              )}
+            </View>
+          )}
+
+          <View style={[s.divider, { backgroundColor: palette.hairline }]} />
+
+          {/* Reviews, or the guest list of a private event ------------------- */}
+          {isPrivateEvent && session ? (
+            <EventGuests
+              locationId={location.id}
+              userId={session.user.id}
+              refreshKey={guestsKey}
+              onInvite={() => setShareVisible(true)}
+              onLeft={() => router.back()}
+              onRole={setEventRole}
+            />
+          ) : !isPrivateEvent ? (
+            <View style={s.reviews}>
+              <View style={s.reviewsHead}>
+                <Text accessibilityRole="header" style={[s.reviewsTitle, { color: palette.text }]}>
+                  {t('location.reviews')}
+                </Text>
+                {/* People who manage a place do not review it (0182). */}
+                {!orgPowers &&
+                  (restriction.restricted ? (
+                    <Pressable
+                      onPress={() => setLockTitle(t('redesign.youCantWriteReviews'))}
+                      accessibilityRole="button"
+                      style={[s.writeLocked, { backgroundColor: palette.surfaceMuted }]}>
+                      <LockIcon color={palette.textMuted} />
+                      <Text style={[s.writeText, { color: palette.textMuted }]}>
+                        {myReview ? t('redesign.editYourReview') : t('redesign.writeReview')}
+                      </Text>
+                    </Pressable>
+                  ) : (
+                    <Pressable onPress={handleWriteReview} accessibilityRole="button" style={[s.write, { borderColor: palette.tealBright }]}>
+                      <Text style={[s.writeText, { color: palette.tealBright }]}>
+                        {myReview ? t('redesign.editYourReview') : t('redesign.writeReview')}
+                      </Text>
+                    </Pressable>
+                  ))}
+              </View>
+
+              {reviews.length > 0 ? (
+                <>
+                  <View style={s.summary}>
+                    <View style={s.summaryLeft}>
+                      <Text style={[s.summaryNumber, { color: palette.text }]}>{location.avg_rating.toFixed(1)}</Text>
+                      <StarRow rating={location.avg_rating} size={16} color={palette.accent} />
+                      <Text style={[s.summaryCount, { color: palette.textMuted }]}>
+                        {t('redesign.reviewCount', { count: reviews.length })}
+                      </Text>
+                    </View>
+                    <View style={s.bars}>
+                      {[5, 4, 3, 2, 1].map((star, index) => (
+                        <View key={star} style={s.barRow}>
+                          <View style={s.barLabel}>
+                            <Text style={[s.barText, { color: palette.text }]}>{star}</Text>
+                            <StarIcon color={palette.text} size={11} />
+                          </View>
+                          <View style={[s.barTrack, { backgroundColor: palette.track }]}>
+                            <View style={[s.barFill, { width: `${(ratingCounts[index] / maxCount) * 100}%`, backgroundColor: palette.accent }]} />
+                          </View>
+                          <Text style={[s.barCount, { color: palette.textMuted }]}>{ratingCounts[index]}</Text>
+                        </View>
+                      ))}
+                    </View>
+                  </View>
+                  <Pressable
+                    onPress={() => setReviewSort(nextReviewSort())}
+                    accessibilityRole="button"
+                    accessibilityLabel={t('redesign.sortedBy', { choice: reviewSortLabel })}
+                    style={[s.sort, { backgroundColor: palette.surfaceMuted }]}>
+                    <SortIcon color={palette.text} />
+                    <Text style={[s.sortText, { color: palette.text }]}>{reviewSortLabel}</Text>
+                  </Pressable>
+                  <View style={{ gap: 12 }}>
+                    {sortedReviews.map((review) => (
+                      <ReviewArticle
+                        key={review.id}
+                        review={review}
+                        reply={replies.get(review.id)}
+                        organisationName={location.organisation_name}
+                        level={review.user_id ? (reviewerLevels.get(review.user_id) ?? null) : null}
+                        onToggleLike={() => handleToggleLike(review)}
+                        onMore={() =>
+                          session && review.user_id === session.user.id ? setOwnReviewMenu(review) : setReviewMenu(review)
+                        }
+                        onOpenPhoto={(uri) => {
+                          const galleryIndex = photos.findIndex((photo) => photo.url === uri);
+                          openViewerAt(galleryIndex >= 0 ? galleryIndex : 0);
+                        }}
+                      />
+                    ))}
+                  </View>
+                </>
+              ) : (
+                <Text style={[s.infoText, { color: palette.textMuted }]}>{t('redesign.beFirstToReview')}</Text>
+              )}
+            </View>
+          ) : null}
+
+          {/* A private event's host, or the creator of one that has ended,
+              still deletes it outright (0081); not a moderation removal. */}
+          {(ownsPrivateActivity || ownsPastActivity || (isAdmin && isPrivateEvent && staffActsHere)) && (
+            <Pressable onPress={handleDeleteLocation} accessibilityRole="button" style={s.deleteLink}>
+              <Text style={[s.deleteText, { color: palette.dangerText }]}>
+                {isActivity ? t('location.deleteActivityTitle') : t('location.deletePlaceTitle')}
+              </Text>
+            </Pressable>
+          )}
         </ScrollView>
       </SafeAreaView>
 
-      <Modal visible={menuVisible} animationType="slide" transparent onRequestClose={() => setMenuVisible(false)}>
-        <Pressable
-          style={[styles.modalBackdrop, { paddingBottom: insets.bottom }]}
-          onPress={() => setMenuVisible(false)}>
-          <ThemedView type="backgroundElement" style={styles.modalContent}>
-            {!isPrivateEvent && (
-            <Pressable
-              style={styles.menuRow}
-              onPress={() => {
-                setMenuVisible(false);
-                // No session check here: toggleFavorite sends a signed-out
-                // tap to /sign-in itself, the same as every card in the app.
-                toggleFavorite(location.id);
-              }}>
-              <Ionicons
-                name={isFavorite ? 'heart' : 'heart-outline'}
-                size={18}
-                color={isFavorite ? FAVORITE_ACTIVE : theme.text}
-              />
-              <ThemedText type="default">
-                {isFavorite ? t('location.favoriteRemove') : t('location.favoriteAdd')}
-              </ThemedText>
-            </Pressable>
-            )}
-            {!isPrivateEvent && (
-            <Pressable style={styles.menuRow} onPress={handleOpenAddToList}>
-              <MaterialCommunityIcons name="folder-marker-outline" size={20} color={theme.text} />
-              <ThemedText type="default">{t('location.addToList')}</ThemedText>
-            </Pressable>
-            )}
-            {canShare && (
-              <Pressable style={styles.menuRow} onPress={handleOpenShare}>
-                <Ionicons name={isPrivateEvent ? 'person-add-outline' : 'share-outline'} size={18} color={theme.text} />
-                <ThemedText type="default">
-                  {isPrivateEvent ? t('location.invitePeople') : t('location.share')}
-                </ThemedText>
-              </Pressable>
-            )}
-            {canCopyLink && (
-              <Pressable style={styles.menuRow} onPress={handleCopyLink}>
-                <Ionicons name={linkCopied ? 'checkmark' : 'link-outline'} size={18} color={theme.text} />
-                <ThemedText type="default">
-                  {linkCopied ? t('location.linkCopied') : t('location.copyLink')}
-                </ThemedText>
-              </Pressable>
-            )}
-            {canClaim && !isPrivateEvent && (
-              <Pressable style={styles.menuRow} onPress={handleOpenClaim}>
-                <Ionicons name="storefront-outline" size={18} color={theme.text} />
-                <ThemedText type="default">{t('location.claimBusiness')}</ThemedText>
-              </Pressable>
-            )}
-            <Pressable style={styles.menuRow} onPress={handleOpenLocationReport}>
-              <Ionicons name="flag-outline" size={18} color="#E05252" />
-              <ThemedText type="default" style={styles.menuReportText}>
-                {t('common.report')}
-              </ThemedText>
-            </Pressable>
-          </ThemedView>
-        </Pressable>
-      </Modal>
+      {/* More ---------------------------------------------------------------- */}
+      <Sheet
+        visible={menuVisible}
+        onClose={() => setMenuVisible(false)}
+        title={location.name}
+        onDismissed={handoff.onDismissed}>
+        <SheetRow first icon={<AddToListIcon color={palette.text} />} label={t('location.addToList')} onPress={() => handoff.handOff(() => setMenuVisible(false), handleOpenAddToList)} />
+        {canShare &&
+          (restriction.restricted ? (
+            <SheetRow
+              icon={<ShareIcon color={palette.textMuted} />}
+              label={t('location.share')}
+              locked
+              trailing={<LockIcon color={palette.textMuted} size={18} />}
+              onPress={lockedTap('redesign.youCantShare')}
+            />
+          ) : (
+            <SheetRow icon={<ShareIcon color={palette.text} />} label={t('location.share')} onPress={() => handoff.handOff(() => setMenuVisible(false), handleOpenShare)} />
+          ))}
+        {canCopyLink && (
+          <SheetRow
+            icon={<LinkIcon color={palette.text} />}
+            label={linkCopied ? t('location.linkCopied') : t('location.copyLink')}
+            onPress={handleCopyLink}
+          />
+        )}
+        {canClaim &&
+          !isPrivateEvent &&
+          (restriction.restricted ? (
+            <SheetRow
+              icon={<ClaimIcon color={palette.textMuted} />}
+              label={isActivity ? t('redesign.claimThisEvent') : t('redesign.claimThisPlace')}
+              locked
+              trailing={<LockIcon color={palette.textMuted} size={18} />}
+              onPress={lockedTap('redesign.youCantClaim')}
+            />
+          ) : (
+            <SheetRow
+              icon={<ClaimIcon color={palette.text} />}
+              label={isActivity ? t('redesign.claimThisEvent') : t('redesign.claimThisPlace')}
+              onPress={() => handoff.handOff(() => setMenuVisible(false), handleOpenClaim)}
+            />
+          ))}
+        {isCreator && location.creator_visible && (
+          <SheetRow
+            icon={<RemoveNameIcon color={palette.text} />}
+            label={t('redesign.removeMyName')}
+            onPress={() => handoff.handOff(() => setMenuVisible(false), () => setRemoveNameVisible(true))}
+          />
+        )}
+        <SheetRow
+          icon={<FlagIcon color={palette.text} />}
+          label={t('common.report')}
+          onPress={() => handoff.handOff(() => setMenuVisible(false), handleOpenLocationReport)}
+        />
+        {staffMayRemove && (
+          <>
+            <SheetSection label={isAdmin ? t('redesign.admin') : t('redesign.ambassador')} />
+            <SheetRow
+              first
+              danger
+              icon={<TrashIcon color={palette.dangerText} />}
+              label={isActivity ? t('redesign.removeEvent') : t('redesign.removePlace')}
+              onPress={() => handoff.handOff(() => setMenuVisible(false), () => setRemoveVisible(true))}
+            />
+          </>
+        )}
+      </Sheet>
 
-      <Modal visible={sortMenuVisible} animationType="slide" transparent onRequestClose={() => setSortMenuVisible(false)}>
-        <Pressable
-          style={[styles.modalBackdrop, { paddingBottom: insets.bottom }]}
-          onPress={() => setSortMenuVisible(false)}>
-          <ThemedView type="backgroundElement" style={styles.modalContent}>
-            <ThemedText type="subtitle" style={styles.modalTitle}>
-              {t('location.sortReviews')}
-            </ThemedText>
-            {REVIEW_SORT_OPTIONS.map((option) => (
-              <Pressable
-                key={option.key}
-                style={styles.sortOptionRow}
-                onPress={() => {
-                  setReviewSort(option.key);
-                  setSortMenuVisible(false);
-                }}>
-                <ThemedText type="default">{t(option.labelKey)}</ThemedText>
-                <ThemedText type="default">{reviewSort === option.key ? '✓' : ''}</ThemedText>
-              </Pressable>
-            ))}
-          </ThemedView>
-        </Pressable>
-      </Modal>
+      {/* Remove, with a reason (0192) ------------------------------------------ */}
+      <Sheet
+        visible={removeVisible}
+        onClose={() => setRemoveVisible(false)}
+        title={t('redesign.removeName', { name: location.name })}
+        form>
+        <Text style={[s.sheetBody, { color: palette.textMuted }]}>
+          {/* Four whole sentences: Swedish says "den" of a place and "det" of an
+              event, so the restore clause cannot be spliced into one. */}
+          {t(isActivity ? (isAdmin ? 'redesign.removeEventBodyAdmin' : 'redesign.removeEventBodyAmb') : isAdmin ? 'redesign.removePlaceBodyAdmin' : 'redesign.removePlaceBodyAmb')}
+        </Text>
+        <Text style={[s.sheetLabel, { color: palette.text }]}>{t('redesign.why')}</Text>
+        <View style={{ gap: 9 }}>
+          {(['does_not_exist', 'breaks_rules', 'other'] as const).map((reason) => (
+            <RadioRow
+              key={reason}
+              label={t(`redesign.reason_${reason}`)}
+              selected={removeReason === reason}
+              onPress={() => setRemoveReason(reason)}
+            />
+          ))}
+          <TextInput
+            value={removeNote}
+            onChangeText={setRemoveNote}
+            placeholder={removeReason === 'other' ? t('redesign.writeWhy') : t('redesign.writeMoreOptional')}
+            accessibilityLabel={removeReason === 'other' ? t('redesign.writeWhy') : t('redesign.writeMoreOptional')}
+            placeholderTextColor={palette.textMuted}
+            multiline
+            style={[s.note, { borderColor: palette.border, backgroundColor: palette.surfaceRaised, color: palette.text }]}
+          />
+        </View>
+        <Text style={[s.sheetHint, { color: palette.textMuted }]}>{t('redesign.savedInLog')}</Text>
+        <SheetButton
+          label={isActivity ? t('redesign.removeEvent') : t('redesign.removePlace')}
+          tone="danger"
+          enabled={Boolean(removeReason) && (removeReason !== 'other' || removeNote.trim().length > 0)}
+          onPress={handleRemoveWithReason}
+        />
+      </Sheet>
+
+      {/* A review: someone else's, or your own ------------------------------- */}
+      <Sheet
+        visible={reviewMenu !== null}
+        onClose={() => setReviewMenu(null)}
+        title={t('redesign.reviewBy', { name: reviewMenu?.author_name ?? '' })}
+        onDismissed={handoff.onDismissed}>
+        <SheetRow
+          first
+          icon={<FlagIcon color={palette.text} />}
+          label={t('redesign.reportReview')}
+          onPress={() => {
+            const review = reviewMenu;
+            if (review) handoff.handOff(() => setReviewMenu(null), () => handleOpenReviewReport(review.id));
+          }}
+        />
+        {reviewMenu?.user_id ? (
+          <SheetRow
+            icon={<BlockIcon color={palette.text} />}
+            label={t('redesign.blockName', { name: reviewMenu.author_name ?? '' })}
+            onPress={() => {
+              const review = reviewMenu;
+              if (review) handoff.handOff(() => setReviewMenu(null), () => void handleBlockReviewAuthor(review));
+            }}
+          />
+        ) : null}
+        {isModerator && staffActsHere && (
+          <>
+            <SheetSection label={t('redesign.adminsAndAmbassadors')} />
+            <SheetRow
+              first
+              danger
+              icon={<HideIcon color={palette.dangerText} />}
+              label={t('redesign.hideReview')}
+              onPress={() => {
+                const review = reviewMenu;
+                if (review) handoff.handOff(() => setReviewMenu(null), () => void handleRemoveReview(review.id));
+              }}
+            />
+          </>
+        )}
+      </Sheet>
+      <Sheet
+        visible={ownReviewMenu !== null}
+        onClose={() => setOwnReviewMenu(null)}
+        title={t('redesign.yourReview')}
+        onDismissed={handoff.onDismissed}>
+        <SheetRow
+          first
+          icon={<PencilIcon color={palette.text} />}
+          label={t('redesign.editYourReview')}
+          onPress={() => handoff.handOff(() => setOwnReviewMenu(null), handleWriteReview)}
+        />
+        <SheetRow
+          danger
+          icon={<TrashIcon color={palette.dangerText} />}
+          label={t('redesign.deleteYourReview')}
+          onPress={() => {
+            const review = ownReviewMenu;
+            if (review) handoff.handOff(() => setOwnReviewMenu(null), () => void handleDeleteOwnReview(review.id));
+          }}
+        />
+      </Sheet>
+
+      <ConfirmDialog
+        visible={removeNameVisible}
+        title={t('redesign.removeYourName')}
+        body={t('redesign.removeYourNameBody')}
+        confirmLabel={t('redesign.removeMyName')}
+        cancelLabel={t('common.cancel')}
+        onCancel={() => setRemoveNameVisible(false)}
+        onConfirm={async () => {
+          setRemoveNameVisible(false);
+          await setLocationCreatorVisible(supabase, location.id, false);
+          setLocation((current) => (current ? { ...current, creator_visible: false, creator_username: null } : current));
+        }}
+      />
+
+      <ConfirmDialog
+        visible={lockTitle !== null}
+        icon={<LockIcon color={palette.accent} size={30} />}
+        title={lockTitle ?? ''}
+        body={
+          restriction.until
+            ? t('redesign.restrictedUntil', {
+                date: new Date(restriction.until).toLocaleDateString(i18n.language === 'sv' ? 'sv-SE' : 'en-GB', {
+                  day: 'numeric',
+                  month: 'long',
+                  year: 'numeric',
+                }),
+              })
+            : t('redesign.restricted')
+        }
+        confirmLabel={t('redesign.ok')}
+        tone="primary"
+        onConfirm={() => setLockTitle(null)}
+        onCancel={() => setLockTitle(null)}
+      />
 
       <ReportModal
         visible={locationReportVisible}
@@ -2010,7 +2066,7 @@ export default function LocationDetailScreen() {
           </SafeAreaView>
         </GestureHandlerRootView>
       </Modal>
-    </ThemedView>
+    </View>
   );
 }
 
@@ -2703,5 +2759,141 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingVertical: Spacing.three,
+  },
+});
+
+/* The redesign's place page (mockup: Place). Colours come from usePalette(). */
+const s = StyleSheet.create({
+  screen: { flex: 1 },
+  safe: { flex: 1 },
+  content: { paddingTop: 14, paddingHorizontal: 16, paddingBottom: 30, gap: 16 },
+  hero: { height: 226, borderRadius: 20, overflow: 'hidden' },
+  heroBack: {
+    position: 'absolute',
+    left: 10,
+    top: 10,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  dots: { position: 'absolute', left: 0, right: 0, bottom: 14, flexDirection: 'row', justifyContent: 'center', gap: 6 },
+  dot: { width: 7, height: 7, borderRadius: 4 },
+  count: {
+    position: 'absolute',
+    right: 10,
+    bottom: 10,
+    height: 32,
+    paddingLeft: 10,
+    paddingRight: 12,
+    borderRadius: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  countText: { color: '#FFFFFF', fontSize: 14, fontFamily: Fonts.semibold },
+  titleBlock: { paddingTop: 4, gap: 9 },
+  chipRow: { minHeight: 38, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  chipLeft: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 },
+  categoryChip: { paddingHorizontal: 12, borderRadius: 14 },
+  categoryChipText: { fontSize: 14, lineHeight: 28, fontFamily: Fonts.semibold },
+  editWrap: { flexDirection: 'row', alignItems: 'center', gap: 9 },
+  editUntil: { fontSize: 13, fontFamily: Fonts.regular },
+  editLink: { paddingVertical: 10, fontSize: 15, fontFamily: Fonts.semibold },
+  name: { fontSize: 26, lineHeight: 32, fontFamily: Fonts.bold, letterSpacing: -0.52 },
+  verifiedLine: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  verifiedText: { flexShrink: 1, fontSize: 15, lineHeight: 21, fontFamily: Fonts.semibold },
+  ratingLine: { flexDirection: 'row', alignItems: 'center', gap: 9 },
+  closedBox: {
+    marginTop: 4,
+    paddingVertical: 13,
+    paddingHorizontal: 15,
+    borderWidth: 1.5,
+    borderRadius: 15,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+  },
+  closedTitle: { fontSize: 16, lineHeight: 22, fontFamily: Fonts.bold },
+  closedWhen: { fontSize: 15, lineHeight: 20, fontFamily: Fonts.semibold },
+  dateBox: {
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderWidth: 1.5,
+    borderRadius: 15,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  dateText: { fontSize: 16, lineHeight: 22, fontFamily: Fonts.semibold },
+  dateWhen: { fontSize: 14, lineHeight: 20, fontFamily: Fonts.semibold },
+  infoRows: { paddingTop: 5, gap: 9 },
+  infoRow: { minHeight: 24, flexDirection: 'row', alignItems: 'center', gap: 11 },
+  infoText: { fontSize: 15, lineHeight: 21, fontFamily: Fonts.regular },
+  underline: { textDecorationLine: 'underline' },
+  addedBy: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  addedByText: { fontSize: 14, lineHeight: 19, fontFamily: Fonts.regular },
+  actions: { flexDirection: 'row', gap: 8 },
+  directions: {
+    flex: 1,
+    minWidth: 0,
+    height: 52,
+    borderRadius: 15,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 9,
+  },
+  directionsText: { color: '#FFFFFF', fontSize: 16, fontFamily: Fonts.semibold },
+  square: { width: 52, height: 52, borderWidth: 1, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  notice: { paddingVertical: 13, paddingHorizontal: 15, borderRadius: 16, flexDirection: 'row', gap: 11 },
+  noticeText: { flex: 1, fontSize: 15, lineHeight: 21, fontFamily: Fonts.regular },
+  card: { borderWidth: 1, borderRadius: 17, paddingVertical: 14, paddingHorizontal: 16, gap: 8 },
+  description: { fontSize: 15, lineHeight: 22, fontFamily: Fonts.regular },
+  readMore: { fontSize: 14, fontFamily: Fonts.semibold },
+  hoursCard: { borderWidth: 1, borderRadius: 17 },
+  hoursHead: { minHeight: 56, paddingLeft: 16, paddingRight: 15, flexDirection: 'row', alignItems: 'center', gap: 11 },
+  hoursTitle: { flex: 1, fontSize: 16, fontFamily: Fonts.semibold },
+  hoursSide: { fontSize: 15, fontFamily: Fonts.regular },
+  hoursList: { paddingHorizontal: 16, paddingBottom: 13 },
+  hoursRow: { flexDirection: 'row', justifyContent: 'space-between' },
+  hoursDay: { fontSize: 15, lineHeight: 30 },
+  divider: { height: 1, marginVertical: 6 },
+  reviews: { gap: 16 },
+  reviewsHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  reviewsTitle: { fontSize: 21, lineHeight: 28, fontFamily: Fonts.bold, letterSpacing: -0.3 },
+  write: { height: 42, paddingHorizontal: 17, borderWidth: 1.5, borderRadius: 21, justifyContent: 'center' },
+  writeLocked: { height: 42, paddingLeft: 13, paddingRight: 16, borderRadius: 21, flexDirection: 'row', alignItems: 'center', gap: 7 },
+  writeText: { fontSize: 15, fontFamily: Fonts.semibold },
+  summary: { flexDirection: 'row', alignItems: 'center', gap: 20 },
+  summaryLeft: { alignItems: 'center', gap: 5 },
+  summaryNumber: { fontSize: 40, lineHeight: 44, fontFamily: Fonts.bold, letterSpacing: -1.2 },
+  summaryCount: { fontSize: 14, lineHeight: 19, fontFamily: Fonts.regular },
+  bars: { flex: 1, gap: 3 },
+  barRow: { flexDirection: 'row', alignItems: 'center', gap: 9 },
+  barLabel: { width: 22, flexDirection: 'row', alignItems: 'center', gap: 3 },
+  barText: { fontSize: 14, lineHeight: 21, fontFamily: Fonts.regular },
+  barTrack: { flex: 1, height: 8, borderRadius: 4, overflow: 'hidden' },
+  barFill: { height: '100%', borderRadius: 4 },
+  barCount: { width: 14, textAlign: 'right', fontSize: 14, fontFamily: Fonts.regular },
+  sort: { alignSelf: 'flex-end', height: 40, paddingHorizontal: 15, borderRadius: 20, flexDirection: 'row', alignItems: 'center', gap: 7 },
+  sortText: { fontSize: 14, fontFamily: Fonts.semibold },
+  deleteLink: { alignSelf: 'center', paddingVertical: 12 },
+  deleteText: { fontSize: 15, fontFamily: Fonts.semibold },
+  sheetBody: { marginBottom: 14, fontSize: 15, lineHeight: 22, fontFamily: Fonts.regular },
+  sheetLabel: { marginBottom: 9, fontSize: 15, lineHeight: 20, fontFamily: Fonts.semibold },
+  sheetHint: { marginTop: 10, marginBottom: 16, fontSize: 14, lineHeight: 20, fontFamily: Fonts.regular },
+  note: {
+    height: 76,
+    marginTop: 5,
+    paddingVertical: 13,
+    paddingHorizontal: 14,
+    borderWidth: 1,
+    borderRadius: 13,
+    fontSize: 16,
+    lineHeight: 23,
+    fontFamily: Fonts.regular,
+    textAlignVertical: 'top',
   },
 });

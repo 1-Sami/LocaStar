@@ -1,4 +1,6 @@
 import { fetchMyActiveBan } from '@locastar/shared';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
 import type { TFunction } from 'i18next';
 
 import { supabase } from '@/lib/supabase';
@@ -52,4 +54,37 @@ export async function writeFailureMessage(
   t: TFunction
 ): Promise<string> {
   return (await restrictionMessage(userId, t)) ?? fallback;
+}
+
+/**
+ * Whether the signed-in person's account is restricted right now, for screens
+ * that grey out what they cannot do before they try (the redesign's padlocks).
+ *
+ * The database still refuses the write either way; this only decides what is
+ * drawn. Re-asked whenever the screen comes into focus, so a ban lifted while
+ * the app is open stops locking things on the next visit.
+ */
+export function useMyRestriction(userId: string | undefined): { restricted: boolean; until: string | null } {
+  const [state, setState] = useState<{ restricted: boolean; until: string | null }>({ restricted: false, until: null });
+  useFocusEffect(
+    useCallback(() => {
+      if (!userId) {
+        setState({ restricted: false, until: null });
+        return;
+      }
+      let cancelled = false;
+      fetchMyActiveBan(supabase, userId)
+        .then((ban) => {
+          if (!cancelled) setState({ restricted: Boolean(ban), until: ban?.expiresAt ?? null });
+        })
+        .catch(() => {
+          // Unknown is drawn as not restricted: the database is the real lock.
+          if (!cancelled) setState({ restricted: false, until: null });
+        });
+      return () => {
+        cancelled = true;
+      };
+    }, [userId])
+  );
+  return state;
 }
