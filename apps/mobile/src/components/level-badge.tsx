@@ -1,8 +1,8 @@
-import type { LevelState } from '@locastar/shared';
-import { Ionicons } from '@expo/vector-icons';
+import type { LevelV2 } from '@locastar/shared';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
 
+import { LevelShield } from '@/components/redesign/badge-parts';
 import { ThemedText } from '@/components/themed-text';
 
 const AMBER = '#E8A93B';
@@ -20,15 +20,16 @@ const AMBER = '#E8A93B';
  * arriving at "Contributor" means more when it is the first badge to appear
  * than when it is the second to change.
  */
-export function LevelBadge({ level, size = 'small' }: { level: LevelState | null; size?: 'small' | 'large' }) {
+export function LevelBadge({ level, size = 'small' }: { level: LevelV2 | null; size?: 'small' | 'large' }) {
   const { t } = useTranslation();
   if (!level || level.number <= 1) return null;
   const large = size === 'large';
   return (
     <View style={[styles.pill, large && styles.pillLarge]}>
-      <Ionicons name="medal" size={large ? 13 : 11} color={AMBER} />
+      {/* The redesign's ten levels, each with its own shield. */}
+      <LevelShield number={level.number} size={large ? 14 : 12} />
       <ThemedText type="small" style={[styles.label, large && styles.labelLarge]} numberOfLines={1}>
-        {t(`achievements.level.${level.id}`)}
+        {t(`levels.l${level.number}`)}
       </ThemedText>
     </View>
   );

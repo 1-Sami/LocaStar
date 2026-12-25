@@ -12,7 +12,7 @@ import {
   makeCoverPhoto,
   fetchProfile,
   placeholderImageUrl,
-  fetchLevelsFor,
+  fetchLevelsForV2,
   fetchReviews,
   fetchReviewReplies,
   type ReviewReply,
@@ -28,7 +28,7 @@ import {
   type BusinessClaim,
   type DayKey,
   type GalleryPhoto,
-  type LevelState,
+  type LevelV2,
   type LocationDetail,
   type OpeningHours,
   type RemovalReason,
@@ -284,7 +284,7 @@ export default function LocationDetailScreen() {
   const [reviews, setReviews] = useState<Review[]>([]);
   // An organisation's public answers to reviews of a place it manages (0185).
   const [replies, setReplies] = useState<Map<string, ReviewReply>>(new Map());
-  const [reviewerLevels, setReviewerLevels] = useState<Map<string, LevelState>>(new Map());
+  const [reviewerLevels, setReviewerLevels] = useState<Map<string, LevelV2>>(new Map());
   const [allPhotos, setAllPhotos] = useState<GalleryPhoto[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -463,7 +463,7 @@ export default function LocationDetailScreen() {
             .map((review) => review.user_id)
             .filter((userId): userId is string => Boolean(userId));
           if (authors.length === 0) return;
-          fetchLevelsFor(supabase, authors)
+          fetchLevelsForV2(supabase, authors, Date.now())
             .then((levels) => {
               if (!cancelled) setReviewerLevels(levels);
             })

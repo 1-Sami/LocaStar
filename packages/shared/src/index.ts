@@ -473,6 +473,7 @@ export {
   LEVEL_FROM_V2,
   contributionPointsV2,
   featuredV2,
+  fetchLevelsForV2,
   levelForV2,
   summariseV2,
 } from "./achievements-v2";

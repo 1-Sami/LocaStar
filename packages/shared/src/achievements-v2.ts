@@ -8,6 +8,8 @@
  * the database, so changing a goal is an app update and nothing else.
  */
 
+import type { SupabaseClient } from "@supabase/supabase-js";
+
 import type { AchievementCountsV2 } from "./api/redesign";
 
 export type BadgeGroupV2 = "map" | "been" | "love" | "together" | "part";
@@ -210,4 +212,21 @@ export function featuredV2(summary: AchievementsV2, chosen: string[] | null | un
     .map((id) => summary.badges.find((b) => b.id === id && b.earned))
     .filter((b): b is BadgeStateV2 => Boolean(b))
     .slice(0, 3);
+}
+
+/**
+ * The level beside other people's names, one round trip for a page of them
+ * (achievement_counts_v2_for, 0197; capped at 40). Levels only: a screen is
+ * not handed everybody's raw numbers to rank. A missing id has no entry.
+ */
+export async function fetchLevelsForV2(client: SupabaseClient, userIds: string[], now: number): Promise<Map<string, LevelV2>> {
+  const unique = [...new Set(userIds.filter(Boolean))];
+  const levels = new Map<string, LevelV2>();
+  if (unique.length === 0) return levels;
+  const { data, error } = await client.rpc("achievement_counts_v2_for", { p_user_ids: unique });
+  if (error) throw error;
+  for (const row of (data ?? []) as { user_id: string; counts: AchievementCountsV2 | null }[]) {
+    if (row?.user_id && row.counts) levels.set(row.user_id, summariseV2(row.counts, now).level);
+  }
+  return levels;
 }

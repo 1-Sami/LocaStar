@@ -1,4 +1,4 @@
-import type { LevelState, Review, ReviewReply } from '@locastar/shared';
+import type { LevelV2, Review, ReviewReply } from '@locastar/shared';
 import { Image } from 'expo-image';
 import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -36,7 +36,7 @@ type Props = {
   review: Review;
   reply: ReviewReply | undefined;
   organisationName: string | null;
-  level: LevelState | null;
+  level: LevelV2 | null;
   onToggleLike: () => void;
   onMore: () => void;
   onOpenPhoto: (uri: string) => void;
