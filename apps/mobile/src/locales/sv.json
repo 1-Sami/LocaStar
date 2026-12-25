@@ -132,7 +132,7 @@
     "home": "Hem",
     "search": "Sök",
     "add": "Lägg till",
-    "community": "Gemenskap",
+    "community": "Community",
     "profile": "Profil"
   },
   "add": {
@@ -1545,7 +1545,10 @@
     "youAreNorthStar": "Du är en Polstjärna",
     "collectedAll": "Du har samlat alla 37 märken",
     "veryFew": "Väldigt få kommer så här långt. Tack vare dig hittar andra rätt.",
-    "levelNof10": "Nivå {{count}} av 10"
+    "levelNof10": "Nivå {{count}} av 10",
+    "mostLiked": "Mest gillade",
+    "newest": "Nyaste",
+    "shareOwnList": "Dela din egen lista"
   },
   "badges": {
     "firstOnTheMap": {

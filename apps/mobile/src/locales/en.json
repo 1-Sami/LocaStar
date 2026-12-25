@@ -1545,7 +1545,10 @@
     "youAreNorthStar": "You are a North Star",
     "collectedAll": "You collected all 37 badges",
     "veryFew": "Very few people get this far. Thanks to you, others find their way.",
-    "levelNof10": "Level {{count}} of 10"
+    "levelNof10": "Level {{count}} of 10",
+    "mostLiked": "Most liked",
+    "newest": "Newest",
+    "shareOwnList": "Share your own list"
   },
   "badges": {
     "firstOnTheMap": {
