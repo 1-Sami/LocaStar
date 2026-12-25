@@ -231,3 +231,25 @@ export async function shareLocation(client: SupabaseClient, input: ShareLocation
   });
   if (error) throw error;
 }
+
+/**
+ * Places and events by id, as the same card data saved places come as, in the
+ * order asked for. For rows chosen elsewhere — this week's pick, Top 10 — that
+ * still need a name, a photo and a category to be drawn. Ids the caller may
+ * not see (removed, private) simply do not come back.
+ */
+export async function fetchLocationsByIds(client: SupabaseClient, ids: string[]): Promise<SavedLocation[]> {
+  if (ids.length === 0) return [];
+  const { data, error } = await client
+    .from("locations")
+    .select(JOINED_LOCATION_SELECT.replace(/^location:locations\((.*)\)$/, "$1"))
+    .in("id", ids);
+  if (error) throw error;
+  const byId = new Map(
+    (data ?? [])
+      .map((row) => mapJoinedLocation({ location: row } as unknown as JoinedLocationRow))
+      .filter((location): location is SavedLocation => location !== null)
+      .map((location) => [location.location_id, location] as const)
+  );
+  return ids.map((id) => byId.get(id)).filter((location): location is SavedLocation => Boolean(location));
+}

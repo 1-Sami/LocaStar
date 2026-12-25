@@ -979,6 +979,29 @@
     "decline": "Decline"
   },
   "a11y": {
-    "waitingInAdmin": "{{count}} waiting in Admin"
+    "waitingInAdmin": "{{count}} waiting in Admin",
+    "notificationsNew_one": "Notifications, {{count}} new",
+    "notificationsNew_other": "Notifications, {{count}} new"
+  },
+  "redesign": {
+    "bookmark": "Bookmark",
+    "noReviewsYet": "No reviews yet",
+    "ad": "Ad",
+    "pickOfTheWeek": "Pick of the week",
+    "viewPlace": "View place",
+    "byName": "by {{name}}",
+    "showMore": "Show more",
+    "rowFailed": "This could not be loaded. Pull down to try again.",
+    "nearMe": "Near me",
+    "events": "Events",
+    "winter": "Winter",
+    "summer": "Summer",
+    "myBookmarks": "My bookmarks",
+    "top10In": "Top 10 in {{town}}",
+    "changeTown": "Change town",
+    "popularNearYou": "Popular near you",
+    "communityLists": "Community shared lists",
+    "winterPicks": "Winter picks",
+    "summerPicks": "Summer picks"
   }
 }

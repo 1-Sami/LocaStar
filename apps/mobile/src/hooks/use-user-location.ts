@@ -67,6 +67,19 @@ function getSnapshot() {
 }
 
 async function resolveLocation() {
+  // Development on the web only: http://localhost:8081/?fakeLocation=59.33,18.06
+  // answers with that point, so screens can be checked in a desktop browser
+  // without granting it the real location. Stripped from release builds by
+  // __DEV__, and Platform-free because window does not exist on a phone.
+  if (__DEV__ && typeof window !== 'undefined' && typeof window.location?.search === 'string') {
+    const fake = new URLSearchParams(window.location.search).get('fakeLocation');
+    const [lat, lng] = (fake ?? '').split(',').map(Number);
+    if (Number.isFinite(lat) && Number.isFinite(lng) && fake) {
+      publish({ latitude: lat, longitude: lng }, false);
+      return;
+    }
+  }
+
   try {
     const { status } = await Location.requestForegroundPermissionsAsync();
     if (status !== 'granted') {

@@ -979,6 +979,29 @@
     "decline": "Tacka nej"
   },
   "a11y": {
-    "waitingInAdmin": "{{count}} väntar i Admin"
+    "waitingInAdmin": "{{count}} väntar i Admin",
+    "notificationsNew_one": "Aviseringar, {{count}} ny",
+    "notificationsNew_other": "Aviseringar, {{count}} nya"
+  },
+  "redesign": {
+    "bookmark": "Bokmärk",
+    "noReviewsYet": "Inga recensioner än",
+    "ad": "Annons",
+    "pickOfTheWeek": "Veckans tips",
+    "viewPlace": "Visa platsen",
+    "byName": "av {{name}}",
+    "showMore": "Visa mer",
+    "rowFailed": "Det gick inte att ladda. Dra nedåt för att försöka igen.",
+    "nearMe": "Nära mig",
+    "events": "Evenemang",
+    "winter": "Vinter",
+    "summer": "Sommar",
+    "myBookmarks": "Mina bokmärken",
+    "top10In": "Topp 10 i {{town}}",
+    "changeTown": "Byt ort",
+    "popularNearYou": "Populärt nära dig",
+    "communityLists": "Listor från Community",
+    "winterPicks": "Våra vintertips",
+    "summerPicks": "Våra sommartips"
   }
 }

@@ -192,6 +192,7 @@ export {
   fetchSavedLocationIds,
   setSaved,
   fetchSavedLocations,
+  fetchLocationsByIds,
   fetchMyShares,
   deleteShare,
   searchShareCandidates,
