@@ -1,22 +1,26 @@
+import { Stack, useRouter } from 'expo-router';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { PasswordInput } from '@/components/password-input';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { passwordProblem } from '@/constants/auth';
-import { MaxContentWidth, Spacing } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
-import { useAuth } from '@/lib/auth-context';
+import { Field, PasswordField } from '@/components/redesign/form';
+import { SheetButton } from '@/components/redesign/sheet';
+import { Fonts } from '@/constants/design';
+import { usePalette } from '@/hooks/use-palette';
 import { authErrorKey } from '@/lib/auth-errors';
+import { useAuth } from '@/lib/auth-context';
 import { verifyCurrentPassword } from '@/lib/reauth';
 import { supabase } from '@/lib/supabase';
 
-export default function ChangePasswordScreen() {
+// The same rule as sign-up and the auth settings: 8 or more, letters and digits.
+const strongEnough = (p: string) => p.length >= 8 && /[A-Za-z]/.test(p) && /\d/.test(p);
+
+/** Change password (mockup: SettingsPassword). */
+export default function PasswordScreen() {
   const { t } = useTranslation();
-  const theme = useTheme();
+  const router = useRouter();
+  const palette = usePalette();
   const { session } = useAuth();
   const [currentPassword, setCurrentPassword] = useState('');
   const [password, setPassword] = useState('');
@@ -25,36 +29,24 @@ export default function ChangePasswordScreen() {
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
 
-  const mismatch = confirmPassword.length > 0 && password !== confirmPassword;
-  const problem = passwordProblem(password);
-  const showPasswordProblem = password.length > 0 && problem !== null;
-  const canSave = currentPassword.length > 0 && problem === null && !mismatch && !saving;
+  const mismatch = confirmPassword.length > 0 && confirmPassword !== password;
+  const canSave = Boolean(currentPassword && strongEnough(password) && password === confirmPassword && !saving);
 
-  const handleSave = async () => {
+  const save = async () => {
     setSaving(true);
     setError(null);
     setSaved(false);
-
-    // Anyone holding an unlocked phone could otherwise take over the account
-    // outright, so prove they know the existing password first. This also
-    // refreshes the session, which "Secure password change" needs: it wants a
-    // login from the last 24 hours before it will accept a new password.
+    // Anyone holding an unlocked phone could otherwise take the account; this
+    // also refreshes the session, which "Secure password change" wants.
     const confirmed = await verifyCurrentPassword(session?.user.email ?? '', currentPassword);
     if (!confirmed) {
       setError(t('settings.wrongPassword'));
       setSaving(false);
       return;
     }
-
-    // current_password is not belt-and-braces on top of the check above — the
-    // project has "Require current password when updating" switched on, and
-    // GoTrue rejects the update outright without it, with "Current password
-    // required when setting new password." Verifying it here proves nothing to
-    // the server; only sending it does.
-    const { error: updateError } = await supabase.auth.updateUser({
-      password,
-      current_password: currentPassword,
-    });
+    // The project requires current_password on the update itself; verifying it
+    // above proves nothing to the server, only sending it does.
+    const { error: updateError } = await supabase.auth.updateUser({ password, current_password: currentPassword });
     setSaving(false);
     if (updateError) {
       setError(t(authErrorKey(updateError)));
@@ -67,118 +59,40 @@ export default function ChangePasswordScreen() {
   };
 
   return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea} edges={['bottom']}>
-        <View style={styles.content}>
-          <ThemedText type="small" themeColor="textSecondary">
-            {t('settings.passwordIntro')}
-          </ThemedText>
-
-          <PasswordInput
-            value={currentPassword}
-            onChangeText={(text) => {
-              setCurrentPassword(text);
-              setSaved(false);
-              setError(null);
-            }}
-            placeholder={t('settings.currentPassword')}
-            placeholderTextColor={theme.textSecondary}
-            style={[styles.input, { color: theme.text, borderColor: theme.fieldBorder }]}
-          />
-
-          <PasswordInput
-            value={password}
-            onChangeText={(text) => {
-              setPassword(text);
-              setSaved(false);
-            }}
-            placeholder={t('settings.newPassword')}
-            placeholderTextColor={theme.textSecondary}
-            style={[styles.input, { color: theme.text, borderColor: theme.fieldBorder }]}
-          />
-          {showPasswordProblem && (
-            <ThemedText type="small" style={styles.errorText}>
-              {t(problem.key, problem.params)}
-            </ThemedText>
-          )}
-          <PasswordInput
-            value={confirmPassword}
-            onChangeText={(text) => {
-              setConfirmPassword(text);
-              setSaved(false);
-            }}
-            placeholder={t('settings.confirmNewPassword')}
-            placeholderTextColor={theme.textSecondary}
-            style={[styles.input, { color: theme.text, borderColor: theme.fieldBorder }]}
-          />
-
-          {mismatch && (
-            <ThemedText type="small" style={styles.errorText}>
-              {t('settings.passwordsDontMatch')}
-            </ThemedText>
-          )}
-          {error && (
-            <ThemedText type="small" style={styles.errorText}>
-              {error}
-            </ThemedText>
-          )}
-          {saved && !error && (
-            <ThemedText type="small" style={styles.savedText}>
-              {t('settings.passwordUpdated')}
-            </ThemedText>
-          )}
-
-          <Pressable style={[styles.saveButton, !canSave && styles.saveButtonDisabled]} disabled={!canSave} onPress={handleSave}>
-            <ThemedText type="smallBold" style={styles.saveButtonText}>
-              {saving ? t('settings.saving') : t('settings.savePassword')}
-            </ThemedText>
-          </Pressable>
-        </View>
+    <View style={[styles.screen, { backgroundColor: palette.background }]}>
+      <Stack.Screen options={{ title: t('redesign.changePassword') }} />
+      <SafeAreaView edges={['bottom']} style={styles.screen}>
+        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+          <Field label={t('redesign.currentPassword')}>
+            <PasswordField value={currentPassword} onChangeText={setCurrentPassword} accessibilityLabel={t('redesign.currentPassword')} />
+            <Pressable onPress={() => router.push('/forgot-password')} accessibilityRole="link" style={styles.forgot}>
+              <Text style={[styles.link, { color: palette.tealBright }]}>{t('redesign.forgotPassword')}</Text>
+            </Pressable>
+          </Field>
+          <Field label={t('redesign.newPassword')}>
+            <PasswordField value={password} onChangeText={setPassword} isNew accessibilityLabel={t('redesign.newPassword')} />
+            <Text style={[styles.small, { color: password && !strongEnough(password) ? palette.dangerText : palette.textMuted }]}>
+              {t('redesign.passwordRule')}
+            </Text>
+          </Field>
+          <Field label={t('redesign.newPasswordAgain')}>
+            <PasswordField value={confirmPassword} onChangeText={setConfirmPassword} isNew accessibilityLabel={t('redesign.newPasswordAgain')} />
+            {mismatch && <Text style={[styles.small, { color: palette.dangerText }]}>{t('redesign.passwordsDiffer')}</Text>}
+          </Field>
+          {error && <Text style={[styles.body, { color: palette.dangerText }]}>{error}</Text>}
+          {saved && <Text style={[styles.body, { color: palette.tealBright }]}>{t('redesign.passwordSaved')}</Text>}
+          <SheetButton label={t('redesign.savePassword')} enabled={canSave} onPress={save} />
+        </ScrollView>
       </SafeAreaView>
-    </ThemedView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  safeArea: {
-    flex: 1,
-    width: '100%',
-    maxWidth: MaxContentWidth,
-    alignSelf: 'center',
-  },
-  content: {
-    padding: Spacing.four,
-    gap: Spacing.three,
-  },
-  input: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: Spacing.two,
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.two,
-    fontSize: 16,
-  },
-  errorText: {
-    color: '#E05252',
-  },
-  savedText: {
-    color: '#4CD37A',
-  },
-  saveButton: {
-    height: 48,
-    paddingHorizontal: Spacing.five,
-    borderRadius: Spacing.five,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#14747A',
-    marginTop: Spacing.two,
-  },
-  saveButtonDisabled: {
-    opacity: 0.5,
-  },
-  saveButtonText: {
-    color: '#ffffff',
-  },
+  screen: { flex: 1 },
+  content: { padding: 16, gap: 20 },
+  forgot: { alignSelf: 'flex-start', minHeight: 36, justifyContent: 'center' },
+  link: { fontSize: 15, fontFamily: Fonts.semibold },
+  body: { fontSize: 15, lineHeight: 21, fontFamily: Fonts.regular },
+  small: { fontSize: 13, lineHeight: 19, fontFamily: Fonts.regular },
 });

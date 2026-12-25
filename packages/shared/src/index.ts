@@ -239,6 +239,7 @@ export {
   DELETED_ACCOUNT_NAME,
   DEFAULT_NOTIFICATION_PREFERENCES,
   prefOf,
+  isUsernameTaken,
 } from "./api/profile";
 export type {
   ProfileStats,

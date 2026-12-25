@@ -64,6 +64,54 @@ export function Input({ multiline, style, ...props }: TextInputProps) {
   );
 }
 
+/** A password box with a show/hide eye; autofill-friendly content types. */
+export function PasswordField({
+  value,
+  onChangeText,
+  placeholder,
+  isNew,
+  accessibilityLabel,
+}: {
+  value: string;
+  onChangeText: (text: string) => void;
+  placeholder?: string;
+  /** A new password rather than the current one: tells the password manager which. */
+  isNew?: boolean;
+  accessibilityLabel: string;
+}) {
+  const palette = usePalette();
+  const { t } = useTranslation();
+  const [shown, setShown] = useState(false);
+  return (
+    <View style={[styles.input, styles.pick, { borderColor: palette.border, backgroundColor: palette.surfaceRaised }]}>
+      <TextInput
+        value={value}
+        onChangeText={onChangeText}
+        placeholder={placeholder}
+        placeholderTextColor={palette.textMuted}
+        secureTextEntry={!shown}
+        autoCapitalize="none"
+        autoCorrect={false}
+        textContentType={isNew ? 'newPassword' : 'password'}
+        autoComplete={isNew ? 'new-password' : 'current-password'}
+        accessibilityLabel={accessibilityLabel}
+        style={[styles.pickText, { color: palette.text, minHeight: 48 }]}
+      />
+      <Pressable
+        onPress={() => setShown((v) => !v)}
+        accessibilityRole="button"
+        accessibilityLabel={shown ? t('redesign.hidePassword') : t('redesign.showPassword')}
+        hitSlop={8}>
+        <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke={palette.textMuted} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+          <Path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" />
+          <Circle cx={12} cy={12} r={3} />
+          {shown ? null : <Path d="M4 20L20 4" />}
+        </Svg>
+      </Pressable>
+    </View>
+  );
+}
+
 /** A field-shaped button that opens a picker (category, date). */
 export function PickButton({
   value,

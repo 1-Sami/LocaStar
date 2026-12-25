@@ -1,300 +1,379 @@
-import { fetchProfile, updateProfile } from '@locastar/shared';
-import { useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { fetchProfile, isUsernameTaken, updateProfile } from '@locastar/shared';
+import { Stack, useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import Svg, { Path } from 'react-native-svg';
 
-import { PasswordInput } from '@/components/password-input';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { MaxContentWidth, Spacing } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
+import { Avatar } from '@/components/avatar';
+import { Field, Input, PasswordField } from '@/components/redesign/form';
+import { ChevronRightIcon, PhotoIcon, TrashIcon } from '@/components/redesign/icons';
+import { Sheet, SheetButton, SheetRow, useSheetHandoff } from '@/components/redesign/sheet';
+import { Toast } from '@/components/redesign/toast';
+import { Fonts } from '@/constants/design';
+import { usePalette } from '@/hooks/use-palette';
 import { authErrorKey } from '@/lib/auth-errors';
 import { authRedirectTo } from '@/lib/auth-redirect';
 import { useAuth } from '@/lib/auth-context';
-import { writeFailureMessage } from '@/lib/restriction';
+import { pickImage, storagePathFromPublicUrl, takePhoto, uploadImageToMedia } from '@/lib/media-upload';
+import { useSharedProfile } from '@/lib/profile-context';
 import { verifyCurrentPassword } from '@/lib/reauth';
-import { usernameProblem } from '@/lib/username';
+import { writeFailureMessage } from '@/lib/restriction';
 import { supabase } from '@/lib/supabase';
+import { usernameProblem } from '@/lib/username';
 
-export default function AccountInfoScreen() {
+/*
+ * Account details (mockup: SettingsAccount and the Account* sheets): your
+ * picture, username, email and password on one page, each changed in a
+ * sheet. Replaces the old form, which saved username and email together,
+ * and the separate profile-picture screen.
+ */
+export default function AccountScreen() {
   const { t } = useTranslation();
+  const router = useRouter();
+  const palette = usePalette();
   const { session } = useAuth();
-  const theme = useTheme();
+  const { refreshProfile } = useSharedProfile();
+  const handoff = useSheetHandoff();
 
   const [loading, setLoading] = useState(true);
-  const [username, setUsername] = useState('');
-  const [email, setEmail] = useState('');
-  const [currentPassword, setCurrentPassword] = useState('');
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState(false);
-  const [emailChangePending, setEmailChangePending] = useState(false);
-
   const [loadFailed, setLoadFailed] = useState(false);
+  const [username, setUsername] = useState('');
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const hideToast = useCallback(() => setToast(null), []);
+  const [error, setError] = useState<string | null>(null);
+
+  const [photoOpen, setPhotoOpen] = useState(false);
+  const [photoBusy, setPhotoBusy] = useState(false);
+
+  const [nameOpen, setNameOpen] = useState(false);
+  const [newName, setNewName] = useState('');
+  const [nameState, setNameState] = useState<{ name: string; taken: boolean } | null>(null);
+  const [nameError, setNameError] = useState<string | null>(null);
+
+  const [emailOpen, setEmailOpen] = useState(false);
+  const [newEmail, setNewEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [emailError, setEmailError] = useState<string | null>(null);
+  const [emailBusy, setEmailBusy] = useState(false);
+  const [sentTo, setSentTo] = useState<string | null>(null);
 
   useFocusEffect(
     useCallback(() => {
       if (!session) return;
       let cancelled = false;
-      setLoading(true);
       setLoadFailed(false);
-      setEmail(session.user.email ?? '');
       fetchProfile(supabase, session.user.id)
         .then((profile) => {
           if (cancelled) return;
           setUsername(profile.username ?? '');
+          setAvatarUrl(profile.avatar_url);
         })
         .catch((err) => {
-          /*
-           * Swallowing this blanked people's usernames.
-           *
-           * The field stays empty when the profile never arrives, and the
-           * username rules are only checked on a non-empty string — so Save
-           * sent `username: null` and the handle was gone. Proved against the
-           * live database with a rolled-back probe: nothing else stops that
-           * write. Saving is now blocked until we know what we are editing.
-           */
+          // Not an empty form: saving an empty username once blanked people's
+          // handles. Nothing can be changed until we know what we are changing.
           console.error('Failed to load your profile', err);
           if (!cancelled) setLoadFailed(true);
         })
-        .finally(() => {
-          if (!cancelled) setLoading(false);
-        });
+        .finally(() => !cancelled && setLoading(false));
       return () => {
         cancelled = true;
       };
     }, [session])
   );
 
-  const trimmedEmail = email.trim();
-  const emailChanged = Boolean(trimmedEmail) && trimmedEmail !== (session?.user.email ?? '');
-  // Same rule as sign-up and the database constraint, so a bad handle is
-  // caught here rather than coming back as a raw constraint violation.
-  const trimmedUsername = username.trim();
-  const usernameIssue = trimmedUsername.length > 0 ? usernameProblem(trimmedUsername) : null;
+  // "This name is free": asked a moment after typing stops, with the answer
+  // remembering which name it was for so a slow reply cannot land on newer text.
+  const trimmedName = newName.trim();
+  const nameIssue = trimmedName ? usernameProblem(trimmedName) : null;
+  useEffect(() => {
+    if (!session || !nameOpen || !trimmedName || nameIssue || trimmedName === username) return;
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      isUsernameTaken(supabase, trimmedName, session.user.id)
+        .then((taken) => !cancelled && setNameState({ name: trimmedName, taken }))
+        .catch(() => {});
+    }, 350);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [trimmedName, nameIssue, nameOpen, session, username]);
 
-  const handleSave = async () => {
-    if (!session) return;
-    // Nothing loaded means the fields are empty by accident, not by intent.
-    if (loadFailed) {
-      setError(t('common.somethingWentWrong'));
-      return;
-    }
-    setError(null);
-    setSaved(false);
-    setEmailChangePending(false);
+  const nameKnown = nameState?.name === trimmedName ? nameState : null;
+  const nameMessage = !trimmedName
+    ? t('redesign.usernameWho')
+    : nameIssue
+      ? t('redesign.usernameMin')
+      : trimmedName === username
+        ? t('redesign.usernameWho')
+        : nameKnown
+          ? nameKnown.taken
+            ? t('redesign.usernameTaken')
+            : t('redesign.usernameFree')
+          : t('redesign.usernameWho');
+  const canSaveName = Boolean(trimmedName && !nameIssue && trimmedName !== username && nameKnown && !nameKnown.taken);
 
-    // Changing the account email is a takeover vector, so make sure whoever is
-    // holding the phone actually knows the password before allowing it.
-    if (usernameIssue) {
-      setError(t(usernameIssue.key, usernameIssue.params));
-      return;
-    }
-
-    if (emailChanged && !currentPassword) {
-      setError(t('settings.accountReauth'));
-      return;
-    }
-
-    setSaving(true);
-
-    if (emailChanged) {
-      const confirmed = await verifyCurrentPassword(session.user.email ?? '', currentPassword);
-      if (!confirmed) {
-        setError(t('settings.wrongPassword'));
-        setSaving(false);
-        return;
-      }
-    }
-
+  const saveName = async () => {
+    if (!session || !canSaveName || loadFailed) return;
+    setNameError(null);
     try {
-      await updateProfile(supabase, session.user.id, {
-        username: username.trim() || null,
-      });
-
-      if (emailChanged) {
-        const { error: emailError } = await supabase.auth.updateUser(
-          { email: trimmedEmail },
-          { emailRedirectTo: authRedirectTo('/auth/confirmed') }
-        );
-        /*
-         * Reported specifically rather than thrown into the catch below.
-         *
-         * Every reason this fails is one the person can act on — the address
-         * belongs to someone else, it is malformed, too many confirmation mails
-         * have gone out already — and the catch answers all of them with "we
-         * couldn't save your account". Somebody typing in an address their
-         * partner already registered would be told nothing at all, and would
-         * try again.
-         */
-        if (emailError) {
-          setError(t(authErrorKey(emailError)));
-          setSaving(false);
-          return;
-        }
-        setEmailChangePending(true);
-        setCurrentPassword('');
-      }
-
-      setSaved(true);
+      await updateProfile(supabase, session.user.id, { username: trimmedName });
+      setUsername(trimmedName);
+      refreshProfile();
+      setNameOpen(false);
     } catch {
-      setError(
-        await writeFailureMessage(
-          session.user.id,
-          t('validation.accountSaveFailed'),
-          t
-        )
-      );
-    } finally {
-      setSaving(false);
+      setNameError(await writeFailureMessage(session.user.id, t('validation.accountSaveFailed'), t));
     }
   };
 
-  if (loading) {
-    return (
-      <ThemedView style={styles.container}>
-        <SafeAreaView style={styles.safeArea} edges={['bottom']}>
-          <ActivityIndicator style={styles.loadingIndicator} />
-        </SafeAreaView>
-      </ThemedView>
+  const sendEmailLink = async () => {
+    if (!session) return;
+    const next = newEmail.trim();
+    if (!next || next === session.user.email) return;
+    setEmailBusy(true);
+    setEmailError(null);
+    // Changing the sign-in email is a takeover route, so whoever holds the
+    // phone proves they know the password first.
+    const confirmed = await verifyCurrentPassword(session.user.email ?? '', password);
+    if (!confirmed) {
+      setEmailError(t('settings.wrongPassword'));
+      setEmailBusy(false);
+      return;
+    }
+    // The project asks both addresses to confirm (Secure email change), which
+    // is what the text in the sheet promises.
+    const { error: updateError } = await supabase.auth.updateUser(
+      { email: next },
+      { emailRedirectTo: authRedirectTo('/auth/confirmed') }
     );
-  }
+    setEmailBusy(false);
+    if (updateError) {
+      setEmailError(t(authErrorKey(updateError)));
+      return;
+    }
+    setPassword('');
+    setSentTo(next);
+  };
+
+  const changePhoto = async (source: 'camera' | 'library') => {
+    if (!session) return;
+    setError(null);
+    const uri = source === 'camera' ? await takePhoto({ square: true }) : await pickImage();
+    if (!uri) return;
+    setPhotoBusy(true);
+    const previousUrl = avatarUrl;
+    try {
+      const path = `avatars/${session.user.id}-${Date.now()}.jpg`;
+      const publicUrl = await uploadImageToMedia(path, uri);
+      await updateProfile(supabase, session.user.id, { avatar_url: publicUrl });
+      setAvatarUrl(publicUrl);
+      refreshProfile();
+      // A fresh path each time, so the old file would stay readable at its URL.
+      const previousPath = previousUrl ? storagePathFromPublicUrl(previousUrl) : null;
+      if (previousPath && previousPath !== path) {
+        const { error: removeError } = await supabase.storage.from('media').remove([previousPath]);
+        if (removeError) console.error('Could not delete the previous avatar', removeError);
+      }
+    } catch {
+      setError(await writeFailureMessage(session.user.id, t('settings.photoUploadError'), t));
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+
+  const removePhoto = async () => {
+    if (!session || !avatarUrl) return;
+    setError(null);
+    setPhotoBusy(true);
+    try {
+      await updateProfile(supabase, session.user.id, { avatar_url: null });
+      // storage.remove() reports failure in its result rather than throwing.
+      const path = storagePathFromPublicUrl(avatarUrl);
+      if (path) {
+        const { error: removeError } = await supabase.storage.from('media').remove([path]);
+        if (removeError) {
+          console.error('Avatar file delete failed', removeError);
+          setError(t('settings.avatarFileDeleteFailed'));
+        }
+      }
+      setAvatarUrl(null);
+      refreshProfile();
+      setToast(t('redesign.photoRemoved'));
+    } catch {
+      setError(await writeFailureMessage(session.user.id, t('settings.photoRemoveError'), t));
+    } finally {
+      setPhotoBusy(false);
+    }
+  };
+
+  // iOS will not open the camera or library while a sheet is still leaving,
+  // so the hand-off waits for it to be gone (onDismissed) before acting.
+  const fromSheet = (action: () => void) => handoff.handOff(() => setPhotoOpen(false), action);
+
+  const pendingEmail = (session?.user as { new_email?: string } | undefined)?.new_email ?? null;
+
+  const row = (label: string, value: string, onPress: () => void, sub?: string | null, first = false) => (
+    <Pressable onPress={onPress} accessibilityRole="button" style={[styles.row, { borderTopColor: first ? 'transparent' : palette.hairline }]}>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={[styles.label, { color: palette.textMuted }]}>{label}</Text>
+        <Text style={[styles.value, { color: palette.text }]} numberOfLines={1}>
+          {value}
+        </Text>
+        {sub ? <Text style={[styles.small, { color: palette.accentText }]}>{sub}</Text> : null}
+      </View>
+      <ChevronRightIcon color={palette.textMuted} size={17} />
+    </Pressable>
+  );
 
   return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea} edges={['bottom']}>
-        <ScrollView contentContainerStyle={styles.content}>
-          <ThemedView type="backgroundElement" style={styles.card}>
-            <View style={styles.field}>
-              <ThemedText type="smallBold">{t('settings.username')}</ThemedText>
-              <TextInput
-                value={username}
-                onChangeText={(text) => {
-                  setUsername(text);
-                  setSaved(false);
-                }}
-                placeholder={t('settings.username').toLowerCase()}
-                placeholderTextColor={theme.textSecondary}
-                autoCapitalize="none"
-                style={[styles.input, { color: theme.text, backgroundColor: theme.background }]}
-              />
+    <View style={[styles.screen, { backgroundColor: palette.background }]}>
+      <Stack.Screen options={{ title: t('redesign.accountDetails') }} />
+      <SafeAreaView edges={['bottom']} style={styles.screen}>
+        {loading ? (
+          <ActivityIndicator color={palette.textMuted} style={{ marginTop: 40 }} />
+        ) : loadFailed ? (
+          <Text style={[styles.body, { color: palette.textMuted, textAlign: 'center', marginTop: 40 }]}>{t('common.somethingWentWrong')}</Text>
+        ) : (
+          <ScrollView contentContainerStyle={styles.content}>
+            <View style={styles.photoBox}>
+              <Pressable onPress={() => setPhotoOpen(true)} accessibilityRole="button" accessibilityLabel={t('redesign.changePhoto')}>
+                <Avatar url={avatarUrl} size={104} />
+                {photoBusy && (
+                  <View style={styles.photoBusy}>
+                    <ActivityIndicator color="#FFFFFF" />
+                  </View>
+                )}
+              </Pressable>
+              <Pressable onPress={() => setPhotoOpen(true)} accessibilityRole="button" style={styles.photoLink}>
+                <Text style={[styles.link, { color: palette.tealBright }]}>{avatarUrl ? t('redesign.changePhoto') : t('redesign.addAPhoto')}</Text>
+              </Pressable>
             </View>
+            {error && <Text style={[styles.body, { color: palette.dangerText }]}>{error}</Text>}
 
-            <View style={styles.field}>
-              <ThemedText type="smallBold">{t('settings.email')}</ThemedText>
-              <TextInput
-                value={email}
-                onChangeText={(text) => {
-                  setEmail(text);
-                  setSaved(false);
-                }}
-                placeholder={t('settings.emailPlaceholder')}
-                placeholderTextColor={theme.textSecondary}
-                autoCapitalize="none"
-                keyboardType="email-address"
-                style={[styles.input, { color: theme.text, backgroundColor: theme.background }]}
-              />
+            <View style={[styles.card, { backgroundColor: palette.surface }]}>
+              {row(t('redesign.username'), username || '—', () => {
+                setNewName(username);
+                setNameState(null);
+                setNameError(null);
+                setNameOpen(true);
+              }, null, true)}
+              {row(t('redesign.email'), session?.user.email ?? '', () => {
+                setNewEmail('');
+                setPassword('');
+                setEmailError(null);
+                setSentTo(null);
+                setEmailOpen(true);
+              }, pendingEmail ? t('redesign.notConfirmedYet', { email: pendingEmail }) : null)}
+              {row(t('redesign.password'), '••••••••', () => router.push('/settings/password' as never))}
             </View>
-
-            {emailChanged && (
-              <View style={styles.field}>
-                <ThemedText type="smallBold">{t('settings.currentPassword')}</ThemedText>
-                <PasswordInput
-                  value={currentPassword}
-                  onChangeText={(text) => {
-                    setCurrentPassword(text);
-                    setSaved(false);
-                  }}
-                  placeholder={t('settings.currentPassword')}
-                  placeholderTextColor={theme.textSecondary}
-                  style={[styles.input, { color: theme.text, backgroundColor: theme.background }]}
-                />
-                <ThemedText type="small" themeColor="textSecondary">
-                  {t('settings.currentPasswordHint')}
-                </ThemedText>
-                <ThemedText type="small" themeColor="textSecondary">
-                  {t('settings.emailChangeHint')}
-                </ThemedText>
-              </View>
-            )}
-
-          </ThemedView>
-
-          {error && (
-            <ThemedText type="small" style={styles.errorText}>
-              {error}
-            </ThemedText>
-          )}
-          {saved && !error && (
-            <ThemedText type="small" style={styles.savedText}>
-              {emailChangePending
-                ? t('settings.accountSavedEmailPending')
-                : t('settings.accountSaved')}
-            </ThemedText>
-          )}
-
-          <Pressable style={[styles.saveButton, saving && styles.saveButtonDisabled]} disabled={saving} onPress={handleSave}>
-            <ThemedText type="smallBold" style={styles.saveButtonText}>
-              {saving ? t('settings.saving') : t('settings.saveChanges')}
-            </ThemedText>
-          </Pressable>
-        </ScrollView>
+          </ScrollView>
+        )}
       </SafeAreaView>
-    </ThemedView>
+
+      {/* Photo ------------------------------------------------------------------ */}
+      <Sheet visible={photoOpen} onClose={() => setPhotoOpen(false)} title={t('redesign.changePhoto')} onDismissed={handoff.onDismissed}>
+        <SheetRow
+          first
+          icon={
+            <Svg width={23} height={23} viewBox="0 0 24 24" fill="none" stroke={palette.text} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+              <Path d="M4 8h3l2-3h6l2 3h3v11H4z" />
+              <Path d="M12 16.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z" />
+            </Svg>
+          }
+          label={t('redesign.takeAPhoto')}
+          onPress={() => fromSheet(() => void changePhoto('camera'))}
+        />
+        <SheetRow icon={<PhotoIcon color={palette.text} />} label={t('redesign.chooseFromPhone')} onPress={() => fromSheet(() => void changePhoto('library'))} />
+        {avatarUrl && (
+          <SheetRow
+            danger
+            icon={<TrashIcon color={palette.dangerText} />}
+            label={t('redesign.removePhoto')}
+            onPress={() => {
+              setPhotoOpen(false);
+              void removePhoto();
+            }}
+          />
+        )}
+      </Sheet>
+
+      {/* Username --------------------------------------------------------------- */}
+      <Sheet visible={nameOpen} onClose={() => setNameOpen(false)} title={t('redesign.username')} form>
+        <View style={{ gap: 12 }}>
+          <Field label={t('redesign.newUsername')}>
+            <Input
+              value={newName}
+              onChangeText={setNewName}
+              autoCapitalize="none"
+              autoCorrect={false}
+              maxLength={20}
+              accessibilityLabel={t('redesign.newUsername')}
+            />
+          </Field>
+          <Text
+            accessibilityLiveRegion="polite"
+            style={[styles.small, { color: nameKnown?.taken || nameIssue ? palette.dangerText : nameKnown ? palette.tealBright : palette.textMuted }]}>
+            {nameMessage}
+          </Text>
+          {nameError && <Text style={[styles.small, { color: palette.dangerText }]}>{nameError}</Text>}
+          <SheetButton label={t('redesign.save')} enabled={canSaveName} onPress={saveName} />
+        </View>
+      </Sheet>
+
+      {/* Email ------------------------------------------------------------------ */}
+      <Sheet visible={emailOpen} onClose={() => setEmailOpen(false)} title={sentTo ? t('redesign.checkYourEmail') : t('redesign.email')} form>
+        {sentTo ? (
+          <View style={{ gap: 14 }}>
+            <Text style={[styles.body, { color: palette.text }]}>{t('redesign.emailSentBoth', { email: sentTo })}</Text>
+            <SheetButton label={t('redesign.ok')} onPress={() => setEmailOpen(false)} />
+          </View>
+        ) : (
+          <View style={{ gap: 12 }}>
+            <Field label={t('redesign.newEmail')}>
+              <Input
+                value={newEmail}
+                onChangeText={setNewEmail}
+                autoCapitalize="none"
+                autoCorrect={false}
+                keyboardType="email-address"
+                textContentType="emailAddress"
+                accessibilityLabel={t('redesign.newEmail')}
+              />
+            </Field>
+            {/* Not in the mockup: kept because a new sign-in address is how an account is taken over. */}
+            <Field label={t('redesign.currentPassword')}>
+              <PasswordField value={password} onChangeText={setPassword} accessibilityLabel={t('redesign.currentPassword')} />
+            </Field>
+            <Text style={[styles.small, { color: palette.textMuted }]}>{t('redesign.emailBothLinks')}</Text>
+            {emailError && <Text style={[styles.small, { color: palette.dangerText }]}>{emailError}</Text>}
+            <SheetButton
+              label={t('redesign.sendLink')}
+              enabled={Boolean(newEmail.trim() && password && newEmail.trim() !== session?.user.email && !emailBusy)}
+              onPress={sendEmailLink}
+            />
+          </View>
+        )}
+      </Sheet>
+
+      <Toast message={toast} onHide={hideToast} />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  safeArea: {
-    flex: 1,
-    width: '100%',
-    maxWidth: MaxContentWidth,
-    alignSelf: 'center',
-  },
-  loadingIndicator: {
-    marginTop: Spacing.six,
-  },
-  content: {
-    padding: Spacing.four,
-    gap: Spacing.four,
-  },
-  card: {
-    borderRadius: Spacing.three,
-    padding: Spacing.three,
-    gap: Spacing.three,
-  },
-  field: {
-    gap: Spacing.one,
-  },
-  input: {
-    borderRadius: Spacing.two,
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.two,
-    fontSize: 16,
-  },
-  errorText: {
-    color: '#E05252',
-  },
-  savedText: {
-    color: '#4CD37A',
-  },
-  saveButton: {
-    height: 48,
-    paddingHorizontal: Spacing.five,
-    borderRadius: Spacing.five,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#14747A',
-  },
-  saveButtonDisabled: {
-    opacity: 0.5,
-  },
-  saveButtonText: {
-    color: '#ffffff',
-  },
+  screen: { flex: 1 },
+  content: { padding: 16, gap: 16 },
+  photoBox: { alignItems: 'center', paddingTop: 8, gap: 4 },
+  photoBusy: { ...StyleSheet.absoluteFill, borderRadius: 52, backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', justifyContent: 'center' },
+  photoLink: { minHeight: 44, justifyContent: 'center' },
+  link: { fontSize: 15, fontFamily: Fonts.semibold },
+  card: { borderRadius: 18, paddingHorizontal: 16 },
+  row: { minHeight: 66, borderTopWidth: 1, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10 },
+  label: { fontSize: 13, fontFamily: Fonts.regular },
+  value: { fontSize: 16, fontFamily: Fonts.semibold },
+  body: { fontSize: 15, lineHeight: 21, fontFamily: Fonts.regular },
+  small: { fontSize: 13, lineHeight: 19, fontFamily: Fonts.regular },
 });

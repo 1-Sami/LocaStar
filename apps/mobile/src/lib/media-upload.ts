@@ -71,13 +71,15 @@ export async function pickImage(): Promise<string | null> {
   return result.assets[0].uri;
 }
 
-export async function takePhoto(): Promise<string | null> {
+/** `square` crops to 1:1 in the system editor, as a profile picture needs. */
+export async function takePhoto(options: { square?: boolean } = {}): Promise<string | null> {
   const permission = await ImagePicker.requestCameraPermissionsAsync();
   if (!permission.granted) return null;
 
   const result = await ImagePicker.launchCameraAsync({
     mediaTypes: ['images'],
     quality: 0.7,
+    ...(options.square ? { allowsEditing: true, aspect: [1, 1] as [number, number] } : {}),
     ...FORCE_COMPATIBLE_FORMAT,
   });
   if (result.canceled || result.assets.length === 0) return null;

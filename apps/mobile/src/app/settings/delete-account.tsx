@@ -1,66 +1,54 @@
+import { fetchProfile } from '@locastar/shared';
 import { Stack, useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
+import { AddToListIcon, CheckIcon, HeartIcon, PhotoIcon, PinIcon, ShareIcon, TrashIcon } from '@/components/redesign/icons';
+import { ConfirmDialog, SheetButton } from '@/components/redesign/sheet';
+import { Fonts } from '@/constants/design';
 import { SUPPORT_EMAIL } from '@/constants/support';
-import { MaxContentWidth, Spacing } from '@/constants/theme';
-import { fetchProfile } from '@locastar/shared';
-
+import { usePalette } from '@/hooks/use-palette';
 import { useAuth } from '@/lib/auth-context';
-import { confirmAsync } from '@/lib/confirm';
 import { removeAvatarFile } from '@/lib/media-upload';
 import { supabase } from '@/lib/supabase';
 
+/*
+ * Delete account (mockup: SettingsDelete). What goes for good, and what stays
+ * without a name: contributions outlive the account (the Privacy Policy
+ * depends on it; reviews.user_id is nullable for this).
+ */
 export default function DeleteAccountScreen() {
   const { t } = useTranslation();
   const router = useRouter();
+  const palette = usePalette();
   const { session, signOut } = useAuth();
+  const [asking, setAsking] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const handleDelete = async () => {
-    const confirmed = await confirmAsync(
-      t('settings.deleteAccountTitle'),
-      t('settings.deleteAccountConfirmBody'),
-      t('settings.deleteAccountAction')
-    );
-    if (!confirmed) return;
-
+  const remove = async () => {
+    setAsking(false);
     setDeleting(true);
     setError(null);
     try {
-      // The avatar is a picture of a person, so it goes rather than being
-      // orphaned. It has to happen here, before the account disappears:
-      // Supabase refuses direct deletes against storage.objects, so the SQL
-      // function cannot do it (migration 0073).
+      // The avatar is a picture of a person, so it goes; Supabase refuses
+      // storage deletes from SQL, so it has to happen here first (0073). A
+      // failure only orphans the file: leaving is a right.
       if (session) {
-        // A failure here only orphans the avatar file. Deletion still goes
-        // ahead: leaving is a right, and a storage hiccup is no reason to hold
-        // someone in an account they want gone.
-        const profile = await fetchProfile(supabase, session.user.id).catch((err) => {
-          console.error('Could not read the profile to remove the avatar', err);
-          return null;
-        });
+        const profile = await fetchProfile(supabase, session.user.id).catch(() => null);
         await removeAvatarFile(profile?.avatar_url ?? null);
       }
-
-      // The edge function deletes the account and then emails a confirmation,
-      // which the app cannot do for itself: the address has to come from a
-      // verified token rather than from whatever the client claims. If it is
-      // unreachable, delete directly instead — leaving is a right, and a mail
-      // outage is no reason to hold someone in an account they want gone. The
-      // only cost is a missing notification.
+      // The edge function deletes and then emails a confirmation from a verified
+      // token. If it is unreachable, delete directly: a mail outage is no reason
+      // to hold someone in an account they want gone.
       const { error: functionError } = await supabase.functions.invoke('delete-account');
       if (functionError) {
         console.error('Falling back to direct deletion, no email sent', functionError);
         const { error: rpcError } = await supabase.rpc('delete_own_account');
         if (rpcError) throw rpcError;
       }
-
       await signOut();
       router.replace('/');
     } catch {
@@ -69,86 +57,63 @@ export default function DeleteAccountScreen() {
     }
   };
 
+  const item = (icon: ReactNode, text: string) => (
+    <View style={styles.item}>
+      {icon}
+      <Text style={[styles.body, { color: palette.text, flex: 1 }]}>{text}</Text>
+    </View>
+  );
+
   return (
-    <ThemedView style={styles.container}>
-      <Stack.Screen options={{ title: t('settings.deleteAccountAction') }} />
-      <SafeAreaView style={styles.safeArea} edges={['bottom']}>
-        <View style={styles.content}>
-          <ThemedText type="subtitle" style={styles.title}>
-            {t('settings.deleteAccountHeading')}
-          </ThemedText>
-          <ThemedText type="default" themeColor="textSecondary">
-            {t('settings.deleteAccountBody')}
-          </ThemedText>
-          <ThemedText type="default" themeColor="textSecondary">
-            Reviews, photos and places you added stay in the app with your name removed, so the places
-            other people rely on don&apos;t lose their ratings. They can no longer be traced back to
-            you. If you want something you posted deleted rather than unlinked, email {SUPPORT_EMAIL}.
-          </ThemedText>
-          <ThemedText type="default" themeColor="textSecondary">
-            {t('settings.deleteAccountEmailNote')}
-          </ThemedText>
-
-          {error && (
-            <ThemedText type="small" style={styles.errorText}>
-              {error}
-            </ThemedText>
-          )}
-
-          <Pressable
-            style={[styles.deleteButton, deleting && styles.deleteButtonDisabled]}
-            disabled={deleting}
-            onPress={handleDelete}>
-            {deleting ? (
-              <ActivityIndicator color="#ffffff" />
-            ) : (
-              <ThemedText type="smallBold" style={styles.deleteButtonText}>
-                {t('settings.deleteAccountButton')}
-              </ThemedText>
-            )}
-          </Pressable>
-        </View>
+    <View style={[styles.screen, { backgroundColor: palette.background }]}>
+      <Stack.Screen options={{ title: t('redesign.deleteAccount') }} />
+      <SafeAreaView edges={['bottom']} style={styles.screen}>
+        <ScrollView contentContainerStyle={styles.content}>
+          <View style={[styles.card, { backgroundColor: palette.surface }]}>
+            <Text style={[styles.heading, { color: palette.dangerText }]}>{t('redesign.goneForGood')}</Text>
+            {item(<CheckIcon color={palette.textMuted} size={20} strokeWidth={2} />, t('redesign.goneProfile'))}
+            {item(<HeartIcon color={palette.textMuted} size={20} />, t('redesign.goneLikes'))}
+            {item(<AddToListIcon color={palette.textMuted} size={20} />, t('redesign.goneLists'))}
+            {item(<ShareIcon color={palette.textMuted} size={20} />, t('redesign.goneShared'))}
+            {item(<CheckIcon color={palette.textMuted} size={20} strokeWidth={2} />, t('redesign.goneFriends'))}
+          </View>
+          <View style={[styles.card, { backgroundColor: palette.surface }]}>
+            <Text style={[styles.heading, { color: palette.text }]}>{t('redesign.staysNoName')}</Text>
+            {item(<PinIcon color={palette.textMuted} size={20} />, t('redesign.staysPlaces'))}
+            {item(<PhotoIcon color={palette.textMuted} size={20} />, t('redesign.staysReviews'))}
+            <Text style={[styles.small, { color: palette.textMuted }]}>
+              {t('redesign.staysWhy')}{' '}
+              <Text onPress={() => Linking.openURL(`mailto:${SUPPORT_EMAIL}`)} style={{ color: palette.tealBright, fontFamily: Fonts.semibold }}>
+                {SUPPORT_EMAIL}
+              </Text>
+            </Text>
+          </View>
+          <Text style={[styles.small, { color: palette.textMuted }]}>{t('redesign.deleteEmailNote')}</Text>
+          {error && <Text style={[styles.body, { color: palette.dangerText }]}>{error}</Text>}
+          <SheetButton tone="danger" label={t('redesign.deleteMyAccount')} enabled={!deleting} onPress={() => setAsking(true)} />
+        </ScrollView>
       </SafeAreaView>
-    </ThemedView>
+
+      <ConfirmDialog
+        visible={asking}
+        icon={<TrashIcon color={palette.dangerText} size={30} />}
+        title={t('redesign.deleteAccountQ')}
+        body={t('redesign.cannotUndo')}
+        confirmLabel={t('redesign.deleteAccount')}
+        cancelLabel={t('redesign.keepMyAccount')}
+        onCancel={() => setAsking(false)}
+        onConfirm={() => void remove()}
+      />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  safeArea: {
-    flex: 1,
-    width: '100%',
-    maxWidth: MaxContentWidth,
-    alignSelf: 'center',
-  },
-  content: {
-    flex: 1,
-    padding: Spacing.four,
-    gap: Spacing.three,
-  },
-  title: {
-    fontSize: 22,
-    lineHeight: 28,
-  },
-  errorText: {
-    color: '#E05252',
-  },
-  deleteButton: {
-    height: 36,
-    alignSelf: 'center',
-    paddingHorizontal: Spacing.four,
-    borderRadius: Spacing.five,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#E05252',
-    marginTop: Spacing.two,
-  },
-  deleteButtonDisabled: {
-    opacity: 0.5,
-  },
-  deleteButtonText: {
-    color: '#ffffff',
-  },
+  screen: { flex: 1 },
+  content: { padding: 16, gap: 16 },
+  card: { borderRadius: 18, padding: 16, gap: 12 },
+  heading: { fontSize: 16, fontFamily: Fonts.bold },
+  item: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  body: { fontSize: 15, lineHeight: 21, fontFamily: Fonts.regular },
+  small: { fontSize: 14, lineHeight: 20, fontFamily: Fonts.regular },
 });

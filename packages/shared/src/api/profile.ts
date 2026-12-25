@@ -330,3 +330,14 @@ export async function setFeaturedBadges(client: SupabaseClient, keys: string[]):
   if (error) throw error;
   return (data ?? []) as string[];
 }
+
+/**
+ * Whether someone else already has this exact username. The database's unique
+ * key is case-sensitive, so this is too: it answers the same question the save
+ * will. Shown as you type ("This name is free"); the save is still the judge.
+ */
+export async function isUsernameTaken(client: SupabaseClient, username: string, myId: string): Promise<boolean> {
+  const { data, error } = await client.from("profiles").select("id").eq("username", username).neq("id", myId).limit(1);
+  if (error) throw error;
+  return (data ?? []).length > 0;
+}

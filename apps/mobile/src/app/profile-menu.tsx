@@ -109,7 +109,7 @@ export default function ProfileMenuScreen() {
           <View style={[styles.card, { backgroundColor: palette.surface }]}>
             <View style={styles.who}>
               <Pressable
-                onPress={() => router.push('/settings/profile-picture' as never)}
+                onPress={() => router.push('/settings/account' as never)}
                 accessibilityRole="button"
                 accessibilityLabel={t('redesign.changePhoto')}>
                 <WithSeal mark={markForRole(role)} size={64}>

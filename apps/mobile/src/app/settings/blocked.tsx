@@ -1,159 +1,124 @@
 import { fetchBlockedUsers, unblockUser, type BlockedUser } from '@locastar/shared';
-import { useFocusEffect } from 'expo-router';
+import { Stack, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { Avatar } from '@/components/avatar';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { MaxContentWidth, Spacing } from '@/constants/theme';
+import { BlockIcon } from '@/components/redesign/icons';
+import { LetterTile } from '@/components/redesign/private-event';
+import { ConfirmDialog } from '@/components/redesign/sheet';
+import { Fonts } from '@/constants/design';
+import { usePalette } from '@/hooks/use-palette';
 import { useAuth } from '@/lib/auth-context';
 import { useBlockedUsers } from '@/lib/blocked-users-context';
-import { confirmAsync } from '@/lib/confirm';
 import { supabase } from '@/lib/supabase';
 
+/** Blocked users (mockup: SettingsBlocked, SettingsBlockedEmpty). */
 export default function BlockedUsersScreen() {
   const { t } = useTranslation();
+  const palette = usePalette();
   const { session } = useAuth();
   const { refresh: refreshBlocked } = useBlockedUsers();
   const [blocked, setBlocked] = useState<BlockedUser[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
-  const [busyId, setBusyId] = useState<string | null>(null);
-
-  const reload = useCallback(() => {
-    if (!session) return;
-    setLoading(true);
-    fetchBlockedUsers(supabase, session.user.id)
-      .then(setBlocked)
-      .catch((err) => {
-        // The worst of the three to get wrong: "nobody blocked" when the
-        // load failed suggests somebody's blocks have been undone.
-        console.error('Failed to load blocked users', err);
-        setLoadFailed(true);
-      })
-      .finally(() => setLoading(false));
-  }, [session]);
+  const [asking, setAsking] = useState<BlockedUser | null>(null);
+  const [failed, setFailed] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
-      reload();
-    }, [reload])
+      if (!session) return;
+      let cancelled = false;
+      fetchBlockedUsers(supabase, session.user.id)
+        .then((rows) => !cancelled && setBlocked(rows))
+        .catch((err) => {
+          // The worst of the three to get wrong: "nobody blocked" after a failed
+          // load would suggest somebody's blocks had been undone.
+          console.error('Failed to load blocked users', err);
+          if (!cancelled) setLoadFailed(true);
+        })
+        .finally(() => !cancelled && setLoading(false));
+      return () => {
+        cancelled = true;
+      };
+    }, [session])
   );
 
-  const handleUnblock = async (entry: BlockedUser) => {
-    const name = entry.username ?? entry.displayName ?? t('settings.somePerson');
-    const confirmed = await confirmAsync(
-      t('settings.unblockTitle', { name }),
-      t('settings.unblockBody', { name }),
-      t('settings.unblock')
-    );
-    if (!confirmed) return;
+  const nameOf = (b: BlockedUser) => b.username ?? b.displayName ?? t('settings.somePerson');
 
-    setBusyId(entry.blockId);
+  const unblock = async (entry: BlockedUser) => {
+    setAsking(null);
+    setFailed(false);
     try {
       await unblockUser(supabase, entry.blockId);
-      setBlocked((current) => current.filter((b) => b.blockId !== entry.blockId));
-      // The shared set is what every other screen filters on, so without this
-      // their content would stay hidden until the app was restarted.
+      setBlocked((cur) => cur.filter((b) => b.blockId !== entry.blockId));
+      // Every other screen filters on the shared set; refresh it or their
+      // content stays hidden until a restart.
       refreshBlocked();
-    } finally {
-      setBusyId(null);
+    } catch {
+      setFailed(true);
     }
   };
 
-  if (loading) {
-    return (
-      <ThemedView style={styles.container}>
-        <SafeAreaView style={styles.safeArea} edges={['bottom']}>
-          <ActivityIndicator style={styles.loadingIndicator} />
-        </SafeAreaView>
-      </ThemedView>
-    );
-  }
-
   return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea} edges={['bottom']}>
-        <ScrollView contentContainerStyle={styles.content}>
-          {loadFailed ? (
-            <ThemedText type="default" themeColor="textSecondary" style={styles.emptyText}>
-              {t('common.somethingWentWrong')}
-            </ThemedText>
-          ) : blocked.length === 0 ? (
-            <ThemedText type="small" themeColor="textSecondary" style={styles.emptyText}>
-              {t('settings.noBlocked')}
-            </ThemedText>
-          ) : (
-            <>
-              <ThemedText type="small" themeColor="textSecondary">
-                {t('settings.blockedHint')}
-              </ThemedText>
-              {blocked.map((entry) => (
-                <ThemedView key={entry.blockId} type="backgroundElement" style={styles.row}>
-                  <Avatar url={entry.avatarUrl} size={40} />
-                  <View style={styles.rowText}>
-                    <ThemedText type="smallBold">
-                      {entry.username ?? entry.displayName ?? t('settings.unnamedUser')}
-                    </ThemedText>
-                    <ThemedText type="small" themeColor="textSecondary">
-                      Blocked {new Date(entry.createdAt).toLocaleDateString()}
-                    </ThemedText>
-                  </View>
-                  <Pressable
-                    disabled={busyId === entry.blockId}
-                    onPress={() => handleUnblock(entry)}
-                    hitSlop={8}>
-                    <ThemedText type="smallBold" style={styles.unblockText}>
-                      {t('settings.unblock')}
-                    </ThemedText>
+    <View style={[styles.screen, { backgroundColor: palette.background }]}>
+      <Stack.Screen options={{ title: t('redesign.blockedUsers') }} />
+      <SafeAreaView edges={['bottom']} style={styles.screen}>
+        {loading ? (
+          <ActivityIndicator color={palette.textMuted} style={{ marginTop: 40 }} />
+        ) : loadFailed ? (
+          <Text style={[styles.body, styles.center, { color: palette.textMuted, marginTop: 40 }]}>{t('common.somethingWentWrong')}</Text>
+        ) : blocked.length === 0 ? (
+          <View style={styles.empty}>
+            <BlockIcon color={palette.textMuted} size={36} />
+            <Text style={[styles.title, { color: palette.text }]}>{t('redesign.noOneBlocked')}</Text>
+            <Text style={[styles.body, styles.center, { color: palette.textMuted }]}>{t('redesign.howToBlock')}</Text>
+          </View>
+        ) : (
+          <ScrollView contentContainerStyle={styles.content}>
+            {failed && <Text style={[styles.body, { color: palette.dangerText }]}>{t('common.somethingWentWrong')}</Text>}
+            <View style={[styles.card, { backgroundColor: palette.surface }]}>
+              {blocked.map((b, i) => (
+                <View key={b.blockId} style={[styles.row, { borderTopColor: i ? palette.hairline : 'transparent' }]}>
+                  <LetterTile name={nameOf(b)} id={b.blockId} size={42} />
+                  <Text style={[styles.name, { color: palette.text }]} numberOfLines={1}>
+                    {nameOf(b)}
+                  </Text>
+                  <Pressable onPress={() => setAsking(b)} accessibilityRole="button" style={styles.action}>
+                    <Text style={[styles.link, { color: palette.tealBright }]}>{t('redesign.unblock')}</Text>
                   </Pressable>
-                </ThemedView>
+                </View>
               ))}
-            </>
-          )}
-        </ScrollView>
+            </View>
+          </ScrollView>
+        )}
       </SafeAreaView>
-    </ThemedView>
+
+      <ConfirmDialog
+        visible={asking !== null}
+        tone="primary"
+        title={t('settings.unblockTitle', { name: asking ? nameOf(asking) : '' })}
+        body={t('settings.unblockBody', { name: asking ? nameOf(asking) : '' })}
+        confirmLabel={t('redesign.unblock')}
+        cancelLabel={t('common.cancel')}
+        onCancel={() => setAsking(null)}
+        onConfirm={() => asking && void unblock(asking)}
+      />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  safeArea: {
-    flex: 1,
-    width: '100%',
-    maxWidth: MaxContentWidth,
-    alignSelf: 'center',
-  },
-  loadingIndicator: {
-    marginTop: Spacing.six,
-  },
-  content: {
-    padding: Spacing.three,
-    gap: Spacing.two,
-  },
-  emptyText: {
-    marginTop: Spacing.four,
-    textAlign: 'center',
-  },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderRadius: Spacing.two,
-    paddingVertical: Spacing.three,
-    paddingHorizontal: Spacing.three,
-    gap: Spacing.three,
-  },
-  rowText: {
-    flex: 1,
-    gap: Spacing.half,
-  },
-  unblockText: {
-    color: '#14747A',
-  },
+  screen: { flex: 1 },
+  content: { padding: 16, gap: 12 },
+  empty: { alignItems: 'center', paddingHorizontal: 32, paddingTop: 64, gap: 10 },
+  title: { fontSize: 18, lineHeight: 25, fontFamily: Fonts.bold, textAlign: 'center' },
+  body: { fontSize: 15, lineHeight: 21, fontFamily: Fonts.regular },
+  center: { textAlign: 'center' },
+  card: { borderRadius: 18, paddingHorizontal: 14 },
+  row: { minHeight: 64, borderTopWidth: 1, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  name: { flex: 1, fontSize: 16, fontFamily: Fonts.semibold },
+  action: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 4 },
+  link: { fontSize: 15, fontFamily: Fonts.semibold },
 });
