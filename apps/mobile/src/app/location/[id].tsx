@@ -121,7 +121,7 @@ import { useSaves } from '@/hooks/use-saves';
 import { useTheme } from '@/hooks/use-theme';
 import { useUserLocation } from '@/hooks/use-user-location';
 import { formatActivityRange } from '@/lib/activity-dates';
-import { dailyHours, eventStatus } from '@/lib/event-status';
+import { dailyHours, eventStatus, isSingleDay } from '@/lib/event-status';
 import { useAuth } from '@/lib/auth-context';
 import { categoryLabelFromName } from '@/lib/categories';
 import { confirmAsync } from '@/lib/confirm';
@@ -788,7 +788,8 @@ export default function LocationDetailScreen() {
   const isCancelled = isActivity && Boolean(location.cancelled_at);
   const status = isActivity ? eventStatus(location.starts_at, location.expires_at, openedAt, t) : null;
   const notStarted = status?.phase === 'upcoming';
-  const daily = isActivity ? dailyHours(location.hours, location.hours_not_applicable) : null;
+  const oneDay = isSingleDay(location.starts_at, location.expires_at);
+  const daily = isActivity ? dailyHours(location.hours, location.hours_not_applicable, location.starts_at, location.expires_at) : null;
   const shortDate = (ms: number) =>
     new Date(ms).toLocaleDateString(i18n.language === 'sv' ? 'sv-SE' : 'en-GB', { day: 'numeric', month: 'short' });
   const WEEK = 7 * 24 * 60 * 60 * 1000;
@@ -1303,11 +1304,11 @@ export default function LocationDetailScreen() {
                 <View style={s.eventLines}>
                   {/* Before it starts the hours ride on the date line; once it
                       runs they get a line of their own (mockup). */}
-                  <Text style={[s.eventRange, { color: palette.text }]}>{notStarted && daily ? `${dateRange} · ${daily}` : dateRange}</Text>
+                  <Text style={[s.eventRange, { color: palette.text }]}>{daily && (notStarted || oneDay) ? `${dateRange} · ${daily}` : dateRange}</Text>
                   {status ? <Text style={[s.eventStatus, { color: palette.accentText }]}>{status.label}</Text> : null}
                   {reviewUntil ? (
                     <Text style={[s.eventLine, { color: palette.text }]}>{t('redesign.reviewUntil', { date: reviewUntil })}</Text>
-                  ) : status?.phase === 'running' && daily ? (
+                  ) : status?.phase === 'running' && daily && !oneDay ? (
                     <Text style={[s.eventLine, { color: palette.text }]}>{t('redesign.everyDay', { time: daily })}</Text>
                   ) : null}
                 </View>

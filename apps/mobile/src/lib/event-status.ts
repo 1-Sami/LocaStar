@@ -5,7 +5,7 @@
  * agree on what "today" and "tomorrow" mean: whole local days, never hours.
  */
 
-import { DAY_KEYS, type OpeningHours } from '@locastar/shared';
+import { DAY_KEYS, type DayKey, type OpeningHours } from '@locastar/shared';
 import type { TFunction } from 'i18next';
 
 import { activityWhen, startOfLocalDay } from './activity-dates';
@@ -59,17 +59,40 @@ export function eventStatus(
 }
 
 /**
- * The same hours every day of the week, as "15:00 – 22:00"; otherwise null,
- * and the page keeps its full opening-hours card instead.
+ * The same hours on every day the event runs, as "15:00 – 22:00"; otherwise
+ * null, and the page keeps its full opening-hours card instead.
+ *
+ * Only the weekdays it covers count: a one-day party on a Saturday carries
+ * Saturday's hours and nothing else, and that is still "the same every day".
  */
-export function dailyHours(hours: OpeningHours | null, notApplicable: boolean): string | null {
-  if (notApplicable || !hours?.mon) return null;
-  const { open, close } = hours.mon;
-  for (const day of DAY_KEYS) {
+export function dailyHours(
+  hours: OpeningHours | null,
+  notApplicable: boolean,
+  startsAt: string | null = null,
+  expiresAt: string | null = null
+): string | null {
+  if (notApplicable || !hours) return null;
+  let days: DayKey[] = DAY_KEYS;
+  if (startsAt && expiresAt) {
+    const first = dayOf(Date.parse(startsAt));
+    const span = dayOf(Date.parse(expiresAt)) - first + 1;
+    if (span > 0 && span < 7) {
+      const weekday = (new Date(Date.parse(startsAt)).getDay() + 6) % 7; // Monday = 0, as DAY_KEYS
+      days = Array.from({ length: span }, (_, i) => DAY_KEYS[(weekday + i) % 7]);
+    }
+  }
+  const sample = hours[days[0]];
+  if (!sample) return null;
+  for (const day of days) {
     const h = hours[day];
-    if (!h || h.open !== open || h.close !== close) return null;
+    if (!h || h.open !== sample.open || h.close !== sample.close) return null;
   }
   // Midnight to midnight is "always open", which a time range says badly.
-  if (open === '00:00' && close === '24:00') return null;
-  return `${open} – ${close}`;
+  if (sample.open === '00:00' && sample.close === '24:00') return null;
+  return `${sample.open} – ${sample.close}`;
+}
+
+/** Starts and ends on the same local day, so its hours belong on the date line, never "every day". */
+export function isSingleDay(startsAt: string | null, expiresAt: string | null): boolean {
+  return Boolean(startsAt && expiresAt && dayOf(Date.parse(startsAt)) === dayOf(Date.parse(expiresAt)));
 }
