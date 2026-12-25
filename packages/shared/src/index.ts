@@ -238,6 +238,7 @@ export {
   type PublicMark,
   DELETED_ACCOUNT_NAME,
   DEFAULT_NOTIFICATION_PREFERENCES,
+  prefOf,
 } from "./api/profile";
 export type {
   ProfileStats,
@@ -247,6 +248,7 @@ export type {
   ProfileUpdate,
   ThemePreference,
   NotificationPreferences,
+  SplitPreference,
   UserRole,
 } from "./api/profile";
 

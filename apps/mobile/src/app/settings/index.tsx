@@ -1,102 +1,173 @@
-import { useRouter } from 'expo-router';
+import { fetchMyPrivateProfile, type NotificationPreferences } from '@locastar/shared';
+import { Stack, useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, ScrollView, StyleSheet } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { MaxContentWidth, Spacing } from '@/constants/theme';
+import { CheckIcon, ChevronRightIcon } from '@/components/redesign/icons';
+import { Sheet } from '@/components/redesign/sheet';
+import { Fonts } from '@/constants/design';
+import { usePalette } from '@/hooks/use-palette';
 import { useAuth } from '@/lib/auth-context';
+import { getLanguagePreference, setLanguagePreference, type LanguagePreference } from '@/lib/i18n';
+import { NOTIFICATION_GROUPS, valueOf } from '@/lib/notification-prefs';
+import { supabase } from '@/lib/supabase';
+import { useThemeMode } from '@/lib/theme-mode-context';
 
 /*
- * Translation keys, not labels — the row order is fixed here and the words come
- * from the catalogue at render time so they follow a language change.
- *
- * `requiresAccount` marks the rows that cannot mean anything without one.
- *
- * Privacy Policy and Terms of Service used to live here too. Removed — this
- * list was getting long, and both are one tap away on the About screen
- * (profile.tsx's SECONDARY_MENU_ITEMS puts About right next to Settings, so
- * nothing signed-out loses reach to them before signing up).
+ * Settings (mockup: Settings, SettingsOut): Account, App (language, theme,
+ * notifications) and Privacy on one page. Theme is chosen right here and
+ * language in a sheet, where they used to be screens of their own.
  */
-const rows: { key: string; href: string; requiresAccount?: boolean }[] = [
-  { key: 'nav.changePassword', href: '/settings/password', requiresAccount: true },
-  { key: 'nav.accountInfo', href: '/settings/account', requiresAccount: true },
-  { key: 'nav.language', href: '/settings/language' },
-  { key: 'nav.theme', href: '/settings/theme' },
-  { key: 'nav.notifications', href: '/settings/notifications', requiresAccount: true },
-  { key: 'nav.blockedUsers', href: '/settings/blocked', requiresAccount: true },
-];
-
-export default function SettingsMenuScreen() {
+export default function SettingsScreen() {
   const router = useRouter();
+  const palette = usePalette();
   const { t } = useTranslation();
   const { session } = useAuth();
+  const { mode, setMode } = useThemeMode();
+  const [language, setLanguage] = useState<LanguagePreference | null>(null);
+  const [langOpen, setLangOpen] = useState(false);
+  const [prefs, setPrefs] = useState<NotificationPreferences | null>(null);
 
-  const visibleRows = session ? rows : rows.filter((row) => !row.requiresAccount);
+  useFocusEffect(
+    useCallback(() => {
+      let cancelled = false;
+      getLanguagePreference().then((p) => !cancelled && setLanguage(p));
+      if (session) {
+        fetchMyPrivateProfile(supabase)
+          .then((p) => !cancelled && setPrefs(p.notification_preferences))
+          .catch(() => {});
+      }
+      return () => {
+        cancelled = true;
+      };
+    }, [session])
+  );
+
+  const allRows = NOTIFICATION_GROUPS.flatMap((g) => g.rows);
+  const onCount = prefs ? allRows.filter((r) => valueOf(prefs, r.key)).length : null;
+  const languageName = (p: LanguagePreference | null) =>
+    p === 'sv' ? 'Svenska' : p === 'en' ? 'English' : t('redesign.followSystem');
+
+  const row = (label: string, onPress: () => void, opts: { value?: string | null; detail?: string; danger?: boolean; first?: boolean } = {}) => (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      style={[styles.row, { borderTopColor: opts.first ? 'transparent' : palette.hairline }]}>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={[styles.rowText, { color: opts.danger ? palette.dangerText : palette.text }]}>{label}</Text>
+        {opts.detail ? <Text style={[styles.detail, { color: palette.textMuted }]}>{opts.detail}</Text> : null}
+      </View>
+      {opts.value ? <Text style={[styles.value, { color: palette.textMuted }]}>{opts.value}</Text> : null}
+      {!opts.danger && <ChevronRightIcon color={palette.textMuted} size={17} />}
+    </Pressable>
+  );
+
+  const themes: { key: 'light' | 'dark' | 'system'; label: string }[] = [
+    { key: 'light', label: t('redesign.light') },
+    { key: 'dark', label: t('redesign.dark') },
+    { key: 'system', label: t('redesign.system') },
+  ];
 
   return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea} edges={['bottom']}>
+    <View style={[styles.screen, { backgroundColor: palette.background }]}>
+      <Stack.Screen options={{ title: t('menu.settings') }} />
+      <SafeAreaView edges={['bottom']} style={styles.screen}>
         <ScrollView contentContainerStyle={styles.content}>
-          {visibleRows.map((row) => (
-            <Pressable key={row.href} onPress={() => router.push(row.href as never)}>
-              <ThemedView type="backgroundElement" style={styles.menuItem}>
-                <ThemedText type="default">{t(row.key)}</ThemedText>
-                <ThemedText themeColor="textSecondary">›</ThemedText>
-              </ThemedView>
-            </Pressable>
-          ))}
+          {session && (
+            <View style={styles.group}>
+              <Text style={[styles.groupTitle, { color: palette.textMuted }]}>{t('redesign.account')}</Text>
+              <View style={[styles.card, { backgroundColor: palette.surface }]}>
+                {row(t('redesign.accountDetails'), () => router.push('/settings/account' as never), {
+                  detail: t('redesign.accountDetailsSub'),
+                  first: true,
+                })}
+              </View>
+            </View>
+          )}
+
+          <View style={styles.group}>
+            <Text style={[styles.groupTitle, { color: palette.textMuted }]}>{t('redesign.app')}</Text>
+            <View style={[styles.card, { backgroundColor: palette.surface }]}>
+              {row(t('redesign.language'), () => setLangOpen(true), { value: language ? languageName(language) : null, first: true })}
+              <View style={[styles.themeRow, { borderTopColor: palette.hairline }]}>
+                <Text style={[styles.rowText, { color: palette.text }]}>{t('redesign.theme')}</Text>
+                <View accessibilityRole="radiogroup" style={[styles.segment, { backgroundColor: palette.surfaceMuted }]}>
+                  {themes.map((th) => {
+                    const on = mode === th.key;
+                    return (
+                      <Pressable
+                        key={th.key}
+                        onPress={() => setMode(th.key)}
+                        accessibilityRole="radio"
+                        accessibilityState={{ checked: on }}
+                        style={[styles.segmentItem, on && { backgroundColor: palette.teal }]}>
+                        <Text style={[styles.segmentText, { color: on ? '#FFFFFF' : palette.text }]}>{th.label}</Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+              {session &&
+                row(t('menu.notifications'), () => router.push('/settings/notifications' as never), {
+                  value: onCount !== null ? t('redesign.nOfMOn', { count: onCount, total: allRows.length }) : null,
+                })}
+            </View>
+          </View>
 
           {session && (
-            <Pressable
-              style={styles.deleteAccountButton}
-              onPress={() => router.push('/settings/delete-account' as never)}>
-              <ThemedText type="smallBold" style={styles.deleteAccountText}>
-                {t('nav.deleteAccount')}
-              </ThemedText>
-            </Pressable>
+            <View style={styles.group}>
+              <Text style={[styles.groupTitle, { color: palette.textMuted }]}>{t('redesign.privacy')}</Text>
+              <View style={[styles.card, { backgroundColor: palette.surface }]}>
+                {row(t('redesign.blockedUsers'), () => router.push('/settings/blocked' as never), { first: true })}
+                {row(t('redesign.deleteAccount'), () => router.push('/settings/delete-account' as never), { danger: true })}
+              </View>
+            </View>
           )}
         </ScrollView>
       </SafeAreaView>
-    </ThemedView>
+
+      <Sheet visible={langOpen} onClose={() => setLangOpen(false)} title={t('redesign.language')}>
+        {(['system', 'sv', 'en'] as LanguagePreference[]).map((p, i) => {
+          const on = language === p;
+          return (
+            <Pressable
+              key={p}
+              onPress={async () => {
+                setLanguage(p);
+                setLangOpen(false);
+                await setLanguagePreference(p);
+              }}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: on }}
+              style={[styles.langRow, { borderTopColor: i ? palette.hairline : 'transparent' }]}>
+              <View style={{ flex: 1, gap: 2 }}>
+                <Text style={[styles.rowText, { color: palette.text }]}>{languageName(p)}</Text>
+                {p === 'system' && <Text style={[styles.detail, { color: palette.textMuted }]}>{t('redesign.sameAsPhone')}</Text>}
+              </View>
+              {on && <CheckIcon color={palette.tealBright} size={20} />}
+            </Pressable>
+          );
+        })}
+      </Sheet>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  safeArea: {
-    flex: 1,
-    width: '100%',
-    maxWidth: MaxContentWidth,
-    alignSelf: 'center',
-  },
-  content: {
-    padding: Spacing.three,
-    gap: Spacing.two,
-  },
-  menuItem: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    width: '62%',
-    borderRadius: Spacing.two,
-    paddingVertical: Spacing.three,
-    paddingHorizontal: Spacing.three,
-  },
-  deleteAccountButton: {
-    alignSelf: 'flex-start',
-    paddingVertical: 5,
-    paddingHorizontal: 16,
-    borderRadius: 999,
-    backgroundColor: '#8B1E1E',
-    marginTop: Spacing.five,
-  },
-  deleteAccountText: {
-    color: '#ffffff',
-    fontSize: 9,
-  },
+  screen: { flex: 1 },
+  content: { padding: 16, gap: 20 },
+  group: { gap: 8 },
+  groupTitle: { paddingHorizontal: 4, fontSize: 13, letterSpacing: 0.3, fontFamily: Fonts.semibold, textTransform: 'uppercase' },
+  card: { borderRadius: 18, paddingHorizontal: 16 },
+  row: { minHeight: 58, borderTopWidth: 1, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10 },
+  rowText: { fontSize: 16, fontFamily: Fonts.semibold },
+  detail: { fontSize: 13, lineHeight: 18, fontFamily: Fonts.regular },
+  value: { fontSize: 15, fontFamily: Fonts.regular },
+  themeRow: { borderTopWidth: 1, paddingVertical: 12, gap: 10 },
+  segment: { flexDirection: 'row', borderRadius: 12, padding: 3, gap: 3 },
+  segmentItem: { flex: 1, height: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  segmentText: { fontSize: 14, fontFamily: Fonts.semibold },
+  langRow: { minHeight: 58, borderTopWidth: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
 });

@@ -1,58 +1,58 @@
 import {
   DEFAULT_NOTIFICATION_PREFERENCES,
   fetchMyPrivateProfile,
+  prefOf,
   updateProfile,
   type NotificationPreferences,
 } from '@locastar/shared';
-import { useFocusEffect } from 'expo-router';
+import { Stack, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, StyleSheet, Switch, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Colors, MaxContentWidth, Spacing } from '@/constants/theme';
+import { SwitchRow } from '@/components/redesign/form';
+import { Fonts } from '@/constants/design';
+import { usePalette } from '@/hooks/use-palette';
 import { useAuth } from '@/lib/auth-context';
+import { NOTIFICATION_GROUPS, valueOf, type NotificationKey as Key } from '@/lib/notification-prefs';
 import { supabase } from '@/lib/supabase';
 
-const rows: { key: keyof NotificationPreferences; labelKey: string; descriptionKey: string }[] = [
-  {
-    key: 'reminders',
-    labelKey: 'settings.notifRemindersLabel',
-    descriptionKey: 'settings.notifRemindersDesc',
-  },
-  { key: 'reviews', labelKey: 'settings.notifReviewsLabel', descriptionKey: 'settings.notifReviewsDesc' },
-  { key: 'shares', labelKey: 'settings.notifSharesLabel', descriptionKey: 'settings.notifSharesDesc' },
-  { key: 'marketing', labelKey: 'settings.notifMarketingLabel', descriptionKey: 'settings.notifMarketingDesc' },
-];
+/**
+ * The preferences with one switch changed. "shares" is kept as the OR of the
+ * three share kinds until the release migration moves the database onto the
+ * split keys (release_held_invitations still reads it).
+ */
+function withChange(prefs: NotificationPreferences, key: Key, value: boolean): NotificationPreferences {
+  const next = { ...prefs, [key]: value };
+  next.shares = prefOf(next, 'places_shared') || prefOf(next, 'lists_shared') || prefOf(next, 'event_invitations');
+  return next;
+}
 
-const DEFAULT_PREFERENCES: NotificationPreferences = DEFAULT_NOTIFICATION_PREFERENCES;
-
-export default function NotificationsScreen() {
+export default function NotificationSettingsScreen() {
   const { t } = useTranslation();
+  const palette = usePalette();
   const { session } = useAuth();
-  const [preferences, setPreferences] = useState<NotificationPreferences>(DEFAULT_PREFERENCES);
-  const [loading, setLoading] = useState(true);
+  const [preferences, setPreferences] = useState<NotificationPreferences | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
       if (!session) return;
       let cancelled = false;
-      setLoading(true);
-      // Not readable off `profiles` any more — that table is world-readable,
-      // so the private columns come back through a self-scoped RPC instead.
+      // Not readable off `profiles`, which is world-readable: a self-scoped RPC.
       fetchMyPrivateProfile(supabase)
         .then((profile) => {
-          if (!cancelled) setPreferences(profile.notification_preferences ?? DEFAULT_PREFERENCES);
+          if (cancelled) return;
+          setPreferences(profile.notification_preferences ?? DEFAULT_NOTIFICATION_PREFERENCES);
+          setLoadFailed(false);
         })
         .catch((err) => {
-          // Falls back to the defaults, which is the safe direction: it never
-          // silently turns a notification the person had switched off back on.
+          // No switches rather than defaults: a default drawn as "on" and then
+          // saved would quietly undo what the person had turned off.
           console.error('Failed to load notification preferences', err);
-        })
-        .finally(() => {
-          if (!cancelled) setLoading(false);
+          if (!cancelled) setLoadFailed(true);
         });
       return () => {
         cancelled = true;
@@ -60,94 +60,59 @@ export default function NotificationsScreen() {
     }, [session])
   );
 
-  const [saveFailed, setSaveFailed] = useState(false);
-
-  const handleToggle = (key: keyof NotificationPreferences, value: boolean) => {
-    if (!session) return;
-    const next = { ...preferences, [key]: value };
+  const toggle = (key: Key, value: boolean) => {
+    if (!session || !preferences) return;
+    const previous = preferences;
+    const next = withChange(preferences, key, value);
     setPreferences(next);
     setSaveFailed(false);
     updateProfile(supabase, session.user.id, { notification_preferences: next }).catch((err) => {
-      // The switch springs back on failure. Without a word for why, that reads
-      // as the app glitching, and the natural response is to keep flipping it.
       console.error('Failed to save notification preferences', err);
-      setPreferences(preferences);
+      setPreferences(previous);
       setSaveFailed(true);
     });
   };
 
-  if (loading) {
-    return (
-      <ThemedView style={styles.container}>
-        <SafeAreaView style={styles.safeArea} edges={['bottom']}>
-          <ActivityIndicator style={styles.loadingIndicator} />
-        </SafeAreaView>
-      </ThemedView>
-    );
-  }
-
   return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea} edges={['bottom']}>
-        <View style={styles.content}>
-          {saveFailed && (
-            <ThemedText type="small" style={styles.saveError}>
-              {t('common.somethingWentWrong')}
-            </ThemedText>
-          )}
-          {rows.map((row) => (
-            <ThemedView key={row.key} type="backgroundElement" style={styles.row}>
-              <View style={styles.rowText}>
-                <ThemedText type="default">{t(row.labelKey)}</ThemedText>
-                <ThemedText type="small" themeColor="textSecondary">
-                  {t(row.descriptionKey)}
-                </ThemedText>
+    <View style={[styles.screen, { backgroundColor: palette.background }]}>
+      <Stack.Screen options={{ title: t('menu.notifications') }} />
+      <SafeAreaView edges={['bottom']} style={styles.screen}>
+        {loadFailed ? (
+          <Text style={[styles.body, { color: palette.textMuted, textAlign: 'center', marginTop: 40 }]}>{t('common.somethingWentWrong')}</Text>
+        ) : !preferences ? (
+          <ActivityIndicator color={palette.textMuted} style={{ marginTop: 40 }} />
+        ) : (
+          <ScrollView contentContainerStyle={styles.content}>
+            {saveFailed && <Text style={[styles.body, { color: palette.dangerText }]}>{t('common.somethingWentWrong')}</Text>}
+            {NOTIFICATION_GROUPS.map((group) => (
+              <View key={group.title} style={{ gap: 8 }}>
+                <Text style={[styles.groupTitle, { color: palette.textMuted }]}>{t(group.title)}</Text>
+                <View style={[styles.card, { backgroundColor: palette.surface }]}>
+                  {group.rows.map((row, i) => (
+                    <View key={row.key} style={[styles.row, { borderTopColor: i ? palette.hairline : 'transparent' }]}>
+                      <SwitchRow
+                        label={t(row.label)}
+                        detail={row.detail ? t(row.detail) : undefined}
+                        value={valueOf(preferences, row.key)}
+                        onChange={(value) => toggle(row.key, value)}
+                      />
+                    </View>
+                  ))}
+                </View>
               </View>
-              <Switch
-                value={preferences[row.key]}
-                onValueChange={(value) => handleToggle(row.key, value)}
-                trackColor={{ true: Colors.light.primary }}
-              />
-            </ThemedView>
-          ))}
-        </View>
+            ))}
+          </ScrollView>
+        )}
       </SafeAreaView>
-    </ThemedView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  saveError: {
-    color: '#E05252',
-    textAlign: 'center',
-  },
-  container: {
-    flex: 1,
-  },
-  safeArea: {
-    flex: 1,
-    width: '100%',
-    maxWidth: MaxContentWidth,
-    alignSelf: 'center',
-  },
-  loadingIndicator: {
-    marginTop: Spacing.six,
-  },
-  content: {
-    padding: Spacing.three,
-    gap: Spacing.two,
-  },
-  row: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    borderRadius: Spacing.two,
-    paddingVertical: Spacing.three,
-    paddingHorizontal: Spacing.three,
-    gap: Spacing.three,
-  },
-  rowText: {
-    flex: 1,
-    gap: Spacing.half,
-  },
+  screen: { flex: 1 },
+  content: { padding: 16, gap: 20 },
+  body: { fontSize: 15, lineHeight: 21, fontFamily: Fonts.regular },
+  groupTitle: { paddingHorizontal: 4, fontSize: 13, letterSpacing: 0.3, fontFamily: Fonts.semibold, textTransform: 'uppercase' },
+  card: { borderRadius: 18, paddingHorizontal: 16 },
+  row: { borderTopWidth: 1, paddingVertical: 8 },
 });

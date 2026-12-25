@@ -168,7 +168,25 @@ export type NotificationPreferences = {
   marketing: boolean;
   /** "An activity you saved starts tomorrow." See migration 0093. */
   reminders: boolean;
+  /*
+   * The redesign splits "shares" four ways (Settings, mockup). Optional because
+   * rows saved before then do not have them: read them through prefOf, which
+   * falls back to "shares". Until the release migration moves the database
+   * onto these keys, the app keeps "shares" true whenever any of the three
+   * share kinds is on, so nobody loses a notification in between.
+   */
+  places_shared?: boolean;
+  lists_shared?: boolean;
+  event_invitations?: boolean;
+  friend_requests?: boolean;
 };
+
+export type SplitPreference = "places_shared" | "lists_shared" | "event_invitations" | "friend_requests";
+
+/** A split switch's value, or what it inherits from the old "shares" switch. */
+export function prefOf(prefs: NotificationPreferences, key: SplitPreference): boolean {
+  return prefs[key] ?? (key === "friend_requests" ? true : prefs.shares);
+}
 
 /**
  * Marketing stays off unless it is actively opted into. Reminders are on,
