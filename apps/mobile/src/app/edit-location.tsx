@@ -6,6 +6,7 @@ import {
   setGuestsCanInvite,
   canEditAnyLocation,
   canManageOrganisation,
+  cancelEvent,
   fetchCategories,
   fetchLocationById,
   fetchLocationCategoryIds,
@@ -15,30 +16,32 @@ import {
   type LocationKind,
   type OpeningHours,
 } from '@locastar/shared';
-import { Ionicons } from '@expo/vector-icons';
-import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import * as Location from 'expo-location';
 import { useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Switch, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { DateField } from '@/components/date-field';
 import { MapPinPicker, type MapCoords } from '@/components/map-pin-picker';
 import { OpeningHoursEditor } from '@/components/opening-hours-editor';
 import { PhotoPicker } from '@/components/photo-picker';
-import { SheetRoot } from '@/components/sheet-root';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Colors, MaxContentWidth, Spacing } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
-import { endOfLocalDay, startOfLocalDay } from '@/lib/activity-dates';
+import { CancelEventSheet } from '@/components/redesign/cancel-event-sheet';
+import { DateOnlyField, DateTimeField, Field, Fold, Input, PickButton, Pill, SwitchRow, timeOf } from '@/components/redesign/form';
+import { CheckIcon, ChevronDownIcon, ChevronUpIcon } from '@/components/redesign/icons';
+import { categoryTint } from '@/components/redesign/place-tile';
+import { Sheet, SheetButton } from '@/components/redesign/sheet';
+import { Fonts } from '@/constants/design';
+import { usePalette } from '@/hooks/use-palette';
+import { startOfLocalDay } from '@/lib/activity-dates';
 import { formatCityLine, formatStreetLine, resolveCity } from '@/lib/address-format';
 import { useAuth } from '@/lib/auth-context';
+import { categoryLabel } from '@/lib/categories';
 import { locationPhotoPath } from '@/lib/media-path';
 import { uploadImageToMedia } from '@/lib/media-upload';
 import { useSharedProfile } from '@/lib/profile-context';
 import { supabase } from '@/lib/supabase';
+import { useThemeMode } from '@/lib/theme-mode-context';
 
 // Same shape check as the create form — deliberately loose. Anything stricter
 // rejects addresses that are perfectly valid.
@@ -47,20 +50,14 @@ const EMAIL_PATTERN = /\S+@\S+\.\S+/;
 /** The same cap the create form applies, so editing cannot exceed what adding allows. */
 const MAX_ACTIVITY_DAYS = 120;
 
-/** Label above a field. The asterisk marks the ones that must not be emptied. */
-function FieldLabel({ children, required }: { children: string; required?: boolean }) {
-  return (
-    <ThemedText type="small" themeColor="textSecondary">
-      {children}
-      {required ? ' *' : ''}
-    </ThemedText>
-  );
-}
+const localDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 export default function EditLocationScreen() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const theme = useTheme();
+  const router = useRouter();
+  const palette = usePalette();
+  const { resolvedScheme } = useThemeMode();
 
   const { session } = useAuth();
   const { role } = useSharedProfile();
@@ -135,6 +132,19 @@ export default function EditLocationScreen() {
   const [startDate, setStartDate] = useState<Date | null>(null);
   const [endDate, setEndDate] = useState<Date | null>(null);
   const [publishDate, setPublishDate] = useState<Date | null>(null);
+  const [startTime, setStartTime] = useState<string | null>(null);
+  const [endTime, setEndTime] = useState<string | null>(null);
+  const [temporarilyClosed, setTemporarilyClosed] = useState(false);
+  const [closedUntil, setClosedUntil] = useState<Date | null>(null);
+  const [cancelledAt, setCancelledAt] = useState<string | null>(null);
+  const [eventEndsAt, setEventEndsAt] = useState<number | null>(null);
+  const [guestCount, setGuestCount] = useState(0);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [rulesOpen, setRulesOpen] = useState(false);
+  const [cancelVisible, setCancelVisible] = useState(false);
+  // Read once: the clock may not be called while rendering.
+  const [openedOn] = useState(() => startOfLocalDay(new Date()));
+  const [openedAt] = useState(() => Date.now());
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -216,10 +226,17 @@ export default function EditLocationScreen() {
             setGuestSettings(
               guestInfo?.isHost ? { seeList: guestInfo.guestsSeeList, canInvite: guestInfo.guestsCanInvite } : null
             );
-            setStartDate(location.starts_at ? new Date(location.starts_at) : null);
-            // Stored as the last instant of the closing day, so it reads back as
-            // that day rather than as the one after it.
+            // Date and time apart, as the form asks for them. An event saved
+            // before times existed reads back as 00:00 and 23:59.
+            setStartDate(location.starts_at ? startOfLocalDay(new Date(location.starts_at)) : null);
+            setStartTime(location.starts_at ? timeOf(new Date(location.starts_at)) : null);
             setEndDate(location.expires_at ? startOfLocalDay(new Date(location.expires_at)) : null);
+            setEndTime(location.expires_at ? timeOf(new Date(location.expires_at)) : null);
+            setEventEndsAt(location.expires_at ? Date.parse(location.expires_at) : null);
+            setCancelledAt(location.cancelled_at);
+            setGuestCount(guestInfo?.count ?? 0);
+            setTemporarilyClosed(location.temporarily_closed);
+            setClosedUntil(location.closed_until ? new Date(`${location.closed_until.slice(0, 10)}T12:00:00`) : null);
             setPublishDate(location.publish_at ? new Date(location.publish_at) : null);
           }
           setCategoryIds(existingCategoryIds);
@@ -243,7 +260,7 @@ export default function EditLocationScreen() {
 
   const selectedCategoryLabel = categories
     .filter((c) => categoryIds.includes(c.id))
-    .map((c) => c.name)
+    .map((c) => categoryLabel(t, c.slug, c.name))
     .join(', ');
 
   const toggleCategory = (categoryId: string) => {
@@ -345,11 +362,19 @@ export default function EditLocationScreen() {
   // A superuser or admin may edit any *public* place. Someone else's
   // private event is not theirs even when they are invited to it (0178).
   const staffMayEdit = canEditAnyPlace && !isPrivate;
+  /*
+   * Whoever added a place edits it for 48 hours (owner, 2026-12-25); after
+   * that they claim it or send a report. The database enforces the same from
+   * the redesign's release. Events stay editable until they end.
+   */
+  const windowClosed = Boolean(
+    kind === 'place' && permissions && openedAt > Date.parse(permissions.createdAt) + 48 * 60 * 60 * 1000
+  );
   const cannotEdit = Boolean(
     permissions &&
       !staffMayEdit &&
       !(session && permissions.isVerified && permissions.claimedBy === session.user.id) &&
-      !(session && permissions.createdBy === session.user.id && !permissions.organisationId) &&
+      !(session && permissions.createdBy === session.user.id && !permissions.organisationId && !windowClosed) &&
       !permissions.orgManages &&
       !permissions.isCohost
   );
@@ -368,7 +393,7 @@ export default function EditLocationScreen() {
   // create form rather than a single free-text box.
   const missingName = !name.trim();
   // Optional, but has to be an address if given — same rule as the create form.
-  const emailValid = kind !== 'activity' || email.trim() === '' || EMAIL_PATTERN.test(email.trim());
+  const emailValid = email.trim() === '' || EMAIL_PATTERN.test(email.trim());
   /*
    * The event's dates, checked exactly as the create form checks them.
    *
@@ -384,17 +409,23 @@ export default function EditLocationScreen() {
   let publishAtIso: string | undefined;
 
   if (isActivity) {
-    startsAtIso = startDate ? startOfLocalDay(startDate).toISOString() : null;
-
-    if (endDate && startDate) {
-      const startDay = startOfLocalDay(startDate).getTime();
-      const endDay = startOfLocalDay(endDate).getTime();
-      if (endDay < startDay) {
+    // A date and a time each, exactly as the add form builds them (see there).
+    const at = (day: Date, hm: string) => {
+      const d = new Date(day);
+      const [h, m] = hm.split(':').map(Number);
+      d.setHours(h, m, 0, 0);
+      return d;
+    };
+    const start = startDate && startTime ? at(startDate, startTime) : null;
+    const end = endDate && endTime ? at(endDate, endTime) : null;
+    startsAtIso = start ? start.toISOString() : null;
+    if (start && end) {
+      if (end.getTime() <= start.getTime()) {
         dateError = t('addLocation.endBeforeStart');
-      } else if ((endDay - startDay) / (1000 * 60 * 60 * 24) > MAX_ACTIVITY_DAYS) {
+      } else if ((startOfLocalDay(end).getTime() - startOfLocalDay(start).getTime()) / (1000 * 60 * 60 * 24) > MAX_ACTIVITY_DAYS) {
         dateError = t('addLocation.tooLong', { days: MAX_ACTIVITY_DAYS });
       } else {
-        expiresAtIso = endOfLocalDay(endDate).toISOString();
+        expiresAtIso = end.toISOString();
       }
     }
 
@@ -407,8 +438,23 @@ export default function EditLocationScreen() {
     }
   }
 
-  const canSave = Boolean(
-    !missingName && addressLine1.trim() && addressLine2.trim() && emailValid && !cannotEdit && !dateError
+  const missing: string[] = [];
+  if (missingName) missing.push(t('redesign.missName'));
+  if (isActivity && !(startDate && startTime && endDate && endTime)) missing.push(t('redesign.missDateTime'));
+  if (!addressLine1.trim()) missing.push(t('redesign.missStreet'));
+  const missingText =
+    missing.length > 1 ? `${missing.slice(0, -1).join(', ')} ${t('redesign.and')} ${missing[missing.length - 1]}` : (missing[0] ?? '');
+
+  const canSave = missing.length === 0 && emailValid && !cannotEdit && !dateError && (!isActivity || Boolean(expiresAtIso));
+
+  // Mirrors cancel_event (0193): the host of a private event; whoever added a
+  // public one or manages it; while it has not ended or been cancelled.
+  const canCancel = Boolean(
+    isActivity &&
+      !cancelledAt &&
+      permissions &&
+      (eventEndsAt === null || eventEndsAt > openedAt) &&
+      ((session && permissions.createdBy === session.user.id) || (!isPrivate && permissions.orgManages))
   );
 
   const handleSave = async () => {
@@ -431,7 +477,7 @@ export default function EditLocationScreen() {
         // Split by kind, matching the create form: don't start writing a phone
         // number onto an activity, or an email onto a place.
         phone: kind === 'activity' ? undefined : phone.trim() || null,
-        email: kind === 'activity' ? email.trim() || null : undefined,
+        email: email.trim() || null,
         hours: Object.keys(hours).length === 0 ? null : hours,
         // Always cleared: the flag's one meaning is now carried by 24/7 hours.
         hoursNotApplicable: false,
@@ -445,6 +491,9 @@ export default function EditLocationScreen() {
         startsAt: isActivity ? startsAtIso : undefined,
         expiresAt: isActivity ? expiresAtIso : undefined,
         publishAt: isActivity ? publishAtIso : undefined,
+        // Places only; the date is a calendar day, as the website sends it.
+        temporarilyClosed: isActivity ? undefined : temporarilyClosed,
+        closedUntil: isActivity ? undefined : temporarilyClosed && closedUntil ? localDay(closedUntil) : null,
       });
       // Left alone on a private event, which no longer shows the picker.
       if (!isPrivate) await setLocationCategories(supabase, id, categoryIds);
@@ -482,13 +531,25 @@ export default function EditLocationScreen() {
     }
   };
 
+  const kindTone = isPrivate
+    ? { title: resolvedScheme === 'dark' ? '#8FAEE6' : '#34507F', border: '#6A86BB', bg: resolvedScheme === 'dark' ? '#162032' : '#E8EEF8' }
+    : isActivity
+      ? { title: resolvedScheme === 'dark' ? palette.accent : palette.accentText, border: palette.warnBorder, bg: palette.warnBg }
+      : { title: resolvedScheme === 'dark' ? '#C980CB' : '#69316B', border: '#A65FA9', bg: resolvedScheme === 'dark' ? '#261728' : '#F5EAF5' };
+  const screenOptions = {
+    headerTitle: () => (
+      <Text accessibilityRole="header" style={[s.headerTitle, { color: kindTone.title }]}>
+        {isActivity ? t('redesign.editEvent') : t('redesign.editPlace')}
+      </Text>
+    ),
+  };
+
   if (loading) {
     return (
-      <ThemedView style={styles.container}>
-        <SafeAreaView style={styles.safeArea} edges={['bottom']}>
-          <ActivityIndicator style={styles.loadingIndicator} />
-        </SafeAreaView>
-      </ThemedView>
+      <View style={[s.screen, { backgroundColor: palette.background }]}>
+        <Stack.Screen options={screenOptions} />
+        <ActivityIndicator color={palette.textMuted} style={{ marginTop: 48 }} />
+      </View>
     );
   }
 
@@ -497,626 +558,395 @@ export default function EditLocationScreen() {
   // location is empty.
   if (loadFailed) {
     return (
-      <ThemedView style={styles.container}>
-        <SafeAreaView style={styles.safeArea} edges={['bottom']}>
-          <ThemedText type="default" themeColor="textSecondary" style={styles.loadFailedText}>
-            {t('common.somethingWentWrong')}
-          </ThemedText>
-        </SafeAreaView>
-      </ThemedView>
+      <View style={[s.screen, { backgroundColor: palette.background }]}>
+        <Stack.Screen options={screenOptions} />
+        <Text style={[s.body, s.center, { color: palette.textMuted, marginTop: 48, paddingHorizontal: 24 }]}>
+          {t('common.somethingWentWrong')}
+        </Text>
+      </View>
     );
   }
 
+  const moreSummary = moreOpen
+    ? t('redesign.canSkipAll')
+    : t(isPrivate ? 'redesign.moreSummaryPrivate' : isActivity ? 'redesign.moreSummaryEvent' : 'redesign.moreSummaryPlace');
+  const clearSaved = () => setSaved(false);
+
   return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea} edges={['bottom']}>
-        <ScrollView contentContainerStyle={styles.content} scrollEnabled={!mapTouched}>
+    <View style={[s.screen, { backgroundColor: palette.background }]}>
+      <Stack.Screen options={screenOptions} />
+      <SafeAreaView style={s.screen} edges={['bottom']}>
+        <ScrollView contentContainerStyle={s.content} scrollEnabled={!mapTouched} keyboardShouldPersistTaps="handled">
           {cannotEdit && (
-            <ThemedText type="small" style={styles.addressWarning}>
-              {t('editLocation.notYours')}
-            </ThemedText>
+            <View style={[s.notice, { borderColor: palette.danger, backgroundColor: palette.dangerBg }]}>
+              <Text style={[s.body, { color: palette.text }]}>
+                {windowClosed && session && permissions?.createdBy === session.user.id
+                  ? t('redesign.editWindowClosed')
+                  : t('editLocation.notYours')}
+              </Text>
+            </View>
           )}
 
           {/* What this is, said once at the top and not changeable here: the
               Add tab is where that was decided. */}
-          {kind && (
-            <View style={[styles.kindBanner, isPrivate && styles.kindBannerPrivate]}>
-              <Ionicons
-                name={isPrivate ? 'lock-closed-outline' : isActivity ? 'calendar-outline' : 'location-outline'}
-                size={16}
-                color={isPrivate ? '#4C8FE8' : theme.textSecondary}
+          <View style={[s.kindBox, { borderColor: kindTone.border, backgroundColor: kindTone.bg }]}>
+            <Text style={[s.kindText, { color: palette.text }]}>
+              {t(isPrivate ? 'redesign.kindPrivate' : isActivity ? 'redesign.kindEvent' : 'redesign.kindPlace')}
+            </Text>
+          </View>
+
+          {/* Shut for a while: the place page says so, with the date it is
+              expected back if anyone knows (0151; it was website-only). */}
+          {!isActivity && (
+            <View style={[s.closedCard, { backgroundColor: palette.surface }]}>
+              <SwitchRow
+                label={t('redesign.temporarilyClosed')}
+                detail={temporarilyClosed ? t('redesign.everyoneSeesThis') : t('redesign.turnOnIfClosed')}
+                value={temporarilyClosed}
+                onChange={(value) => {
+                  setTemporarilyClosed(value);
+                  clearSaved();
+                }}
               />
-              <ThemedText type="small" style={styles.kindBannerText}>
-                {t(`addLocation.kindBanner.${isPrivate ? 'private' : isActivity ? 'activity' : 'place'}`)}
-              </ThemedText>
+              {temporarilyClosed && (
+                <DateOnlyField
+                  label={`${t('redesign.opensAgain')} ${t('redesign.optionalParen')}`}
+                  value={closedUntil}
+                  onChange={(date) => {
+                    setClosedUntil(date);
+                    clearSaved();
+                  }}
+                  placeholder={t('redesign.chooseDate')}
+                  minimumDate={openedOn}
+                />
+              )}
             </View>
           )}
 
-          <View style={styles.field}>
-            <FieldLabel required>{t('form.nameLabel')}</FieldLabel>
-            <TextInput
+          {/* Staff, and the host and co-hosts of a private event, add photos
+              here; everyone else adds them with a review. */}
+          {canAddPhotos && (
+            <Field label={t('redesign.addPhotos')} help={t('common.photoRights')}>
+              <PhotoPicker uris={photoUris} onChange={setPhotoUris} />
+            </Field>
+          )}
+
+          <Field label={t('redesign.name')}>
+            <Input
               value={name}
               onChangeText={(text) => {
                 setName(text);
-                setSaved(false);
+                clearSaved();
               }}
-              placeholder={t('form.namePlaceholder')}
-              placeholderTextColor={theme.textSecondary}
-              style={[styles.input, { color: theme.text, borderColor: theme.fieldBorder }]}
+              placeholder={t('redesign.whatIsItCalled')}
+              accessibilityLabel={t('redesign.name')}
             />
-            {missingName && (
-              <ThemedText type="small" style={styles.addressWarning}>
-                {t('form.nameRequired')}
-              </ThemedText>
-            )}
-          </View>
+          </Field>
 
           {/* No category for a private event (owner, 2026-12-17); see the add screen. */}
           {!isPrivate && (
-          <View style={styles.field}>
-            <FieldLabel>{t('form.activity')}</FieldLabel>
-            <Pressable
-              style={[styles.input, styles.categoryInput, { borderColor: theme.fieldBorder }]}
-              onPress={() => setPickerVisible(true)}>
-              <ThemedText
-                type="default"
-                themeColor={selectedCategoryLabel ? undefined : 'textSecondary'}
-                numberOfLines={1}
-                style={styles.categoryInputText}>
-                {selectedCategoryLabel || 'Choose categories (optional)'}
-              </ThemedText>
-              <Ionicons name="chevron-down" size={18} color={theme.textSecondary} />
-            </Pressable>
-          </View>
+            <Field label={t('redesign.category')}>
+              <PickButton
+                value={selectedCategoryLabel || null}
+                placeholder={t('redesign.chooseCategory')}
+                onPress={() => setPickerVisible(true)}
+                trailing={<ChevronDownIcon color={palette.textMuted} />}
+                accessibilityLabel={t('redesign.category')}
+              />
+            </Field>
           )}
 
-          <View style={styles.field}>
-            <FieldLabel required>{t('form.street')}</FieldLabel>
-            <TextInput
-              value={addressLine1}
-              onChangeText={(text) => {
-                // Emptied means unedited — see the flags' declaration.
-                addressLine1Edited.current = text.trim().length > 0;
-                setAddressPinFailed(false);
-                setAddressLine1(text);
-                setSaved(false);
-              }}
-              onBlur={handleAddressBlur}
-              placeholder={t('form.streetPlaceholder')}
-              placeholderTextColor={theme.textSecondary}
-              style={[styles.input, { color: theme.text, borderColor: theme.fieldBorder }]}
-            />
-          </View>
-
-          <View style={styles.field}>
-            <FieldLabel required>{t('form.area')}</FieldLabel>
-            <TextInput
-              value={addressLine2}
-              onChangeText={(text) => {
-                addressLine2Edited.current = text.trim().length > 0;
-                setAddressPinFailed(false);
-                setAddressLine2(text);
-                setSaved(false);
-              }}
-              onBlur={handleAddressBlur}
-              placeholder={t('form.areaPlaceholder')}
-              placeholderTextColor={theme.textSecondary}
-              style={[styles.input, { color: theme.text, borderColor: theme.fieldBorder }]}
-            />
-          </View>
-
-          {addressPinFailed && (
-            <ThemedText type="small" style={styles.addressWarning}>
-              {t('editLocation.geocodeFailed')}
-            </ThemedText>
+          {isActivity && (
+            <View style={s.group}>
+              <DateTimeField
+                label={t('redesign.starts')}
+                date={startDate}
+                time={startTime}
+                onDate={(date) => {
+                  setStartDate(date);
+                  clearSaved();
+                }}
+                onTime={(time) => {
+                  setStartTime(time);
+                  clearSaved();
+                }}
+              />
+              <DateTimeField
+                label={t('redesign.ends')}
+                date={endDate}
+                time={endTime}
+                onDate={(date) => {
+                  setEndDate(date);
+                  clearSaved();
+                }}
+                onTime={(time) => {
+                  setEndTime(time);
+                  clearSaved();
+                }}
+                minimumDate={startDate ?? undefined}
+              />
+              <Text style={[s.note, { color: palette.textMuted }]}>
+                {isPrivate ? t('redesign.whenOverPrivate') : t('redesign.whenOverPublic')}
+              </Text>
+              {dateError && <Text style={[s.note, { color: palette.dangerText }]}>{dateError}</Text>}
+            </View>
           )}
 
           {/* The pin is the location. Without this the screen could correct an
               address while leaving the place itself pinned in the wrong town,
               which is exactly how a playground in Eskilstuna ended up filed
               eighteen metres from a gym in Norsborg. */}
-          <ThemedText type="small" themeColor="textSecondary" style={styles.section}>
-            {geocoding ? t('form.lookingUpAddress') : t('form.dragPin')}
-          </ThemedText>
-          {pinCoords && (
-            <View style={styles.mapWrapper}>
-              <MapPinPicker
-                latitude={pinCoords.latitude}
-                longitude={pinCoords.longitude}
-                onChange={handlePinChange}
-                onTouchingChange={setMapTouched}
-              />
-            </View>
-          )}
-
-          <View style={styles.field}>
-            <FieldLabel>{t('form.description')}</FieldLabel>
-            <TextInput
-              value={description}
-              onChangeText={(text) => {
-                setDescription(text);
-                setSaved(false);
-              }}
-              placeholder={t('form.descriptionPlaceholder')}
-              placeholderTextColor={theme.textSecondary}
-              style={[styles.input, styles.bodyInput, { color: theme.text, borderColor: theme.fieldBorder }]}
-              multiline
-            />
-          </View>
-
-          <View style={styles.field}>
-            <FieldLabel>{t('form.website')}</FieldLabel>
-            <TextInput
-              value={website}
-              onChangeText={(text) => {
-                setWebsite(text);
-                setSaved(false);
-              }}
-              placeholder={t('form.websitePlaceholder')}
-              placeholderTextColor={theme.textSecondary}
-              autoCapitalize="none"
-              autoCorrect={false}
-              keyboardType="url"
-              style={[styles.input, { color: theme.text, borderColor: theme.fieldBorder }]}
-            />
-          </View>
-
-          {/* Contact details split by kind, matching the create form: an
-              activity has an organiser to email, a place has a number to ring. */}
-          {kind === 'activity' ? (
-            <View style={styles.field}>
-              <FieldLabel>{t('form.contactEmail')}</FieldLabel>
-              <TextInput
-                value={email}
-                onChangeText={(text) => {
-                  setEmail(text);
-                  setSaved(false);
-                }}
-                placeholder={t('form.contactEmailPlaceholder')}
-                placeholderTextColor={theme.textSecondary}
-                autoCapitalize="none"
-                autoCorrect={false}
-                keyboardType="email-address"
-                style={[styles.input, { color: theme.text, borderColor: theme.fieldBorder }]}
-              />
-              {!emailValid && (
-                <ThemedText type="small" style={styles.addressWarning}>
-                  {t('form.emailInvalid')}
-                </ThemedText>
-              )}
-            </View>
-          ) : (
-            <View style={styles.field}>
-              <FieldLabel>{t('form.phone')}</FieldLabel>
-              <TextInput
-                value={phone}
-                onChangeText={(text) => {
-                  setPhone(text);
-                  setSaved(false);
-                }}
-                placeholder={t('form.phonePlaceholder')}
-                placeholderTextColor={theme.textSecondary}
-                keyboardType="phone-pad"
-                style={[styles.input, { color: theme.text, borderColor: theme.fieldBorder }]}
-              />
-            </View>
-          )}
-
-          <View style={styles.section}>
-            <OpeningHoursEditor
-              hours={hours}
-              onChange={(next) => {
-                setHours(next);
-                setSaved(false);
-              }}
-            />
-          </View>
-
-          {/* Same row as the add screen — see the note there, including why a
-              private event has none. */}
-          {!isPrivate && (
-          <View style={[styles.seasonRow, styles.section]}>
-            <ThemedText type="default">{t('form.placeType')}</ThemedText>
-            <View style={styles.typeOptions}>
-              <Pressable
-                style={[styles.typePill, { borderColor: theme.fieldBorder }, availableSummer && styles.typePillOn]}
-                onPress={() => {
-                  setAvailableSummer((v) => !v);
-                  setSaved(false);
-                }}>
-                <ThemedText type="small" style={availableSummer ? styles.typePillTextOn : undefined}>
-                  {t('search.summer')}
-                </ThemedText>
-              </Pressable>
-              <Pressable
-                style={[styles.typePill, { borderColor: theme.fieldBorder }, availableWinter && styles.typePillOn]}
-                onPress={() => {
-                  setAvailableWinter((v) => !v);
-                  setSaved(false);
-                }}>
-                <ThemedText type="small" style={availableWinter ? styles.typePillTextOn : undefined}>
-                  {t('search.winter')}
-                </ThemedText>
-              </Pressable>
-              {/* Season and price are different questions, and four bare pills
-                  in a row read as one set of four. */}
-              <View style={[styles.typeDivider, { backgroundColor: theme.fieldBorder }]} />
-              <Pressable
-                style={[styles.typePill, { borderColor: theme.fieldBorder }, isFree === true && styles.typePillOn]}
-                onPress={() => {
-                  setIsFree((v) => (v === true ? null : true));
-                  setSaved(false);
-                }}>
-                <ThemedText type="small" style={isFree === true ? styles.typePillTextOn : undefined}>
-                  {t('search.free')}
-                </ThemedText>
-              </Pressable>
-              <Pressable
-                style={[styles.typePill, { borderColor: theme.fieldBorder }, isFree === false && styles.typePillOn]}
-                onPress={() => {
-                  setIsFree((v) => (v === false ? null : false));
-                  setSaved(false);
-                }}>
-                <ThemedText type="small" style={isFree === false ? styles.typePillTextOn : undefined}>
-                  {t('search.paid')}
-                </ThemedText>
-              </Pressable>
-            </View>
-          </View>
-          )}
-
-          {/*
-            An event's own fields. Set once when it was created and unreachable
-            ever after — so a festival that moved a week, or one added privately
-            that its organiser then wanted on the map, could only be fixed by
-            deleting it and starting again.
-          */}
-          {isActivity && (
-            <View style={styles.section}>
-              <DateField
-                label={t('addLocation.startDate')}
-                value={startDate}
-                onChange={(value) => {
-                  setStartDate(value);
-                  setSaved(false);
-                }}
-                placeholder={t('addLocation.startDatePlaceholder')}
-              />
-              <DateField
-                label={t('addLocation.endDate')}
-                value={endDate}
-                onChange={(value) => {
-                  setEndDate(value);
-                  setSaved(false);
-                }}
-                minimumDate={startDate ?? undefined}
-                placeholder={t('addLocation.endDatePlaceholder')}
-              />
-              <DateField
-                label={t('addLocation.publishDate')}
-                value={publishDate}
-                onChange={(value) => {
-                  setPublishDate(value);
-                  setSaved(false);
-                }}
-                placeholder={t('addLocation.publishDatePlaceholder')}
-              />
-
-              {dateError && (
-                <ThemedText type="small" style={styles.addressWarning}>
-                  {dateError}
-                </ThemedText>
-              )}
-            </View>
-          )}
-
-          {guestSettings && (
-            <View style={[styles.section, styles.guestSettings]}>
-              <ThemedText type="smallBold">{t('guests.title')}</ThemedText>
-              <View style={styles.switchRow}>
-                <View style={styles.switchText}>
-                  <ThemedText type="default">{t('guests.showListLabel')}</ThemedText>
-                  <ThemedText type="small" themeColor="textSecondary">
-                    {guestSettings.seeList ? t('guests.showListOn') : t('guests.showListOff')}
-                  </ThemedText>
-                </View>
-                <Switch
-                  value={guestSettings.seeList}
-                  onValueChange={(value) => {
-                    setGuestSettings({ ...guestSettings, seeList: value });
-                    setSaved(false);
+          <Field label={t('redesign.whereIsIt')}>
+            {pinCoords && (
+              <View style={s.map}>
+                <MapPinPicker
+                  latitude={pinCoords.latitude}
+                  longitude={pinCoords.longitude}
+                  onChange={(next) => {
+                    handlePinChange(next);
+                    clearSaved();
                   }}
-                  trackColor={{ true: Colors.light.primary }}
+                  onTouchingChange={setMapTouched}
                 />
               </View>
-              <View style={styles.switchRow}>
-                <View style={styles.switchText}>
-                  <ThemedText type="default">{t('guests.canInviteLabel')}</ThemedText>
-                  <ThemedText type="small" themeColor="textSecondary">
-                    {guestSettings.canInvite ? t('guests.canInviteOn') : t('guests.canInviteOff')}
-                  </ThemedText>
-                </View>
-                <Switch
-                  value={guestSettings.canInvite}
-                  onValueChange={(value) => {
-                    setGuestSettings({ ...guestSettings, canInvite: value });
-                    setSaved(false);
-                  }}
-                  trackColor={{ true: Colors.light.primary }}
-                />
-              </View>
-            </View>
-          )}
+            )}
+            <Text style={[s.small, { color: palette.textMuted }]}>{geocoding ? t('form.lookingUpAddress') : t('redesign.pressMap')}</Text>
+            <Input
+              value={addressLine1}
+              onChangeText={(text) => {
+                addressLine1Edited.current = text.trim().length > 0;
+                setAddressPinFailed(false);
+                setAddressLine1(text);
+                clearSaved();
+              }}
+              onBlur={handleAddressBlur}
+              placeholder={t('redesign.street')}
+              accessibilityLabel={t('redesign.street')}
+            />
+            <Input
+              value={addressLine2}
+              onChangeText={(text) => {
+                addressLine2Edited.current = text.trim().length > 0;
+                setAddressPinFailed(false);
+                setAddressLine2(text);
+                clearSaved();
+              }}
+              onBlur={handleAddressBlur}
+              placeholder={t('redesign.postcode')}
+              accessibilityLabel={t('redesign.postcode')}
+            />
+            {addressPinFailed && <Text style={[s.small, { color: palette.dangerText }]}>{t('editLocation.geocodeFailed')}</Text>}
+          </Field>
 
-          {/*
-            Moderators only. Everyone else adds photos when they create a place
-            or when they review one — this exists for the thousand imported
-            locations that arrived with no picture and no creator left inside
-            the edit window to give them one. Also the host and co-hosts of a
-            private event, which has no reviews to add photos through.
-          */}
-          {canAddPhotos && (
-            <View style={styles.section}>
-              <ThemedText type="smallBold" style={styles.photoLabel}>
-                {t('form.addPhotos')}
-              </ThemedText>
-              <ThemedText type="small" themeColor="textSecondary" style={styles.photoHint}>
-                {t(kind === 'activity' ? 'form.photoHintActivity' : 'form.photoHintPlace')}
-              </ThemedText>
-              <PhotoPicker
-                uris={photoUris}
+          <Fold title={t('redesign.moreDetails')} subtitle={moreSummary} open={moreOpen} onToggle={() => setMoreOpen((v) => !v)}>
+            {!isPrivate && (
+              <View style={s.twoCols}>
+                <View accessibilityRole="radiogroup" accessibilityLabel={t('redesign.season')} style={[s.group, { flex: 1, gap: 9 }]}>
+                  <Text style={[s.label, { color: palette.text }]}>{t('redesign.season')}</Text>
+                  <View style={s.pills}>
+                    <Pill label={t('search.summer')} on={availableSummer} onPress={() => { setAvailableSummer((v) => !v); clearSaved(); }} />
+                    <Pill label={t('search.winter')} on={availableWinter} onPress={() => { setAvailableWinter((v) => !v); clearSaved(); }} />
+                  </View>
+                </View>
+                <View accessibilityRole="radiogroup" accessibilityLabel={t('redesign.price')} style={[s.group, { flex: 1, gap: 9 }]}>
+                  <Text style={[s.label, { color: palette.text }]}>{t('redesign.price')}</Text>
+                  <View style={s.pills}>
+                    <Pill label={t('search.free')} on={isFree === true} onPress={() => { setIsFree((v) => (v === true ? null : true)); clearSaved(); }} />
+                    <Pill label={t('search.paid')} on={isFree === false} onPress={() => { setIsFree((v) => (v === false ? null : false)); clearSaved(); }} />
+                  </View>
+                </View>
+              </View>
+            )}
+
+            <Field label={t('redesign.moreInformation')}>
+              <Input
+                value={description}
+                onChangeText={(text) => {
+                  setDescription(text);
+                  clearSaved();
+                }}
+                multiline
+                placeholder={t('redesign.somethingGoodToKnow')}
+                accessibilityLabel={t('redesign.moreInformation')}
+              />
+            </Field>
+
+            <Field label={isActivity ? t('redesign.hoursEachDay') : t('redesign.openingHours')}>
+              <OpeningHoursEditor
+                hours={hours}
                 onChange={(next) => {
-                  setPhotoUris(next);
-                  setSaved(false);
+                  setHours(next);
+                  clearSaved();
+                }}
+              />
+            </Field>
+
+            {!isActivity && (
+              <>
+                <Field label={t('redesign.website')}>
+                  <Input value={website} onChangeText={(v) => { setWebsite(v); clearSaved(); }} placeholder="www" autoCapitalize="none" keyboardType="url" accessibilityLabel={t('redesign.website')} />
+                </Field>
+                <Field label={t('redesign.phoneNumber')}>
+                  <Input value={phone} onChangeText={(v) => { setPhone(v); clearSaved(); }} placeholder={t('redesign.number')} keyboardType="phone-pad" accessibilityLabel={t('redesign.phoneNumber')} />
+                </Field>
+              </>
+            )}
+
+            <Field label={t('redesign.contactEmail')}>
+              <Input
+                value={email}
+                onChangeText={(v) => {
+                  setEmail(v);
+                  clearSaved();
+                }}
+                placeholder="name@mail.com"
+                autoCapitalize="none"
+                keyboardType="email-address"
+                accessibilityLabel={t('redesign.contactEmail')}
+              />
+              {!emailValid && <Text style={[s.small, { color: palette.dangerText }]}>{t('form.emailInvalid')}</Text>}
+            </Field>
+
+            {isActivity && (
+              <Field label={t('redesign.website')}>
+                <Input value={website} onChangeText={(v) => { setWebsite(v); clearSaved(); }} placeholder="www" autoCapitalize="none" keyboardType="url" accessibilityLabel={t('redesign.website')} />
+              </Field>
+            )}
+
+            {isActivity && !isPrivate && (
+              <DateOnlyField
+                label={t('redesign.publishOn')}
+                value={publishDate}
+                onChange={(date) => {
+                  setPublishDate(date);
+                  clearSaved();
+                }}
+                placeholder={t('redesign.straightAway')}
+                help={t('addLocation.publishDateHint')}
+              />
+            )}
+          </Fold>
+
+          {/* The host's two switches, moved here from the event's page (owner,
+              2026-12-17: they took too much room there). */}
+          {guestSettings && (
+            <View style={s.group}>
+              <Text style={[s.label, { color: palette.text }]}>{t('redesign.guests')}</Text>
+              <SwitchRow
+                label={t('redesign.guestsSeeOthers')}
+                detail={guestSettings.seeList ? t('redesign.guestsSeeOthersOn') : t('redesign.guestsSeeOthersOff')}
+                value={guestSettings.seeList}
+                onChange={(value) => {
+                  setGuestSettings((cur) => (cur ? { ...cur, seeList: value } : cur));
+                  clearSaved();
+                }}
+              />
+              <SwitchRow
+                label={t('redesign.guestsCanInviteLabel')}
+                detail={guestSettings.canInvite ? t('redesign.guestsCanInviteOn') : t('redesign.guestsCanInviteOff')}
+                value={guestSettings.canInvite}
+                onChange={(value) => {
+                  setGuestSettings((cur) => (cur ? { ...cur, canInvite: value } : cur));
+                  clearSaved();
                 }}
               />
             </View>
           )}
 
-          {error && (
-            <ThemedText type="small" style={styles.errorText}>
-              {error}
-            </ThemedText>
-          )}
-          {saved && !error && (
-            <ThemedText type="small" style={styles.savedText}>
-              {t('editLocation.saved')}
-            </ThemedText>
-          )}
-
-          <Pressable
-            style={[styles.saveButton, (!canSave || submitting) && styles.saveButtonDisabled]}
-            disabled={!canSave || submitting}
-            onPress={handleSave}>
-            <ThemedText type="smallBold" style={styles.saveButtonText}>
-              {submitting ? t('editLocation.saving') : t('editLocation.saveChanges')}
-            </ThemedText>
-          </Pressable>
+          <View style={s.footer}>
+            {error && <Text style={[s.body, { color: palette.dangerText, alignSelf: 'stretch' }]}>{error}</Text>}
+            {saved && !error && <Text style={[s.body, { color: palette.tealBright, alignSelf: 'stretch' }]}>{t('editLocation.saved')}</Text>}
+            {missing.length > 0 && (
+              <Text accessibilityLiveRegion="polite" style={[s.body, { color: palette.textMuted, alignSelf: 'stretch' }]}>
+                {t('redesign.stillMissing')} <Text style={{ color: palette.text, fontFamily: Fonts.semibold }}>{missingText}</Text>
+              </Text>
+            )}
+            <View style={{ alignSelf: 'stretch', gap: 9 }}>
+              <SheetButton
+                label={submitting ? t('editLocation.saving') : t('redesign.saveChanges')}
+                enabled={canSave && !submitting}
+                onPress={handleSave}
+              />
+              {canCancel && <SheetButton tone="quiet" label={t('redesign.cancelEvent')} onPress={() => setCancelVisible(true)} />}
+            </View>
+            <Pressable onPress={() => setRulesOpen((v) => !v)} accessibilityRole="button" accessibilityState={{ expanded: rulesOpen }} style={s.rules}>
+              <Text style={[s.rulesText, { color: palette.text }]}>{t('redesign.rulesAndModeration')}</Text>
+              {rulesOpen ? <ChevronUpIcon color={palette.textMuted} /> : <ChevronDownIcon color={palette.textMuted} />}
+            </Pressable>
+            {rulesOpen && (
+              <Text style={[s.small, { color: palette.textMuted, alignSelf: 'stretch' }]}>
+                {isActivity ? t('addLocation.disclaimerActivity') : t('addLocation.disclaimerPlace')}
+              </Text>
+            )}
+          </View>
         </ScrollView>
       </SafeAreaView>
 
-      <Modal visible={pickerVisible} animationType="slide" transparent onRequestClose={() => setPickerVisible(false)}>
-        <SheetRoot>
-          <Pressable style={StyleSheet.absoluteFill} onPress={() => setPickerVisible(false)} />
-          <ThemedView type="backgroundElement" style={styles.modalContent}>
-            <ThemedText type="subtitle" style={styles.modalTitle}>
-              {t('form.categories')}
-            </ThemedText>
-            <ScrollView>
-              {categories.map((category) => (
-                <Pressable key={category.id} style={styles.modalRow} onPress={() => toggleCategory(category.id)}>
-                  <ThemedText type="default">{category.name}</ThemedText>
-                  <ThemedText type="default">{categoryIds.includes(category.id) ? '✓' : ''}</ThemedText>
-                </Pressable>
-              ))}
-            </ScrollView>
-            <Pressable style={styles.doneButton} onPress={() => setPickerVisible(false)}>
-              <ThemedText type="smallBold" style={styles.saveButtonText}>
-                {t('form.done')}
-              </ThemedText>
-            </Pressable>
-          </ThemedView>
-        </SheetRoot>
-      </Modal>
-    </ThemedView>
+      <Sheet visible={pickerVisible} onClose={() => setPickerVisible(false)} title={t('redesign.category')} form>
+        <View style={{ gap: 10 }}>
+          {categories.map((category) => {
+            const picked = categoryIds.includes(category.id);
+            return (
+              <Pressable
+                key={category.id}
+                onPress={() => {
+                  toggleCategory(category.id);
+                  clearSaved();
+                }}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: picked }}
+                style={[s.catRow, { borderTopColor: palette.hairline }]}>
+                <View style={[s.catDot, { backgroundColor: categoryTint(category.slug) }]} />
+                <Text style={[s.catName, { color: palette.text, fontFamily: picked ? Fonts.semibold : Fonts.regular }]}>
+                  {categoryLabel(t, category.slug, category.name)}
+                </Text>
+                {picked ? <CheckIcon color={palette.tealBright} size={20} /> : null}
+              </Pressable>
+            );
+          })}
+          <SheetButton label={t('form.done')} onPress={() => setPickerVisible(false)} />
+        </View>
+      </Sheet>
+
+      <CancelEventSheet
+        visible={cancelVisible}
+        onClose={() => setCancelVisible(false)}
+        removedOn={new Date(openedOn.getTime() + 7 * 24 * 60 * 60 * 1000).toLocaleDateString(i18n.language === 'sv' ? 'sv-SE' : 'en-GB', {
+          day: 'numeric',
+          month: 'short',
+        })}
+        guestCount={isPrivate ? guestCount : null}
+        onConfirm={async (reason) => {
+          await cancelEvent(supabase, id, reason);
+          setCancelledAt(new Date().toISOString());
+          router.back();
+        }}
+      />
+    </View>
   );
 }
 
-const styles = StyleSheet.create({
-  loadFailedText: {
-    textAlign: 'center',
-    marginTop: Spacing.six,
-    paddingHorizontal: Spacing.four,
-  },
-  container: {
-    flex: 1,
-  },
-  safeArea: {
-    flex: 1,
-    width: '100%',
-    maxWidth: MaxContentWidth,
-    alignSelf: 'center',
-  },
-  loadingIndicator: {
-    marginTop: Spacing.six,
-  },
-  content: {
-    padding: Spacing.four,
-    // Tight, because each field now carries its own label and a visible box.
-    // The old 16 between bare, borderless inputs made four text fields read as
-    // four unrelated lines of text.
-    gap: Spacing.two,
-  },
-  field: {
-    gap: Spacing.one,
-  },
-  // Breathing room between groups of fields and the blocks that follow them,
-  // now that the gap between individual fields is deliberately small.
-  section: {
-    marginTop: Spacing.two,
-  },
-  /* borderColor comes from theme.fieldBorder at each use, as on the add form.
-     The grey here was visible in both themes but faint against white; the token
-     is the one the rest of the form's outlines already use. */
-  checkbox: {
-    width: 22,
-    height: 22,
-    borderWidth: 2,
-    borderRadius: Spacing.half,
-  },
-  checkboxChecked: {
-    backgroundColor: '#14747A',
-    borderColor: '#14747A',
-  },
-  kindBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
-    paddingVertical: Spacing.two,
-    paddingHorizontal: Spacing.three,
-    borderRadius: Spacing.two,
-    borderWidth: 1,
-    borderColor: 'rgba(128, 128, 128, 0.35)',
-  },
-  kindBannerPrivate: {
-    borderColor: '#4C8FE8',
-    backgroundColor: 'rgba(76, 143, 232, 0.10)',
-  },
-  kindBannerText: {
-    flex: 1,
-  },
-  seasonRow: {
-    gap: Spacing.two,
-  },
-  guestSettings: {
-    gap: Spacing.three,
-  },
-  switchRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
-  },
-  switchText: {
-    flex: 1,
-    gap: 2,
-  },
-  typeOptions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: Spacing.two,
-  },
-  /* Spacing.two, not three: at three the four pills and their divider came to
-     351px against the 342 a 390pt phone has, so "Paid" wrapped onto a line of
-     its own. They fit on one line now, and still wrap rather than clip on the
-     narrowest phones in Swedish. */
-  typePill: {
-    borderWidth: 1,
-    borderRadius: Spacing.five,
-    paddingHorizontal: Spacing.two,
-    paddingVertical: Spacing.one,
-  },
-  /* The same teal a ticked checkbox used here before, so the screen did not
-     grow a second "chosen" colour when these stopped being checkboxes. */
-  typePillOn: {
-    backgroundColor: '#14747A',
-    borderColor: '#14747A',
-  },
-  typePillTextOn: {
-    color: '#FFFFFF',
-    fontWeight: '700',
-  },
-  typeDivider: {
-    width: StyleSheet.hairlineWidth,
-    alignSelf: 'stretch',
-    marginHorizontal: Spacing.one,
-  },
-  input: {
-    // A full point rather than a hairline: the outline is the only thing that
-    // says "this is a box you can type in".
-    borderWidth: 1,
-    borderRadius: Spacing.two,
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.two,
-    fontSize: 16,
-  },
-  categoryInput: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: Spacing.two,
-    // Matches what a TextInput of the same padding ends up at, so the picker
-    // does not sit a few pixels shorter than the fields around it.
-    minHeight: 44,
-  },
-  categoryInputText: {
-    flex: 1,
-  },
-  bodyInput: {
-    height: 100,
-    textAlignVertical: 'top',
-  },
-  mapWrapper: {
-    height: 220,
-    borderRadius: Spacing.two,
-    overflow: 'hidden',
-  },
-  addressWarning: {
-    color: '#E8A93B',
-  },
-  errorText: {
-    color: '#E05252',
-  },
-  savedText: {
-    color: '#4CD37A',
-  },
-  photoLabel: {
-    marginBottom: Spacing.one,
-  },
-  photoHint: {
-    marginBottom: Spacing.two,
-  },
-  saveButton: {
-    height: 48,
-    paddingHorizontal: Spacing.five,
-    borderRadius: Spacing.five,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#14747A',
-    marginTop: Spacing.two,
-  },
-  saveButtonDisabled: {
-    opacity: 0.5,
-  },
-  saveButtonText: {
-    color: '#ffffff',
-  },
-  modalContent: {
-    width: '100%',
-    maxWidth: MaxContentWidth,
-    alignSelf: 'center',
-    borderTopLeftRadius: Spacing.four,
-    borderTopRightRadius: Spacing.four,
-    padding: Spacing.four,
-    gap: Spacing.two,
-    maxHeight: '70%',
-  },
-  modalTitle: {
-    fontSize: 20,
-    lineHeight: 26,
-    marginBottom: Spacing.two,
-  },
-  modalRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    paddingVertical: Spacing.two,
-  },
-  doneButton: {
-    height: 44,
-    borderRadius: Spacing.five,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#14747A',
-    marginTop: Spacing.two,
-  },
+const s = StyleSheet.create({
+  screen: { flex: 1 },
+  content: { paddingTop: 10, paddingHorizontal: 16, paddingBottom: 32, gap: 24 },
+  headerTitle: { fontSize: 20, fontFamily: Fonts.bold, letterSpacing: -0.3 },
+  notice: { borderWidth: 1.5, borderRadius: 15, padding: 14 },
+  kindBox: { minHeight: 52, borderRadius: 15, borderWidth: 1.5, paddingVertical: 13, paddingHorizontal: 14, justifyContent: 'center' },
+  kindText: { fontSize: 15, lineHeight: 21, fontFamily: Fonts.bold },
+  closedCard: { borderRadius: 17, paddingVertical: 10, paddingHorizontal: 16, gap: 14 },
+  group: { gap: 14 },
+  label: { fontSize: 15, lineHeight: 20, fontFamily: Fonts.semibold },
+  body: { fontSize: 15, lineHeight: 21, fontFamily: Fonts.regular },
+  small: { fontSize: 13, lineHeight: 19, fontFamily: Fonts.regular },
+  note: { fontSize: 14, lineHeight: 20, fontFamily: Fonts.regular },
+  center: { textAlign: 'center' },
+  map: { height: 200, borderRadius: 17, overflow: 'hidden' },
+  twoCols: { flexDirection: 'row', gap: 14 },
+  pills: { flexDirection: 'row', gap: 7 },
+  footer: { alignItems: 'center', gap: 12 },
+  rules: { minHeight: 44, paddingHorizontal: 8, flexDirection: 'row', alignItems: 'center', gap: 7 },
+  rulesText: { fontSize: 14, fontFamily: Fonts.medium },
+  catRow: { minHeight: 52, borderTopWidth: 1, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  catDot: { width: 14, height: 14, borderRadius: 7 },
+  catName: { flex: 1, fontSize: 16 },
 });

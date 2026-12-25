@@ -478,7 +478,7 @@
   },
   "editLocation": {
     "saveError": "Något gick fel när ändringarna sparades. Försök igen.",
-    "notYours": "Den här är inte din att redigera. Anmäl platsen eller kontakta supporten om något är fel.",
+    "notYours": "Den här är inte din att redigera. Rapportera den eller kontakta supporten om något är fel.",
     "geocodeFailed": "Vi hittade inte adressen på kartan, så nålen har inte flyttats. Dra den till rätt ställe i stället — det är nålen som avgör var platsen ligger.",
     "uploadSignedOut": "Du loggades ut innan fotona hann laddas upp.",
     "saved": "Sparat.",
@@ -1279,6 +1279,14 @@
     "missBothQuestions": "de två frågorna ovanför",
     "missCreator": "om du vill synas som den som lade till det",
     "missOwnerPlace": "om det är din plats",
-    "missOwnerEvent": "om det är ditt evenemang"
+    "missOwnerEvent": "om det är ditt evenemang",
+    "editPlace": "Redigera plats",
+    "addPhotos": "Lägg till bilder",
+    "moreDetails": "Mer information",
+    "turnOnIfClosed": "Slå på om det är stängt ett tag.",
+    "everyoneSeesThis": "Alla ser det här på sidan.",
+    "opensAgain": "Öppnar igen",
+    "saveChanges": "Spara ändringar",
+    "editWindowClosed": "Du kunde redigera i 48 timmar efter att du lade till platsen. Vill du ändra något nu kan du ansöka om att sköta platsen eller skicka en rapport."
   }
 }

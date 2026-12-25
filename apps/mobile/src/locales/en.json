@@ -1279,6 +1279,14 @@
     "missBothQuestions": "the two questions above",
     "missCreator": "if you want to be shown as the creator",
     "missOwnerPlace": "if you own the place",
-    "missOwnerEvent": "if you own the event"
+    "missOwnerEvent": "if you own the event",
+    "editPlace": "Edit place",
+    "addPhotos": "Add photos",
+    "moreDetails": "More details",
+    "turnOnIfClosed": "Turn this on if it is closed for a while.",
+    "everyoneSeesThis": "Everyone sees this on the page.",
+    "opensAgain": "Opens again",
+    "saveChanges": "Save changes",
+    "editWindowClosed": "You could edit this for 48 hours after adding it. To change something now, claim the place or send a report."
   }
 }
