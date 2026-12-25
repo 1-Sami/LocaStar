@@ -118,7 +118,9 @@
     "lastDayTitle": "Last day for {{name}}",
     "lastDayBody": "You saved this. Tap to see the details.",
     "cohostInviteTitle": "{{name}} asked you to co-host",
-    "cohostInviteBody": "{{event}} — open it to accept or decline."
+    "cohostInviteBody": "{{event}} — open it to accept or decline.",
+    "channelName": "Notifications",
+    "channelDescription": "Replies, invitations, reminders and news from Locastar"
   },
   "safety": {
     "blockUser": "Block",
@@ -898,7 +900,7 @@
   "feedback": {
     "scopeNotePrefix": "Ideas and requests for the app. Something broken, or trouble with your account? ",
     "scopeNoteLink": "Email us instead",
-    "scopeNoteSuffix": " — we can answer there.",
+    "scopeNoteSuffix": ", we can answer there.",
     "kind": "What kind?",
     "category": {
       "general": "General feedback",
@@ -906,13 +908,13 @@
       "feature_removal": "Remove a feature"
     },
     "message": "Your message",
-    "placeholder": "What would you like LocaStar to do?",
+    "placeholder": "What would you like Locastar to do?",
     "needsWords": "A few more words, so we know what you mean.",
     "anonymous": "Sent anonymously. We can't see who you are, so we can't reply.",
     "send": "Send",
     "sending": "Sending…",
-    "thanks": "Thank you",
-    "thanksBody": "We read everything that comes in. There's no reply coming — but it all feeds into what gets built next.",
+    "thanks": "Thank you!",
+    "thanksBody": "We read everything that comes in. Your ideas help us make Locastar better.",
     "tooMany": "You've sent a few already today. Try again tomorrow.",
     "failed": "That didn't send. Check your connection and try again.",
     "empty": "Nobody has sent any feedback yet.",

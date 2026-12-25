@@ -118,7 +118,9 @@
     "lastDayTitle": "Sista dagen för {{name}}",
     "lastDayBody": "Du har sparat den här. Tryck för att se detaljerna.",
     "cohostInviteTitle": "{{name}} vill att du blir medvärd",
-    "cohostInviteBody": "{{event}} – öppna det för att svara."
+    "cohostInviteBody": "{{event}} – öppna det för att svara.",
+    "channelName": "Aviseringar",
+    "channelDescription": "Svar, inbjudningar, påminnelser och nyheter från Locastar"
   },
   "safety": {
     "blockUser": "Blockera",
@@ -898,7 +900,7 @@
   "feedback": {
     "scopeNotePrefix": "Idéer och önskemål om appen. Något som inte fungerar, eller problem med ditt konto? ",
     "scopeNoteLink": "Mejla oss i stället",
-    "scopeNoteSuffix": " — där kan vi svara.",
+    "scopeNoteSuffix": ", där kan vi svara.",
     "kind": "Vad gäller det?",
     "category": {
       "general": "Allmän feedback",
@@ -906,13 +908,13 @@
       "feature_removal": "Ta bort en funktion"
     },
     "message": "Ditt meddelande",
-    "placeholder": "Vad vill du att LocaStar ska göra?",
+    "placeholder": "Vad vill du att Locastar ska göra?",
     "needsWords": "Skriv några ord till, så vi förstår vad du menar.",
     "anonymous": "Skickas anonymt. Vi kan inte se vem du är och kan därför inte svara.",
     "send": "Skicka",
     "sending": "Skickar…",
-    "thanks": "Tack",
-    "thanksBody": "Vi läser allt som kommer in. Något svar kommer inte — men allt påverkar vad som byggs härnäst.",
+    "thanks": "Tack!",
+    "thanksBody": "Vi läser allt som kommer in. Dina idéer hjälper oss att göra Locastar bättre.",
     "tooMany": "Du har redan skickat några i dag. Försök igen i morgon.",
     "failed": "Det gick inte att skicka. Kontrollera din anslutning och försök igen.",
     "empty": "Ingen har skickat någon feedback än.",
