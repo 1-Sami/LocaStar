@@ -68,9 +68,11 @@ type SheetProps = {
    * where a second Modal would land behind the first on iOS.
    */
   inline?: boolean;
+  /** Drawn in place of the title text, beside the close button (the badge sheet's picture and name). */
+  header?: ReactNode;
 };
 
-export function Sheet({ visible, onClose, title, children, onDismissed, form, inline }: SheetProps) {
+export function Sheet({ visible, onClose, title, children, onDismissed, form, inline, header }: SheetProps) {
   const palette = usePalette();
   const insets = useSafeAreaInsets();
   const { t } = useTranslation();
@@ -81,10 +83,12 @@ export function Sheet({ visible, onClose, title, children, onDismissed, form, in
       accessibilityLabel={title}
       style={[styles.sheet, { backgroundColor: palette.surface, paddingBottom: 24 + insets.bottom }]}>
       <View style={[styles.grabber, { backgroundColor: palette.borderStrong }]} />
-      <View style={styles.titleRow}>
-        <Text accessibilityRole="header" style={[styles.title, { color: palette.text }]} numberOfLines={2}>
-          {title}
-        </Text>
+      <View style={[styles.titleRow, header ? styles.titleRowCustom : null]}>
+        {header ?? (
+          <Text accessibilityRole="header" style={[styles.title, { color: palette.text }]} numberOfLines={2}>
+            {title}
+          </Text>
+        )}
         <Pressable
           onPress={onClose}
           accessibilityRole="button"
@@ -297,6 +301,7 @@ const styles = StyleSheet.create({
     paddingTop: 10,
     paddingBottom: 8,
   },
+  titleRowCustom: { alignItems: 'flex-start', paddingTop: 12, paddingBottom: 18 },
   title: { flex: 1, fontSize: 20, lineHeight: 26, fontFamily: Fonts.bold, letterSpacing: -0.2 },
   close: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
   row: {

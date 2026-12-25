@@ -437,97 +437,121 @@ export default function AchievementsScreen() {
       </SafeAreaView>
 
       {/* One badge ------------------------------------------------------------------ */}
-      <Sheet visible={open !== null} onClose={() => setOpen(null)} title={open ? name(open.id) : ''} onDismissed={handoff.onDismissed}>
-        {open && (
-          <View style={{ alignItems: 'center', gap: 10 }}>
-            <BadgeArt id={open.id} size={120} earned={open.earned} />
-            <Text style={[styles.body, styles.center, { color: palette.text }]}>{t(`badges.${open.id}.desc`)}</Text>
-            <Text style={[styles.bodyStrong, { color: open.earned ? palette.tealBright : palette.textMuted }]}>
-              {open.earned ? t('redesign.done') : t('redesign.nOfM', { count: open.current, total: open.goal })} · {t('redesign.plusPoints', { count: open.points })}
-            </Text>
-            {!open.earned && (
-              <>
-                <View style={{ alignSelf: 'stretch' }}>{bar(open.current / open.goal, palette.tealBright)}</View>
-                <Text style={[styles.small, { color: palette.textMuted }]}>{todoText(open)}</Text>
-              </>
-            )}
-            {open.earned && (
-              <View style={{ alignSelf: 'stretch', marginTop: 6 }}>
-                {chosen.includes(open.id) ? (
-                  <SheetButton
-                    tone="quiet"
-                    label={t('redesign.removeFromPicture')}
-                    onPress={() => {
-                      const b = open;
-                      setOpen(null);
-                      void saveChosen(chosen.filter((x) => x !== b.id));
-                    }}
-                  />
-                ) : (
-                  <SheetButton
-                    label={t('redesign.showOnPicture')}
-                    onPress={() => {
-                      const b = open;
-                      if (chosen.length < 3) {
-                        setOpen(null);
-                        void saveChosen([...chosen, b.id]);
-                      } else {
-                        handoff.handOff(() => setOpen(null), () => setSwapping(b));
-                      }
-                    }}
-                  />
-                )}
+      {/* One badge (mockup: BadgeSteps, BadgeDone): picture, name and what it is for, the bar, n of m and its points, and Show on my picture once earned. */}
+      <Sheet
+        visible={open !== null}
+        onClose={() => setOpen(null)}
+        title={open ? name(open.id) : ''}
+        onDismissed={handoff.onDismissed}
+        header={
+          open ? (
+            <View style={styles.badgeHead}>
+              <BadgeArt id={open.id} size={92} earned={open.earned} />
+              <View style={{ flex: 1, gap: 3 }}>
+                <Text accessibilityRole="header" style={[styles.badgeTitle, { color: palette.text }]}>
+                  {name(open.id)}
+                </Text>
+                <Text style={[styles.body, { color: palette.textMuted }]}>{t(`badges.${open.id}.desc`)}</Text>
               </View>
+            </View>
+          ) : undefined
+        }>
+        {open && (
+          <View style={{ gap: 8 }}>
+            <View style={[styles.bar, styles.badgeBar, { backgroundColor: palette.borderStrong }]}>
+              <View style={[styles.barFill, { width: `${Math.round(Math.max(open.current ? 0.03 : 0, Math.min(1, open.current / open.goal)) * 100)}%`, backgroundColor: palette.accent }]} />
+            </View>
+            <View style={styles.badgeStateRow}>
+              <Text style={[styles.body, { color: palette.textMuted }]}>{open.earned ? t('redesign.done') : t('redesign.nOfM', { count: open.current, total: open.goal })}</Text>
+              <Text style={[styles.bodyStrong, { color: palette.text }]}>{t('redesign.plusPoints', { count: open.points })}</Text>
+            </View>
+            {open.earned && (
+              <Pressable
+                onPress={() => {
+                  const badge = open;
+                  if (chosen.includes(badge.id)) {
+                    setOpen(null);
+                    void saveChosen(chosen.filter((x) => x !== badge.id));
+                  } else if (chosen.length < 3) {
+                    setOpen(null);
+                    void saveChosen([...chosen, badge.id]);
+                  } else {
+                    handoff.handOff(() => setOpen(null), () => setSwapping(badge));
+                  }
+                }}
+                accessibilityRole="button"
+                style={[styles.picButton, { backgroundColor: chosen.includes(open.id) ? palette.surfaceMuted : palette.teal }]}>
+                <BadgeArt id={open.id} size={30} />
+                <Text style={[styles.picButtonText, { color: chosen.includes(open.id) ? palette.text : '#FFFFFF' }]}>
+                  {chosen.includes(open.id) ? t('redesign.removeFromPicture') : t('redesign.showOnPicture')}
+                </Text>
+              </Pressable>
             )}
           </View>
         )}
       </Sheet>
 
-      {/* Choose a badge for an empty slot ------------------------------------------------- */}
+      {/* Choose a badge for an empty slot (mockup: BadgesChoose) -------------------------- */}
       <Sheet visible={choosing} onClose={() => setChoosing(false)} title={t('redesign.chooseBadge')}>
-        <View style={styles.grid}>
-          {earned
-            .filter((b) => !chosen.includes(b.id))
-            .map((b) => (
+        <ScrollView style={{ maxHeight: 420 }}>
+          <View style={styles.pickGrid}>
+            {earned
+              .filter((b) => !chosen.includes(b.id))
+              .map((b) => (
+                <View key={b.id} style={styles.tileCell}>
+                  <Pressable
+                    onPress={() => {
+                      setChoosing(false);
+                      void saveChosen([...chosen, b.id]);
+                    }}
+                    accessibilityRole="button"
+                    style={[styles.pickTile, { backgroundColor: palette.surfaceMuted }]}>
+                    <BadgeArt id={b.id} size={72} />
+                    <Text style={[styles.tileName, { color: palette.text }]} numberOfLines={2}>
+                      {name(b.id)}
+                    </Text>
+                  </Pressable>
+                </View>
+              ))}
+          </View>
+        </ScrollView>
+        {earned.length === 0 && <Text style={[styles.body, { color: palette.textMuted }]}>{t('redesign.noBadgesYet')}</Text>}
+      </Sheet>
+
+      {/* Replace one of three (mockup: BadgesReplace) ------------------------------------- */}
+      <Sheet visible={swapping !== null} onClose={() => setSwapping(null)} title={t('redesign.whichToReplace')}>
+        {swapping && (
+          <View style={styles.swapIntro}>
+            <BadgeArt id={swapping.id} size={72} />
+            <Text style={[styles.body, { flex: 1, color: palette.textMuted }]}>
+              <Text style={{ color: palette.text, fontFamily: Fonts.semibold }}>{name(swapping.id)}</Text> {t('redesign.takesItsPlaceLine')}
+            </Text>
+          </View>
+        )}
+        <View style={styles.pickGrid}>
+          {featured.map((b) => (
+            <View key={b.id} style={styles.tileCell}>
               <Pressable
-                key={b.id}
                 onPress={() => {
-                  setChoosing(false);
-                  void saveChosen([...chosen, b.id]);
+                  const incoming = swapping;
+                  setSwapping(null);
+                  if (incoming) {
+                    void saveChosen(
+                      chosen.map((x) => (x === b.id ? incoming.id : x)),
+                      t('redesign.takesItsPlace', { badge: name(incoming.id) })
+                    );
+                  }
                 }}
                 accessibilityRole="button"
-                style={styles.tile}>
-                <BadgeArt id={b.id} size={56} />
+                style={[styles.pickTile, { backgroundColor: palette.surfaceMuted }]}>
+                <BadgeArt id={b.id} size={72} />
                 <Text style={[styles.tileName, { color: palette.text }]} numberOfLines={2}>
                   {name(b.id)}
                 </Text>
               </Pressable>
-            ))}
+            </View>
+          ))}
         </View>
-        {earned.length === 0 && <Text style={[styles.body, { color: palette.textMuted }]}>{t('redesign.noBadgesYet')}</Text>}
-      </Sheet>
-
-      {/* Replace one of three --------------------------------------------------------------- */}
-      <Sheet visible={swapping !== null} onClose={() => setSwapping(null)} title={t('redesign.whichToReplace')}>
-        {featured.map((b, i) => (
-          <Pressable
-            key={b.id}
-            onPress={() => {
-              const incoming = swapping;
-              setSwapping(null);
-              if (incoming) {
-                void saveChosen(
-                  chosen.map((x) => (x === b.id ? incoming.id : x)),
-                  t('redesign.takesItsPlace', { badge: name(incoming.id) })
-                );
-              }
-            }}
-            accessibilityRole="button"
-            style={[styles.swapRow, { borderTopColor: i ? palette.hairline : 'transparent' }]}>
-            <BadgeArt id={b.id} size={44} />
-            <Text style={[styles.nearName, { color: palette.text, flex: 1 }]}>{name(b.id)}</Text>
-          </Pressable>
-        ))}
       </Sheet>
 
       {/* New since last time ----------------------------------------------------------------- */}
@@ -580,6 +604,15 @@ const styles = StyleSheet.create({
   segmentItem: { flex: 1, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   segmentText: { fontSize: 15, fontFamily: Fonts.semibold },
   card: { borderRadius: 20, padding: 16 },
+  badgeHead: { flex: 1, flexDirection: 'row', alignItems: 'flex-start', gap: 14 },
+  badgeTitle: { fontSize: 21, lineHeight: 27, fontFamily: Fonts.bold, letterSpacing: -0.2 },
+  badgeBar: { height: 8, borderRadius: 4 },
+  badgeStateRow: { flexDirection: 'row', justifyContent: 'space-between' },
+  picButton: { marginTop: 18, height: 50, borderRadius: 13, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  picButtonText: { fontSize: 16, fontFamily: Fonts.semibold },
+  pickGrid: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: -4, rowGap: 8 },
+  pickTile: { minHeight: 96, borderRadius: 16, paddingTop: 12, paddingHorizontal: 4, paddingBottom: 11, alignItems: 'center', gap: 8 },
+  swapIntro: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 14 },
   groupTitle: { fontSize: 14, lineHeight: 19, fontFamily: Fonts.semibold },
   levelCard: { gap: 9 },
   levelTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },

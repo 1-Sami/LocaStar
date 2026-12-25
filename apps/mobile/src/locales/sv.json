@@ -1899,7 +1899,8 @@
     "agoYears_one": "För {{count}} år sedan",
     "agoYears_other": "För {{count}} år sedan",
     "editReview": "Redigera recensionen",
-    "levelNamed": "{{name}}, nivå {{count}}"
+    "levelNamed": "{{name}}, nivå {{count}}",
+    "takesItsPlaceLine": "tar platsen på din bild."
   },
   "badges": {
     "firstOnTheMap": {
