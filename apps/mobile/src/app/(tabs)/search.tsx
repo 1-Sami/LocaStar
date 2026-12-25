@@ -709,6 +709,34 @@ export default function SearchScreen() {
                 })
               )}
             </ScrollView>
+            {/* Reset and Show (mockup: SearchFilter). The search reruns as each
+                filter changes, so the count is already the answer. */}
+            <View style={[styles.filterFooter, { borderTopColor: palette.hairline }]}>
+              <Pressable
+                onPress={() => {
+                  setActiveSlugs([]);
+                  setActiveSeason(null);
+                  setActiveKind(null);
+                  setActivePrice(null);
+                }}
+                accessibilityRole="button"
+                style={[styles.resetButton, { backgroundColor: palette.surfaceMuted }]}>
+                <Text style={[styles.footerText, { color: activeFilterCount > 0 ? palette.text : palette.textMuted }]}>{t('redesign.resetFilters')}</Text>
+              </Pressable>
+              <Pressable
+                onPress={closePicker}
+                accessibilityRole="button"
+                accessibilityLiveRegion="polite"
+                style={[styles.showButton, { backgroundColor: loading || totalCount > 0 ? palette.teal : palette.surfaceMuted }]}>
+                <Text style={[styles.footerText, { color: loading || totalCount > 0 ? '#FFFFFF' : palette.textMuted }]}>
+                  {loading
+                    ? t('redesign.filter')
+                    : totalCount > 0
+                      ? t('redesign.showResults', { count: totalCount, formatted: totalCount.toLocaleString('sv-SE') })
+                      : t('redesign.noPlacesFound')}
+                </Text>
+              </Pressable>
+            </View>
           </View>
         </KeyboardAvoidingView>
       </Modal>
@@ -833,6 +861,10 @@ const createStyles = (c: PaletteColors) =>
     },
     catSearchInput: { flex: 1, minWidth: 0, height: 44, padding: 0, fontSize: 16, fontFamily: Fonts.regular },
     catList: { flex: 1 },
+    filterFooter: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: 12, paddingHorizontal: 16, paddingBottom: 12, borderTopWidth: 1 },
+    resetButton: { height: 50, paddingHorizontal: 18, borderRadius: 13, justifyContent: 'center' },
+    showButton: { flex: 1, height: 50, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
+    footerText: { fontSize: 16, fontFamily: Fonts.semibold },
     catRow: {
       height: 48,
       paddingHorizontal: 12,

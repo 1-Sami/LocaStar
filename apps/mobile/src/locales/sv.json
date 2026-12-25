@@ -1885,7 +1885,10 @@
     "lastUpdated": "Senast uppdaterad {{date}}",
     "hasCollectedAll": "Har samlat alla 37 märken",
     "changeBadges": "Byt",
-    "editProfile": "Redigera profilen"
+    "editProfile": "Redigera profilen",
+    "resetFilters": "Återställ",
+    "showResults_one": "Visa 1 resultat",
+    "showResults_other": "Visa {{formatted}} resultat"
   },
   "badges": {
     "firstOnTheMap": {

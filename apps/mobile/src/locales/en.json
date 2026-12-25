@@ -1885,7 +1885,10 @@
     "lastUpdated": "Last updated {{date}}",
     "hasCollectedAll": "Has collected all 37 badges",
     "changeBadges": "Change",
-    "editProfile": "Edit profile"
+    "editProfile": "Edit profile",
+    "resetFilters": "Reset",
+    "showResults_one": "Show 1 result",
+    "showResults_other": "Show {{formatted}} results"
   },
   "badges": {
     "firstOnTheMap": {
