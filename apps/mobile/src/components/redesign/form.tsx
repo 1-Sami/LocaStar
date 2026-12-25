@@ -265,11 +265,14 @@ export function SwitchRow({
   detail,
   value,
   onChange,
+  medium,
 }: {
   label: string;
   detail?: string;
   value: boolean;
   onChange: (value: boolean) => void;
+  /** The lighter label settings lists use (mockup: SettingsNotifications). */
+  medium?: boolean;
 }) {
   const palette = usePalette();
   return (
@@ -279,7 +282,7 @@ export function SwitchRow({
       accessibilityState={{ checked: value }}
       style={styles.switchRow}>
       <View style={{ flex: 1, gap: 2 }}>
-        <Text style={[styles.radioTitle, { color: palette.text }]}>{label}</Text>
+        <Text style={[styles.radioTitle, medium && { fontFamily: Fonts.medium }, { color: palette.text }]}>{label}</Text>
         {detail ? <Text style={[styles.foldSub, { color: palette.textMuted, fontSize: 14 }]}>{detail}</Text> : null}
       </View>
       <View style={[styles.track, { backgroundColor: value ? palette.teal : palette.borderStrong }]}>

@@ -87,7 +87,7 @@ export default function NotificationSettingsScreen() {
 
   return (
     <View style={[styles.screen, { backgroundColor: palette.background }]}>
-      <Stack.Screen options={{ title: t('menu.notifications') }} />
+      <Stack.Screen options={{ headerTitle: t('menu.notifications') }} />
       <SafeAreaView edges={['bottom']} style={styles.screen}>
         {loadFailed ? (
           <Text style={[styles.body, { color: palette.textMuted, textAlign: 'center', marginTop: 40 }]}>{t('common.somethingWentWrong')}</Text>
@@ -97,7 +97,7 @@ export default function NotificationSettingsScreen() {
           <ScrollView contentContainerStyle={styles.content}>
             {saveFailed && <Text style={[styles.body, { color: palette.dangerText }]}>{t('common.somethingWentWrong')}</Text>}
             {NOTIFICATION_GROUPS.map((group) => (
-              <View key={group.title} style={{ gap: 8 }}>
+              <View key={group.title} style={{ gap: 9 }}>
                 <Text style={[styles.groupTitle, { color: palette.textMuted }]}>{t(group.title)}</Text>
                 <View style={[styles.card, { backgroundColor: palette.surface }]}>
                   {group.rows.map((row, i) => (
@@ -107,6 +107,7 @@ export default function NotificationSettingsScreen() {
                         detail={row.detail ? t(row.detail) : undefined}
                         value={valueOf(preferences, row.key)}
                         onChange={(value) => toggle(row.key, value)}
+                        medium
                       />
                     </View>
                   ))}
@@ -122,9 +123,9 @@ export default function NotificationSettingsScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  content: { padding: 16, gap: 20 },
+  content: { paddingTop: 12, paddingHorizontal: 16, paddingBottom: 24, gap: 24 },
   body: { fontSize: 15, lineHeight: 21, fontFamily: Fonts.regular },
-  groupTitle: { paddingHorizontal: 4, fontSize: 13, letterSpacing: 0.3, fontFamily: Fonts.semibold, textTransform: 'uppercase' },
-  card: { borderRadius: 18, paddingHorizontal: 16 },
-  row: { borderTopWidth: 1, paddingVertical: 8 },
+  groupTitle: { fontSize: 14, lineHeight: 19, fontFamily: Fonts.semibold },
+  card: { borderRadius: 18, paddingLeft: 16, paddingRight: 14 },
+  row: { borderTopWidth: 1, minHeight: 56, paddingVertical: 8, justifyContent: 'center' },
 });
