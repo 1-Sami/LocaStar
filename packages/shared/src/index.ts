@@ -465,3 +465,15 @@ export type {
   WeeklyPick,
   AchievementCountsV2,
 } from "./api/redesign";
+
+// The redesign's badges, points and levels (achievements-v2.ts).
+export {
+  BADGES_V2,
+  BADGE_GROUPS_V2,
+  LEVEL_FROM_V2,
+  contributionPointsV2,
+  featuredV2,
+  levelForV2,
+  summariseV2,
+} from "./achievements-v2";
+export type { AchievementsV2, BadgeGroupV2, BadgeStateV2, BadgeTodoKind, LevelV2 } from "./achievements-v2";

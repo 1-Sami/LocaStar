@@ -1,16 +1,15 @@
 import {
-  featuredBadges,
-  fetchMyAchievementCounts,
+  featuredV2,
+  fetchMyAchievementCountsV2,
   fetchMyOrganisations,
   fetchPendingFriendRequestCount,
   fetchProfile,
   hasAchievements,
   isModeratorRole,
-  levelFor,
   markForRole,
-  summarise,
-  type BadgeState,
-  type LevelState,
+  summariseV2,
+  type BadgeStateV2,
+  type LevelV2,
   type UserRole,
 } from '@locastar/shared';
 import { Stack, useFocusEffect, useRouter } from 'expo-router';
@@ -20,6 +19,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Avatar } from '@/components/avatar';
+import { BadgeArt } from '@/components/redesign/badge-parts';
 import { ChevronRightIcon } from '@/components/redesign/icons';
 import { ConfirmDialog } from '@/components/redesign/sheet';
 import { Seal, WithSeal } from '@/components/seal';
@@ -43,9 +43,9 @@ export default function ProfileMenuScreen() {
   const [username, setUsername] = useState<string | null>(null);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [role, setRole] = useState<UserRole>('user');
-  const [level, setLevel] = useState<LevelState | null>(null);
+  const [level, setLevel] = useState<LevelV2 | null>(null);
   const [points, setPoints] = useState(0);
-  const [badges, setBadges] = useState<BadgeState[]>([]);
+  const [badges, setBadges] = useState<BadgeStateV2[]>([]);
   const [earnedCount, setEarnedCount] = useState(0);
   const [showBadges, setShowBadges] = useState(false);
   const [friendRequests, setFriendRequests] = useState(0);
@@ -70,12 +70,13 @@ export default function ProfileMenuScreen() {
           if (!hasAchievements(profile.role)) return;
           const orgs = await fetchMyOrganisations(supabase).catch(() => []);
           if (cancelled || orgs.some((o) => o.role === 'admin')) return;
-          const summary = summarise(await fetchMyAchievementCounts(supabase));
-          if (cancelled) return;
+          const counts = await fetchMyAchievementCountsV2(supabase);
+          if (cancelled || !counts) return;
+          const summary = summariseV2(counts, Date.now());
           setShowBadges(true);
           setPoints(summary.points);
-          setLevel(levelFor(summary.points));
-          setBadges(featuredBadges(summary, profile.featured_badges));
+          setLevel(summary.level);
+          setBadges(featuredV2(summary, profile.featured_badges));
           setEarnedCount(summary.totalCount);
         })
         .catch(() => {});
@@ -141,7 +142,7 @@ export default function ProfileMenuScreen() {
                 </View>
                 {level.next && (
                   <Text style={[styles.small, { color: palette.textMuted }]}>
-                    {t('redesign.toLevel', { count: level.pointsToNext, level: t(`achievements.level.${level.next.id}`) })}
+                    {t('redesign.toLevel', { count: level.pointsToNext, level: t(`levels.l${level.next.number}`) })}
                   </Text>
                 )}
               </View>
@@ -158,11 +159,16 @@ export default function ProfileMenuScreen() {
                 <Text style={[styles.link, { color: palette.tealBright }]}>{t('redesign.seeAllN', { count: earnedCount })}</Text>
               </View>
               {badges.length > 0 ? (
-                badges.map((b) => (
-                  <Text key={b.key} style={[styles.small, { color: palette.text }]}>
-                    {t(`achievements.badge.${b.id}.name`)}
-                  </Text>
-                ))
+                <View style={{ flexDirection: 'row', gap: 14 }}>
+                  {badges.map((b) => (
+                    <View key={b.id} style={{ alignItems: 'center', gap: 4, width: 84 }}>
+                      <BadgeArt id={b.id} size={48} />
+                      <Text style={[styles.small, { color: palette.text, textAlign: 'center' }]} numberOfLines={2}>
+                        {t(`badges.${b.id}.name`)}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
               ) : (
                 <Text style={[styles.small, { color: palette.textMuted }]}>{t('redesign.noBadgesChosen')}</Text>
               )}

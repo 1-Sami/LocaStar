@@ -33,3 +33,29 @@ export async function markBadgesSeen(userId: string, keys: string[]): Promise<vo
     // Next visit will simply offer the same badges as new again.
   }
 }
+
+/*
+ * The redesign's badges (achievements-v2) are remembered apart from the old
+ * ones. null means "never stored": the Badges screen then records what you
+ * already have instead of celebrating all of it at once.
+ */
+const storageKeyV2 = (userId: string) => `achievements.seen.v2.${userId}`;
+
+export async function readSeenV2(userId: string): Promise<string[] | null> {
+  try {
+    const raw = await AsyncStorage.getItem(storageKeyV2(userId));
+    if (raw === null) return null;
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((k): k is string => typeof k === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function markSeenV2(userId: string, keys: string[]): Promise<void> {
+  try {
+    await AsyncStorage.setItem(storageKeyV2(userId), JSON.stringify(keys));
+  } catch {
+    // Next visit offers the same ones as new again.
+  }
+}

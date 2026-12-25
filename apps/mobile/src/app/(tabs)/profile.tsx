@@ -1,9 +1,9 @@
 import {
   acknowledgeWarning,
   deleteShare,
-  featuredBadges,
+  featuredV2,
   fetchLists,
-  fetchMyAchievementCounts,
+  fetchMyAchievementCountsV2,
   fetchMyActiveBan,
   fetchMyAddedLocations,
   fetchMyBanAppeals,
@@ -16,13 +16,12 @@ import {
   fetchSavedLocations,
   fetchWarningsForUser,
   hasAchievements,
-  levelFor,
   markForRole,
   shareLocation,
   submitBanAppeal,
-  summarise,
-  type BadgeState,
-  type LevelState,
+  summariseV2,
+  type BadgeStateV2,
+  type LevelV2,
   type LocationList,
   type LocationShare,
   type MyAddedLocation,
@@ -42,7 +41,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
 import { Avatar } from '@/components/avatar';
-import { FeaturedBadges } from '@/components/featured-badges';
+import { BadgeArt, LevelShield } from '@/components/redesign/badge-parts';
 import { Input } from '@/components/redesign/form';
 import { LetterTile } from '@/components/redesign/private-event';
 import {
@@ -67,7 +66,6 @@ import { Fonts } from '@/constants/design';
 import { BottomTabInset } from '@/constants/theme';
 import { usePalette } from '@/hooks/use-palette';
 import { useSaves } from '@/hooks/use-saves';
-import { readSeenBadges } from '@/lib/achievements-seen';
 import { useAuth } from '@/lib/auth-context';
 import { categoryLabel } from '@/lib/categories';
 import { openDirections } from '@/lib/directions';
@@ -130,8 +128,8 @@ export default function ProfileScreen() {
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [username, setUsername] = useState<string | null>(null);
   const [myRole, setMyRole] = useState<UserRole>('user');
-  const [myLevel, setMyLevel] = useState<LevelState | null>(null);
-  const [pictureBadges, setPictureBadges] = useState<BadgeState[]>([]);
+  const [myLevel, setMyLevel] = useState<LevelV2 | null>(null);
+  const [pictureBadges, setPictureBadges] = useState<BadgeStateV2[]>([]);
   const [myBan, setMyBan] = useState<UserBan | null>(null);
   const [appealPending, setAppealPending] = useState(false);
   const [myWarnings, setMyWarnings] = useState<UserWarning[]>([]);
@@ -199,12 +197,12 @@ export default function ProfileScreen() {
         // Organisation accounts collect no points (2026-12-18).
         const orgs = await fetchMyOrganisations(supabase).catch(() => []);
         if (cancelled || orgs.some((o) => o.role === 'admin')) return;
-        const counts = await fetchMyAchievementCounts(supabase);
-        await readSeenBadges(me);
+        const counts = await fetchMyAchievementCountsV2(supabase);
+        if (!counts) return;
         if (cancelled) return;
-        const summary = summarise(counts);
-        setMyLevel(levelFor(summary.points));
-        setPictureBadges(featuredBadges(summary, profile.featured_badges));
+        const summary = summariseV2(counts, Date.now());
+        setMyLevel(summary.level);
+        setPictureBadges(featuredV2(summary, profile.featured_badges));
       })
       .catch(() => {});
     return () => {
@@ -529,11 +527,18 @@ export default function ProfileScreen() {
             accessibilityRole="button"
             accessibilityLabel={t('redesign.openProfileMenu')}
             style={styles.headerPress}>
+            {/* The badges you chose, in a column beside the picture (mockup). */}
+            {pictureBadges.length > 0 && (
+              <View style={[styles.badgeColumn, { backgroundColor: palette.surfaceRaised }]}>
+                {pictureBadges.map((b) => (
+                  <BadgeArt key={b.id} id={b.id} size={24} />
+                ))}
+              </View>
+            )}
             <View style={{ width: 82, height: 82 }}>
               <WithSeal mark={markForRole(myRole)} size={82}>
                 <Avatar url={avatarUrl} size={82} />
               </WithSeal>
-              <FeaturedBadges badges={pictureBadges} size={82} />
             </View>
             <View style={styles.headerText}>
               <Text style={[styles.name, { color: palette.text }]} numberOfLines={1}>
@@ -542,18 +547,15 @@ export default function ProfileScreen() {
               {myLevel && (
                 <>
                   <View style={styles.levelRow}>
-                    <Svg width={18} height={18} viewBox="0 0 100 100">
-                      <Path d="M50 16C59 22 69 24 79 24V48C79 67 67 78 50 86C33 78 21 67 21 48V24C31 24 41 22 50 16z" fill="#4A76C4" />
-                      <Path d="M50 30L30 47h5.5v19H46V54h8v12h10.5V47H70z" fill="#FFFFFF" />
-                    </Svg>
-                    <Text style={[styles.levelName, { color: palette.accentText }]}>{t(`achievements.level.${myLevel.id}`)}</Text>
+                    <LevelShield number={myLevel.number} size={18} />
+                    <Text style={[styles.levelName, { color: palette.accentText }]}>{t(`levels.l${myLevel.number}`)}</Text>
                   </View>
                   <View style={[styles.bar, { backgroundColor: palette.track }]}>
                     <View style={[styles.barFill, { width: `${Math.round(myLevel.fraction * 100)}%`, backgroundColor: palette.accent }]} />
                   </View>
                   {myLevel.next && (
                     <Text style={[styles.small, { color: palette.textMuted }]}>
-                      {t('redesign.toLevel', { count: myLevel.pointsToNext, level: t(`achievements.level.${myLevel.next.id}`) })}
+                      {t('redesign.toLevel', { count: myLevel.pointsToNext, level: t(`levels.l${myLevel.next.number}`) })}
                     </Text>
                   )}
                 </>
@@ -814,6 +816,7 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'flex-start', paddingTop: 14, paddingRight: 8, paddingBottom: 18, paddingLeft: 16 },
   headerPress: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 18, minWidth: 0 },
   headerText: { flex: 1, minWidth: 0, gap: 5 },
+  badgeColumn: { width: 36, height: 94, marginRight: -8, borderRadius: 18, alignItems: 'center', justifyContent: 'center', gap: 4 },
   name: { fontSize: 22, lineHeight: 28, fontFamily: Fonts.bold, letterSpacing: -0.4 },
   levelRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   levelName: { fontSize: 15, lineHeight: 22, fontFamily: Fonts.bold },

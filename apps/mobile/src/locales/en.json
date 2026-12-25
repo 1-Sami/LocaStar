@@ -1501,6 +1501,248 @@
     "isBlocked": "{{name}} is blocked",
     "friendsLabel": "Friends",
     "cancelRequestTo": "Cancel the request to {{name}}",
-    "cantSendFriendRequests": "You can’t send friend requests"
+    "cantSendFriendRequests": "You can’t send friend requests",
+    "badges": "Badges",
+    "yoursTab": "Yours",
+    "pointsToLevel": "{{count}} points to {{level}}",
+    "highestLevel": "The highest level",
+    "onYourPicture": "On your picture",
+    "removeFromPicture": "Remove from my picture",
+    "showOnPicture": "Show on my picture",
+    "choose": "Choose",
+    "chooseBadge": "Choose a badge",
+    "whichToReplace": "Which one do you want to replace?",
+    "takesItsPlace": "{{badge}} takes its place on your picture.",
+    "closestToFinish": "Closest to finish",
+    "nOf37": "{{count}} of 37 badges",
+    "northStar": "North Star",
+    "collectAll": "Collect all 37 badges",
+    "groupMap": "Put it on the map",
+    "groupBeen": "Where you have been",
+    "groupLove": "What you love",
+    "groupTogether": "Together with others",
+    "groupPart": "Be part of Locastar",
+    "yourNBadges": "Your {{count}} badges",
+    "titles": "Titles",
+    "chosenByTeam": "Chosen by the Locastar team",
+    "youAreHere": "You are here",
+    "pointsLeft": "{{count}} points left",
+    "howToGetPoints": "How to get points",
+    "levels": "Levels",
+    "ptsPlace": "Add a place",
+    "ptsFirstPhoto": "Add the first picture of a place",
+    "ptsEvent": "Add an event",
+    "ptsFirstReview": "Write the first review of a place",
+    "ptsMorePhotos": "Add more pictures (max 3 per place)",
+    "ptsReviewPhoto": "Add your own picture to a review",
+    "ptsReview": "Write a review",
+    "ptsFixed": "Report a mistake that gets fixed",
+    "ptsBadge": "Get a badge",
+    "pointsFootnote": "You only have points for what is still on the map. If a moderator removes something, its points go too. Nobody else is compared with you here.",
+    "nOfM": "{{count}} of {{total}}",
+    "plusPoints": "+{{count}} points",
+    "noBadgesYet": "You have no badges yet.",
+    "youAreNorthStar": "You are a North Star",
+    "collectedAll": "You collected all 37 badges",
+    "veryFew": "Very few people get this far. Thanks to you, others find their way.",
+    "levelNof10": "Level {{count}} of 10"
+  },
+  "badges": {
+    "firstOnTheMap": {
+      "name": "First on the map",
+      "desc": "Write the first review of a place"
+    },
+    "hiddenGem": {
+      "name": "Hidden gem",
+      "desc": "Add a place that 25 people bookmark"
+    },
+    "guardian": {
+      "name": "Guardian",
+      "desc": "Report 10 mistakes that get fixed"
+    },
+    "pioneer1": {
+      "name": "Pioneer I",
+      "desc": "Add the first picture to 5 places"
+    },
+    "pioneer2": {
+      "name": "Pioneer II",
+      "desc": "Add the first picture to 25 places"
+    },
+    "pioneer3": {
+      "name": "Pioneer III",
+      "desc": "Add the first picture to 100 places"
+    },
+    "mapmaker1": {
+      "name": "Mapmaker I",
+      "desc": "Add 5 new places"
+    },
+    "mapmaker2": {
+      "name": "Mapmaker II",
+      "desc": "Add 25 new places"
+    },
+    "mapmaker3": {
+      "name": "Mapmaker III",
+      "desc": "Add 100 new places"
+    },
+    "photographer1": {
+      "name": "Photographer I",
+      "desc": "Add 25 pictures"
+    },
+    "photographer2": {
+      "name": "Photographer II",
+      "desc": "Add 100 pictures"
+    },
+    "photographer3": {
+      "name": "Photographer III",
+      "desc": "Add 500 pictures"
+    },
+    "reviewer1": {
+      "name": "Reviewer I",
+      "desc": "Write 10 reviews"
+    },
+    "reviewer2": {
+      "name": "Reviewer II",
+      "desc": "Write 50 reviews"
+    },
+    "reviewer3": {
+      "name": "Reviewer III",
+      "desc": "Write 200 reviews"
+    },
+    "knowsTheArea": {
+      "name": "Knows the area",
+      "desc": "Add 5 things in the same town"
+    },
+    "explorer": {
+      "name": "Explorer",
+      "desc": "Add things in 5 different towns"
+    },
+    "wellTravelled": {
+      "name": "Well travelled",
+      "desc": "Add things in 15 different towns"
+    },
+    "specialist": {
+      "name": "Specialist",
+      "desc": "Add or review 25 places in the same category"
+    },
+    "sport": {
+      "name": "Sport",
+      "desc": "Add or review 15 places for sport"
+    },
+    "nature": {
+      "name": "Nature",
+      "desc": "Add or review 15 places in nature"
+    },
+    "family": {
+      "name": "Family",
+      "desc": "Add or review 15 places for families"
+    },
+    "water": {
+      "name": "Water",
+      "desc": "Add or review 15 places by the water"
+    },
+    "culture": {
+      "name": "Culture",
+      "desc": "Add or review 15 places for culture"
+    },
+    "action": {
+      "name": "Action",
+      "desc": "Add or review 15 places for action"
+    },
+    "listMaker": {
+      "name": "List maker",
+      "desc": "Make 3 public lists"
+    },
+    "lovedList": {
+      "name": "Loved list",
+      "desc": "Get 25 likes on one of your lists"
+    },
+    "helpful": {
+      "name": "Helpful",
+      "desc": "Get 50 likes on your reviews"
+    },
+    "eventHost1": {
+      "name": "Event host I",
+      "desc": "Add 3 public events"
+    },
+    "eventHost2": {
+      "name": "Event host II",
+      "desc": "Add 10 public events"
+    },
+    "eventHost3": {
+      "name": "Event host III",
+      "desc": "Add 30 public events"
+    },
+    "goodFriend": {
+      "name": "Good friend",
+      "desc": "Share 10 places or lists"
+    },
+    "allSeasons": {
+      "name": "All seasons",
+      "desc": "Add something in all four seasons"
+    },
+    "oneYear": {
+      "name": "One year",
+      "desc": "Be part of Locastar for 12 months"
+    },
+    "onARoll1": {
+      "name": "On a roll I",
+      "desc": "Add something 4 weeks in a row"
+    },
+    "onARoll2": {
+      "name": "On a roll II",
+      "desc": "Add something 12 weeks in a row"
+    },
+    "onARoll3": {
+      "name": "On a roll III",
+      "desc": "Add something 26 weeks in a row"
+    },
+    "todo": {
+      "bookmarks_one": "{{count}} more person who bookmarks it",
+      "bookmarks_other": "{{count}} more people who bookmark it",
+      "fixed_one": "{{count}} more report that gets fixed",
+      "fixed_other": "{{count}} more reports that get fixed",
+      "firstPhotos_one": "Add the first picture to {{count}} more place",
+      "firstPhotos_other": "Add the first picture to {{count}} more places",
+      "places_one": "Add {{count}} more place",
+      "places_other": "Add {{count}} more places",
+      "photos_one": "Add {{count}} more picture",
+      "photos_other": "Add {{count}} more pictures",
+      "reviews_one": "Write {{count}} more review",
+      "reviews_other": "Write {{count}} more reviews",
+      "towns_one": "{{count}} more town",
+      "towns_other": "{{count}} more towns",
+      "bestCategory_one": "Add or review {{count}} more in your best category",
+      "bestCategory_other": "Add or review {{count}} more in your best category",
+      "group_one": "Add or review {{count}} more place",
+      "group_other": "Add or review {{count}} more places",
+      "lists_one": "Make {{count}} more public list",
+      "lists_other": "Make {{count}} more public lists",
+      "listLikes_one": "{{count}} more like on the same list",
+      "listLikes_other": "{{count}} more likes on the same list",
+      "reviewLikes_one": "{{count}} more like on your reviews",
+      "reviewLikes_other": "{{count}} more likes on your reviews",
+      "events_one": "Add {{count}} more public event",
+      "events_other": "Add {{count}} more public events",
+      "shares_one": "Share {{count}} more",
+      "shares_other": "Share {{count}} more",
+      "seasons_one": "{{count}} more season",
+      "seasons_other": "{{count}} more seasons",
+      "months_one": "{{count}} more month",
+      "months_other": "{{count}} more months",
+      "weeks_one": "{{count}} more week in a row",
+      "weeks_other": "{{count}} more weeks in a row"
+    }
+  },
+  "levels": {
+    "l1": "Newcomer",
+    "l2": "Contributor",
+    "l3": "Regular",
+    "l4": "Local expert",
+    "l5": "Guide",
+    "l6": "Experienced guide",
+    "l7": "Pathfinder",
+    "l8": "Trailblazer",
+    "l9": "Master guide",
+    "l10": "Legend"
   }
 }

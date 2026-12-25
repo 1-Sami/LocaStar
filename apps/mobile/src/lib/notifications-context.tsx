@@ -1,7 +1,6 @@
 import {
-  summarise,
-  unseenCelebrations,
-  fetchMyAchievementCounts,
+  summariseV2,
+  fetchMyAchievementCountsV2,
   fetchMyOrganisations,
   fetchPendingFriendRequestCount,
   fetchUnreadNotificationCount,
@@ -10,7 +9,7 @@ import {
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
 
-import { readSeenBadges } from '@/lib/achievements-seen';
+import { readSeenV2 } from '@/lib/achievements-seen';
 import { useAuth } from '@/lib/auth-context';
 import { useSharedProfile } from '@/lib/profile-context';
 import { registerForPushNotifications } from '@/lib/push-registration';
@@ -47,8 +46,13 @@ async function countUnseenBadges(userId: string): Promise<number> {
   // An organisation account has no badges (owner, 2026-12-19).
   const orgs = await fetchMyOrganisations(supabase).catch(() => []);
   if (orgs.some((o) => o.role === 'admin')) return 0;
-  const [counts, seen] = await Promise.all([fetchMyAchievementCounts(supabase), readSeenBadges(userId)]);
-  return unseenCelebrations(summarise(counts), seen).length;
+  // The redesign's badges. Never stored yet means nothing is new: the Badges
+  // screen records what was already earned on its first visit.
+  const [counts, seen] = await Promise.all([fetchMyAchievementCountsV2(supabase), readSeenV2(userId)]);
+  if (!counts || seen === null) return 0;
+  const summary = summariseV2(counts, Date.now());
+  const now = [...summary.badges.filter((b) => b.earned).map((b) => b.id), `level:${summary.level.number}`, ...(summary.northStar ? ['northStar'] : [])];
+  return now.filter((k) => !seen.includes(k) && k !== 'level:1').length;
 }
 
 export function NotificationsProvider({ children }: { children: ReactNode }) {

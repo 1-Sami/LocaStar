@@ -1501,6 +1501,248 @@
     "isBlocked": "{{name}} är blockerad",
     "friendsLabel": "Vänner",
     "cancelRequestTo": "Dra tillbaka förfrågan till {{name}}",
-    "cantSendFriendRequests": "Du kan inte skicka vänförfrågningar"
+    "cantSendFriendRequests": "Du kan inte skicka vänförfrågningar",
+    "badges": "Märken",
+    "yoursTab": "Dina",
+    "pointsToLevel": "{{count}} poäng till {{level}}",
+    "highestLevel": "Den högsta nivån",
+    "onYourPicture": "På din bild",
+    "removeFromPicture": "Ta bort från min bild",
+    "showOnPicture": "Visa på min bild",
+    "choose": "Välj",
+    "chooseBadge": "Välj ett märke",
+    "whichToReplace": "Vilket vill du byta ut?",
+    "takesItsPlace": "{{badge}} tar platsen på din bild.",
+    "closestToFinish": "Närmast att bli klara",
+    "nOf37": "{{count}} av 37 märken",
+    "northStar": "Polstjärna",
+    "collectAll": "Samla alla 37 märken",
+    "groupMap": "Sätt det på kartan",
+    "groupBeen": "Där du har varit",
+    "groupLove": "Det du älskar",
+    "groupTogether": "Tillsammans med andra",
+    "groupPart": "Var en del av Locastar",
+    "yourNBadges": "Dina {{count}} märken",
+    "titles": "Titlar",
+    "chosenByTeam": "Utsedd av Locastar-teamet",
+    "youAreHere": "Du är här",
+    "pointsLeft": "{{count}} poäng kvar",
+    "howToGetPoints": "Så får du poäng",
+    "levels": "Nivåer",
+    "ptsPlace": "Lägg till en plats",
+    "ptsFirstPhoto": "Lägg till den första bilden på en plats",
+    "ptsEvent": "Lägg till ett evenemang",
+    "ptsFirstReview": "Skriv den första recensionen av en plats",
+    "ptsMorePhotos": "Lägg till fler bilder (högst 3 per plats)",
+    "ptsReviewPhoto": "Lägg till en egen bild i en recension",
+    "ptsReview": "Skriv en recension",
+    "ptsFixed": "Rapportera ett fel som rättas",
+    "ptsBadge": "Få ett märke",
+    "pointsFootnote": "Du har bara poäng för det som fortfarande finns på kartan. Om en moderator tar bort något försvinner även poängen. Du jämförs inte med någon annan här.",
+    "nOfM": "{{count}} av {{total}}",
+    "plusPoints": "+{{count}} poäng",
+    "noBadgesYet": "Du har inga märken än.",
+    "youAreNorthStar": "Du är en Polstjärna",
+    "collectedAll": "Du har samlat alla 37 märken",
+    "veryFew": "Väldigt få kommer så här långt. Tack vare dig hittar andra rätt.",
+    "levelNof10": "Nivå {{count}} av 10"
+  },
+  "badges": {
+    "firstOnTheMap": {
+      "name": "Först på kartan",
+      "desc": "Skriv den första recensionen av en plats"
+    },
+    "hiddenGem": {
+      "name": "Dold pärla",
+      "desc": "Lägg till en plats som 25 personer bokmärker"
+    },
+    "guardian": {
+      "name": "Väktare",
+      "desc": "Rapportera 10 fel som rättas"
+    },
+    "pioneer1": {
+      "name": "Pionjär I",
+      "desc": "Lägg till den första bilden på 5 platser"
+    },
+    "pioneer2": {
+      "name": "Pionjär II",
+      "desc": "Lägg till den första bilden på 25 platser"
+    },
+    "pioneer3": {
+      "name": "Pionjär III",
+      "desc": "Lägg till den första bilden på 100 platser"
+    },
+    "mapmaker1": {
+      "name": "Kartritare I",
+      "desc": "Lägg till 5 nya platser"
+    },
+    "mapmaker2": {
+      "name": "Kartritare II",
+      "desc": "Lägg till 25 nya platser"
+    },
+    "mapmaker3": {
+      "name": "Kartritare III",
+      "desc": "Lägg till 100 nya platser"
+    },
+    "photographer1": {
+      "name": "Fotograf I",
+      "desc": "Lägg till 25 bilder"
+    },
+    "photographer2": {
+      "name": "Fotograf II",
+      "desc": "Lägg till 100 bilder"
+    },
+    "photographer3": {
+      "name": "Fotograf III",
+      "desc": "Lägg till 500 bilder"
+    },
+    "reviewer1": {
+      "name": "Recensent I",
+      "desc": "Skriv 10 recensioner"
+    },
+    "reviewer2": {
+      "name": "Recensent II",
+      "desc": "Skriv 50 recensioner"
+    },
+    "reviewer3": {
+      "name": "Recensent III",
+      "desc": "Skriv 200 recensioner"
+    },
+    "knowsTheArea": {
+      "name": "Känner trakten",
+      "desc": "Lägg till 5 saker på samma ort"
+    },
+    "explorer": {
+      "name": "Upptäckare",
+      "desc": "Lägg till saker på 5 olika orter"
+    },
+    "wellTravelled": {
+      "name": "Vittberest",
+      "desc": "Lägg till saker på 15 olika orter"
+    },
+    "specialist": {
+      "name": "Specialist",
+      "desc": "Lägg till eller recensera 25 platser i samma kategori"
+    },
+    "sport": {
+      "name": "Sport",
+      "desc": "Lägg till eller recensera 15 platser för sport"
+    },
+    "nature": {
+      "name": "Natur",
+      "desc": "Lägg till eller recensera 15 platser i naturen"
+    },
+    "family": {
+      "name": "Familj",
+      "desc": "Lägg till eller recensera 15 platser för familjer"
+    },
+    "water": {
+      "name": "Vatten",
+      "desc": "Lägg till eller recensera 15 platser vid vattnet"
+    },
+    "culture": {
+      "name": "Kultur",
+      "desc": "Lägg till eller recensera 15 platser för kultur"
+    },
+    "action": {
+      "name": "Action",
+      "desc": "Lägg till eller recensera 15 platser för action"
+    },
+    "listMaker": {
+      "name": "Listmakare",
+      "desc": "Skapa 3 offentliga listor"
+    },
+    "lovedList": {
+      "name": "Älskad lista",
+      "desc": "Få 25 gilla-markeringar på en av dina listor"
+    },
+    "helpful": {
+      "name": "Hjälpsam",
+      "desc": "Få 50 gilla-markeringar på dina recensioner"
+    },
+    "eventHost1": {
+      "name": "Arrangör I",
+      "desc": "Lägg till 3 offentliga evenemang"
+    },
+    "eventHost2": {
+      "name": "Arrangör II",
+      "desc": "Lägg till 10 offentliga evenemang"
+    },
+    "eventHost3": {
+      "name": "Arrangör III",
+      "desc": "Lägg till 30 offentliga evenemang"
+    },
+    "goodFriend": {
+      "name": "God vän",
+      "desc": "Dela 10 platser eller listor"
+    },
+    "allSeasons": {
+      "name": "Alla årstider",
+      "desc": "Lägg till något under alla fyra årstider"
+    },
+    "oneYear": {
+      "name": "Ett år",
+      "desc": "Var med i Locastar i 12 månader"
+    },
+    "onARoll1": {
+      "name": "I farten I",
+      "desc": "Lägg till något 4 veckor i rad"
+    },
+    "onARoll2": {
+      "name": "I farten II",
+      "desc": "Lägg till något 12 veckor i rad"
+    },
+    "onARoll3": {
+      "name": "I farten III",
+      "desc": "Lägg till något 26 veckor i rad"
+    },
+    "todo": {
+      "bookmarks_one": "{{count}} person till som bokmärker den",
+      "bookmarks_other": "{{count}} personer till som bokmärker den",
+      "fixed_one": "{{count}} rapport till som leder till en rättelse",
+      "fixed_other": "{{count}} rapporter till som leder till en rättelse",
+      "firstPhotos_one": "Lägg till den första bilden på {{count}} plats till",
+      "firstPhotos_other": "Lägg till den första bilden på {{count}} platser till",
+      "places_one": "Lägg till {{count}} plats till",
+      "places_other": "Lägg till {{count}} platser till",
+      "photos_one": "Lägg till {{count}} bild till",
+      "photos_other": "Lägg till {{count}} bilder till",
+      "reviews_one": "Skriv {{count}} recension till",
+      "reviews_other": "Skriv {{count}} recensioner till",
+      "towns_one": "{{count}} ort till",
+      "towns_other": "{{count}} orter till",
+      "bestCategory_one": "Lägg till eller recensera {{count}} till i din bästa kategori",
+      "bestCategory_other": "Lägg till eller recensera {{count}} till i din bästa kategori",
+      "group_one": "Lägg till eller recensera {{count}} plats till",
+      "group_other": "Lägg till eller recensera {{count}} platser till",
+      "lists_one": "Skapa {{count}} offentlig lista till",
+      "lists_other": "Skapa {{count}} offentliga listor till",
+      "listLikes_one": "{{count}} gilla-markering till på samma lista",
+      "listLikes_other": "{{count}} gilla-markeringar till på samma lista",
+      "reviewLikes_one": "{{count}} gilla-markering till på dina recensioner",
+      "reviewLikes_other": "{{count}} gilla-markeringar till på dina recensioner",
+      "events_one": "Lägg till {{count}} offentligt evenemang till",
+      "events_other": "Lägg till {{count}} offentliga evenemang till",
+      "shares_one": "Dela {{count}} till",
+      "shares_other": "Dela {{count}} till",
+      "seasons_one": "{{count}} årstid till",
+      "seasons_other": "{{count}} årstider till",
+      "months_one": "{{count}} månad till",
+      "months_other": "{{count}} månader till",
+      "weeks_one": "{{count}} vecka till i rad",
+      "weeks_other": "{{count}} veckor till i rad"
+    }
+  },
+  "levels": {
+    "l1": "Nykomling",
+    "l2": "Medskapare",
+    "l3": "Stammis",
+    "l4": "Lokal expert",
+    "l5": "Guide",
+    "l6": "Erfaren guide",
+    "l7": "Stigfinnare",
+    "l8": "Banbrytare",
+    "l9": "Mästarguide",
+    "l10": "Legend"
   }
 }

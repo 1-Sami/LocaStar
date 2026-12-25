@@ -1,249 +1,118 @@
 import {
-  BADGE_ICON_NAMES,
-  LEVELS,
-  badgeMetal,
-  featuredBadges,
+  fetchMyAchievementCountsV2,
   fetchProfile,
+  featuredV2,
+  isModeratorRole,
+  LEVEL_FROM_V2,
   setFeaturedBadges,
-  toggleFeaturedBadge,
-  unseenCelebrations,
-  fetchMyAchievementCounts,
-  hasAchievements,
-  summarise,
-  type Achievements,
-  type BadgeGroup,
-  type BadgeId,
-  type BadgeState,
-  type ScoreLineId,
+  summariseV2,
+  BADGE_GROUPS_V2,
+  type AchievementsV2,
+  type BadgeGroupV2,
+  type BadgeStateV2,
+  type UserRole,
 } from '@locastar/shared';
-import { Ionicons } from '@expo/vector-icons';
-import { useFocusEffect } from 'expo-router';
-import { useCallback, useRef, useState } from 'react';
+import { Stack, useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  ActivityIndicator,
-  Alert,
-  Modal,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  useWindowDimensions,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Confetti } from '@/components/confetti';
-import { SheetRoot } from '@/components/sheet-root';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { MaxContentWidth, Spacing } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
-import { markBadgesSeen, readSeenBadges } from '@/lib/achievements-seen';
-import { maybeAskForStoreRating } from '@/lib/store-review';
-import { useNotificationsBadge } from '@/lib/notifications-context';
+import { BadgeArt, LevelShield } from '@/components/redesign/badge-parts';
+import { ChevronDownIcon, ChevronUpIcon, CloseIcon } from '@/components/redesign/icons';
+import { Sheet, SheetButton, useSheetHandoff } from '@/components/redesign/sheet';
+import { Toast } from '@/components/redesign/toast';
+import { Seal } from '@/components/seal';
+import { Fonts } from '@/constants/design';
+import { usePalette } from '@/hooks/use-palette';
+import { markSeenV2, readSeenV2 } from '@/lib/achievements-seen';
 import { useAuth } from '@/lib/auth-context';
+import { useNotificationsBadge } from '@/lib/notifications-context';
 import { useSharedProfile } from '@/lib/profile-context';
 import { supabase } from '@/lib/supabase';
 
-const AMBER = '#E8A93B';
+/*
+ * Badges and levels (mockup: Badges and its sheets). 37 badges in five
+ * groups, three of them on your picture, the ten levels, and how points are
+ * earned. Counted by my_achievement_counts_v2 (0195), scored in
+ * achievements-v2.ts. New badges and levels since the last visit get the
+ * confetti once.
+ */
 
-// One list for the app and the website (packages/shared/src/badgeLook.ts).
-const BADGE_ICONS = BADGE_ICON_NAMES as Record<BadgeId, keyof typeof Ionicons.glyphMap>;
+const GROUP_TITLE: Record<BadgeGroupV2, string> = {
+  map: 'redesign.groupMap',
+  been: 'redesign.groupBeen',
+  love: 'redesign.groupLove',
+  together: 'redesign.groupTogether',
+  part: 'redesign.groupPart',
+};
 
-const GROUPS: BadgeGroup[] = ['coverage', 'range', 'habit'];
-
-/** I, II, III — three is as far as any badge tiers, so a table beats maths. */
-const NUMERALS = ['', 'I', 'II', 'III'];
-
-const LINE_ORDER: ScoreLineId[] = [
-  'placesAdded',
-  'firstPhotos',
-  'eventsAdded',
-  'otherPhotos',
-  'reviews',
-  'firstReviews',
-  'reviewsWithPhoto',
-  'reportsUpheld',
+const POINTS_TABLE: [string, string][] = [
+  ['redesign.ptsPlace', '+30'],
+  ['redesign.ptsFirstPhoto', '+25'],
+  ['redesign.ptsEvent', '+20'],
+  ['redesign.ptsFirstReview', '+15'],
+  ['redesign.ptsMorePhotos', '+10'],
+  ['redesign.ptsReviewPhoto', '+10'],
+  ['redesign.ptsReview', '+5'],
+  ['redesign.ptsFixed', '+5'],
+  ['redesign.ptsBadge', '+25 – +750'],
 ];
 
-function badgeLabel(t: (key: string) => string, badge: BadgeState): string {
-  const name = t(`achievements.badge.${badge.id}.name`);
-  return badge.tier > 0 ? `${name} ${NUMERALS[badge.tier]}` : name;
-}
-
-/**
- * A progress bar that is honest about zero.
- *
- * A bar with nothing in it still draws its track, so "0 of 25" reads as a thing
- * not started rather than as a thing that failed to load.
- */
-function Bar({ fraction, height = 6 }: { fraction: number; height?: number }) {
-  const theme = useTheme();
-  return (
-    <View style={[styles.barTrack, { height, backgroundColor: theme.backgroundSelected }]}>
-      <View
-        style={[
-          styles.barFill,
-          { height, width: `${Math.round(Math.max(0, Math.min(1, fraction)) * 100)}%` },
-        ]}
-      />
-    </View>
-  );
-}
-
-/**
- * A section header that opens and closes what follows it.
- *
- * Both the points breakdown and the level ladder are reference — worth having,
- * not worth the height they take every time the screen opens. Closed by
- * default for that reason: the card at the top already answers the only
- * urgent question, which is how far it is to the next level.
- */
-function Disclosure({
-  label,
-  open,
-  onToggle,
-  tint,
-}: {
-  label: string;
-  open: boolean;
-  onToggle: () => void;
-  tint: string;
-}) {
-  return (
-    <Pressable
-      onPress={onToggle}
-      accessibilityRole="button"
-      accessibilityState={{ expanded: open }}
-      style={styles.disclosure}>
-      <ThemedText type="smallBold">{label}</ThemedText>
-      <Ionicons name={open ? 'chevron-up' : 'chevron-down'} size={16} color={tint} />
-    </Pressable>
-  );
-}
-
 export default function AchievementsScreen() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const palette = usePalette();
   const { session } = useAuth();
-  const theme = useTheme();
-  const { width: windowWidth } = useWindowDimensions();
-
-  // The role is already in the shared profile every screen reads from, so
-  // asking the server for it again would be a second round trip for something
-  // this app has had in memory since launch.
-  const { role } = useSharedProfile();
-
-  const [data, setData] = useState<Achievements | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [loadFailed, setLoadFailed] = useState(false);
-  const [signedOut, setSignedOut] = useState(false);
-  /*
-   * The badge whose sheet is open.
-   *
-   * A tile said what a badge was called and nothing about what it wanted, so
-   * unless it happened to be in "Closest to done" there was no way to find out
-   * what any of them meant. Everything the sheet shows is already on BadgeState
-   * — have, need, bonus, tier — so this is presentation, not new data.
-   */
-  const [openBadge, setOpenBadge] = useState<BadgeState | null>(null);
-  /*
-   * New badges and levels, shown one card at a time with confetti (owner,
-   * 2026-12-20). Each is marked seen only when its card is closed, so leaving
-   * halfway keeps the rest for next time. seenRef is the whole seen list,
-   * because markBadgesSeen replaces it rather than adding to it.
-   */
-  const [celebrate, setCelebrate] = useState<string[]>([]);
-  const [celebrateIndex, setCelebrateIndex] = useState(0);
-  const seenRef = useRef<string[]>([]);
+  const { refreshProfile } = useSharedProfile();
   const { refreshAttention } = useNotificationsBadge();
-  // profiles.featured_badges (0188): null until the person chooses.
-  const [chosen, setChosen] = useState<string[] | null>(null);
-  const [pointsOpen, setPointsOpen] = useState(false);
-  const [levelsOpen, setLevelsOpen] = useState(false);
-
-  const closeCelebration = () => {
-    const key = celebrate[celebrateIndex];
-    if (key && session) {
-      seenRef.current = [...new Set([...seenRef.current, key])];
-      void markBadgesSeen(session.user.id, seenRef.current).then(refreshAttention);
-    }
-    if (celebrateIndex + 1 < celebrate.length) {
-      setCelebrateIndex(celebrateIndex + 1);
-    } else {
-      setCelebrate([]);
-      setCelebrateIndex(0);
-      // The last card closed: a good moment for the store rating popup, which
-      // decides for itself whether it is allowed to appear (store-review.ts).
-      void maybeAskForStoreRating(session?.user.created_at);
-    }
-  };
-
-  const onPicture = data ? featuredBadges(data, chosen).map((b) => b.key) : [];
-  const togglePicture = async (key: string) => {
-    if (!data) return;
-    const result = toggleFeaturedBadge(data, chosen, key);
-    if ('full' in result) {
-      Alert.alert(t('achievements.pictureFull'));
-      return;
-    }
-    try {
-      setChosen(await setFeaturedBadges(supabase, result.keys));
-    } catch {
-      Alert.alert(t('common.somethingWentWrong'));
-    }
-  };
-
-  const celebrateKey = celebrate[celebrateIndex] ?? null;
-  const celebrateLevel = celebrateKey?.startsWith('level:') ? celebrateKey.slice(6) : null;
-  const celebrateBadge =
-    celebrateKey && !celebrateLevel ? (data?.badges.find((b) => b.key === celebrateKey) ?? null) : null;
-
-  const gridWidth = Math.min(windowWidth, MaxContentWidth) - Spacing.three * 2;
-  const tileWidth = Math.floor((gridWidth - Spacing.two * 2) / 3);
+  const handoff = useSheetHandoff();
+  const [data, setData] = useState<AchievementsV2 | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [role, setRole] = useState<UserRole>('user');
+  const [chosen, setChosen] = useState<string[]>([]);
+  const [tab, setTab] = useState<'all' | 'yours'>('all');
+  const [open, setOpen] = useState<BadgeStateV2 | null>(null);
+  const [choosing, setChoosing] = useState(false);
+  const [swapping, setSwapping] = useState<BadgeStateV2 | null>(null);
+  const [showPoints, setShowPoints] = useState(false);
+  const [showLevels, setShowLevels] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+  const hideToast = useCallback(() => setToast(null), []);
+  // What to celebrate, one at a time: badge ids, then 'level:n', then 'northStar'.
+  const [celebrate, setCelebrate] = useState<string[]>([]);
 
   useFocusEffect(
     useCallback(() => {
-      // Reachable signed out by going back far enough. Without this the screen
-      // sits on its spinner forever, because nothing ever resolves to turn it
-      // off — and "could not load" would be a lie, since nothing was tried.
-      if (!session) {
-        setLoading(false);
-        setSignedOut(true);
-        return;
-      }
+      if (!session) return;
+      const me = session.user.id;
       let cancelled = false;
-      setSignedOut(false);
-      setLoading(true);
-      fetchMyAchievementCounts(supabase)
-        .then((counts) => {
-          if (cancelled) return;
-          setLoadFailed(false);
-          const summary = summarise(counts);
+      Promise.all([fetchMyAchievementCountsV2(supabase), fetchProfile(supabase, me), readSeenV2(me)])
+        .then(([counts, profile, seen]) => {
+          if (cancelled || !counts) return;
+          const summary = summariseV2(counts, Date.now());
           setData(summary);
-          // What has not been shown yet gets its card; closing a card is what
-          // makes it seen, and clears it from the red number.
-          void readSeenBadges(session.user.id).then((seen) => {
-            if (cancelled) return;
-            seenRef.current = seen;
-            const queue = unseenCelebrations(summary, seen);
-            setCelebrateIndex(0);
-            setCelebrate(queue);
-          });
-          fetchProfile(supabase, session.user.id)
-            .then((p) => {
-              if (!cancelled) setChosen(p.featured_badges ?? null);
-            })
-            .catch(() => {});
+          setRole(profile.role);
+          setChosen((profile.featured_badges ?? []).filter((k) => summary.badges.some((b) => b.id === k)));
+          setFailed(false);
+          const now = [
+            ...summary.badges.filter((b) => b.earned).map((b) => b.id),
+            `level:${summary.level.number}`,
+            ...(summary.northStar ? ['northStar'] : []),
+          ];
+          // The first visit after the update records what you already had,
+          // so nobody gets a shower of confetti for old work.
+          if (seen === null) {
+            void markSeenV2(me, now);
+          } else {
+            const fresh = now.filter((k) => !seen.includes(k) && k !== 'level:1');
+            if (fresh.length) setCelebrate(fresh);
+          }
         })
         .catch((err) => {
-          // Never zeros: a screen full of noughts is a statement that this
-          // person has contributed nothing, which is a thing to say about them
-          // rather than about a failed request.
-          console.error('Failed to load achievements', err);
-          if (!cancelled) setLoadFailed(true);
-        })
-        .finally(() => {
-          if (!cancelled) setLoading(false);
+          // Not "no badges": that would be a claim about your work.
+          console.error('Failed to load badges', err);
+          if (!cancelled) setFailed(true);
         });
       return () => {
         cancelled = true;
@@ -251,607 +120,450 @@ export default function AchievementsScreen() {
     }, [session])
   );
 
-  if (loading && !data) {
+  const name = (id: string) => t(`badges.${id}.name`);
+  const todoText = (b: BadgeStateV2) => (b.todo ? t(`badges.todo.${b.todo}`, { count: b.left }) : '');
+
+  const saveChosen = async (next: string[], message?: string) => {
+    const previous = chosen;
+    setChosen(next);
+    try {
+      const saved = await setFeaturedBadges(supabase, next);
+      setChosen(saved);
+      refreshProfile();
+      if (message) setToast(message);
+    } catch {
+      setChosen(previous);
+      setToast(t('common.somethingWentWrong'));
+    }
+  };
+
+  const doneCelebrating = () => {
+    const rest = celebrate.slice(1);
+    setCelebrate(rest);
+    if (rest.length === 0 && session && data) {
+      void markSeenV2(session.user.id, [
+        ...data.badges.filter((b) => b.earned).map((b) => b.id),
+        `level:${data.level.number}`,
+        ...(data.northStar ? ['northStar'] : []),
+      ]).then(refreshAttention);
+    }
+  };
+
+  if (failed || !data) {
     return (
-      <ThemedView style={styles.container}>
-        <SafeAreaView style={styles.safeArea} edges={['bottom']}>
-          <ActivityIndicator style={styles.spinner} />
-        </SafeAreaView>
-      </ThemedView>
+      <View style={[styles.screen, { backgroundColor: palette.background }]}>
+        <Stack.Screen options={{ title: t('redesign.badges') }} />
+        {failed ? (
+          <Text style={[styles.body, styles.center, { color: palette.textMuted, marginTop: 40 }]}>{t('common.somethingWentWrong')}</Text>
+        ) : (
+          <ActivityIndicator color={palette.textMuted} style={{ marginTop: 40 }} />
+        )}
+      </View>
     );
   }
 
-  if ((signedOut || loadFailed) && !data) {
-    return (
-      <ThemedView style={styles.container}>
-        <SafeAreaView style={styles.safeArea} edges={['bottom']}>
-          <ThemedText type="default" themeColor="textSecondary" style={styles.notice}>
-            {t(signedOut ? 'achievements.signedOut' : 'achievements.loadFailed')}
-          </ThemedText>
-        </SafeAreaView>
-      </ThemedView>
-    );
-  }
+  const level = data.level;
+  const levelName = (n: number) => t(`levels.l${n}`);
+  const featured = featuredV2(data, chosen);
+  const earned = data.badges.filter((b) => b.earned);
 
-  // Reachable by going back to a screen opened before a role changed, so it
-  // says why rather than quietly showing an empty shelf.
-  if (!hasAchievements(role)) {
-    return (
-      <ThemedView style={styles.container}>
-        <SafeAreaView style={styles.safeArea} edges={['bottom']}>
-          <ThemedText type="default" themeColor="textSecondary" style={styles.notice}>
-            {t('achievements.notForThisAccount')}
-          </ThemedText>
-        </SafeAreaView>
-      </ThemedView>
-    );
-  }
+  const tile = (b: BadgeStateV2) => (
+    <Pressable key={b.id} onPress={() => setOpen(b)} accessibilityRole="button" accessibilityLabel={name(b.id)} style={styles.tile}>
+      <BadgeArt id={b.id} size={64} earned={b.earned} />
+      <Text style={[styles.tileName, { color: b.earned ? palette.text : palette.textMuted }]} numberOfLines={2}>
+        {name(b.id)}
+      </Text>
+      <Text style={[styles.tileCount, { color: b.earned ? palette.tealBright : palette.textMuted }]}>
+        {b.earned ? t('redesign.done') : `${b.current} / ${b.goal}`}
+      </Text>
+    </Pressable>
+  );
 
-  if (!data) return null;
+  const bar = (fraction: number, color = palette.accent) => (
+    <View style={[styles.bar, { backgroundColor: palette.track }]}>
+      <View style={[styles.barFill, { width: `${Math.round(Math.max(0, Math.min(1, fraction)) * 100)}%`, backgroundColor: color }]} />
+    </View>
+  );
 
-  const { level, closest, badges, lines } = data;
+  const current = celebrate[0] ?? null;
+  const celebrateBadge = current && !current.startsWith('level:') && current !== 'northStar' ? data.badges.find((b) => b.id === current) : null;
 
   return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea} edges={['bottom']}>
-        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
-          <ThemedView type="backgroundElement" style={styles.card}>
-            <View style={styles.levelHead}>
-              <View style={styles.medal}>
-                <Ionicons name="medal" size={20} color="#201603" />
-              </View>
-              <View style={styles.levelText}>
-                <ThemedText type="smallBold" style={styles.levelName}>
-                  {t(`achievements.level.${level.id}`)}
-                </ThemedText>
-                <ThemedText type="small" themeColor="textSecondary">
-                  {t('achievements.levelNumber', { number: level.number })}
-                </ThemedText>
-              </View>
-              <View style={styles.pointsBlock}>
-                <ThemedText style={styles.pointsValue}>{data.points}</ThemedText>
-                <ThemedText type="small" themeColor="textSecondary">
-                  {t('achievements.points')}
-                </ThemedText>
-              </View>
-            </View>
-            <Bar fraction={level.fraction} />
-            <ThemedText type="small" themeColor="textSecondary">
-              {level.next
-                ? t('achievements.toNext', {
-                    points: level.pointsToNext,
-                    level: t(`achievements.level.${level.next.id}`),
-                  })
-                : t('achievements.atTheTop')}
-            </ThemedText>
-          </ThemedView>
+    <View style={[styles.screen, { backgroundColor: palette.background }]}>
+      <Stack.Screen options={{ title: t('redesign.badges') }} />
+      <SafeAreaView edges={['bottom']} style={styles.screen}>
+        <ScrollView contentContainerStyle={styles.content}>
+          <View accessibilityRole="tablist" style={[styles.segment, { backgroundColor: palette.surfaceMuted }]}>
+            {(['all', 'yours'] as const).map((k) => (
+              <Pressable
+                key={k}
+                onPress={() => setTab(k)}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: tab === k }}
+                style={[styles.segmentItem, tab === k && { backgroundColor: palette.teal }]}>
+                <Text style={[styles.segmentText, { color: tab === k ? '#FFFFFF' : palette.text }]}>
+                  {k === 'all' ? t('redesign.all') : t('redesign.yoursTab')}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
 
-          {closest.length > 0 && (
-            <>
-              <ThemedText type="smallBold" style={styles.sectionLabel}>
-                {t('achievements.closest')}
-              </ThemedText>
-              <ThemedView type="backgroundElement" style={styles.card}>
-                {closest.map((badge) => (
-                  <View key={badge.key} style={styles.nearRow}>
-                    <View style={[styles.nearGlyph, { backgroundColor: theme.backgroundSelected }]}>
-                      <Ionicons
-                        name={BADGE_ICONS[badge.id]}
-                        size={15}
-                        color={theme.textSecondary}
-                      />
-                    </View>
-                    <View style={styles.nearGrow}>
-                      <ThemedText type="small" style={styles.nearName}>
-                        {badgeLabel(t, badge)}
-                      </ThemedText>
-                      {/* What the number is counting. A bar reading 2/5 with
-                          only "Explorer" above it is a riddle; this is the one
-                          place on the screen with room to answer it. */}
-                      <ThemedText
-                        type="small"
-                        themeColor="textSecondary"
-                        style={styles.nearNeed}
-                        numberOfLines={1}
-                      >
-                        {t(`achievements.badge.${badge.id}.need`)}
-                      </ThemedText>
-                      <Bar fraction={badge.fraction} height={4} />
-                    </View>
-                    <ThemedText type="small" themeColor="textSecondary" style={styles.nearCount}>
-                      {badge.have}/{badge.need}
-                    </ThemedText>
+          {/* Your level ------------------------------------------------------- */}
+          <View style={[styles.card, styles.levelCard, { backgroundColor: palette.surface }]}>
+            <LevelShield number={level.number} size={58} />
+            <View style={{ flex: 1, gap: 4 }}>
+              <Text style={[styles.levelName, { color: palette.accentText }]}>{levelName(level.number)}</Text>
+              <Text style={[styles.small, { color: palette.textMuted }]}>
+                {t('redesign.levelN', { count: level.number })} · {t('redesign.pointsN', { count: data.points })}
+              </Text>
+              {bar(level.fraction)}
+              <Text style={[styles.small, { color: palette.textMuted }]}>
+                {level.next ? t('redesign.pointsToLevel', { count: level.pointsToNext, level: levelName(level.next.number) }) : t('redesign.highestLevel')}
+              </Text>
+            </View>
+          </View>
+
+          {/* On your picture ------------------------------------------------------ */}
+          <View style={styles.section}>
+            <Text style={[styles.sectionTitle, { color: palette.text }]}>{t('redesign.onYourPicture')}</Text>
+            <View style={styles.slots}>
+              {[0, 1, 2].map((i) => {
+                const b = featured[i];
+                return b ? (
+                  <View key={b.id} style={[styles.slot, { backgroundColor: palette.surface }]}>
+                    <BadgeArt id={b.id} size={52} />
+                    <Text style={[styles.slotName, { color: palette.text }]} numberOfLines={2}>
+                      {name(b.id)}
+                    </Text>
+                    <Pressable
+                      onPress={() => void saveChosen(chosen.filter((x) => x !== b.id))}
+                      accessibilityRole="button"
+                      accessibilityLabel={t('redesign.removeFromPicture')}>
+                      <Text style={[styles.link, { color: palette.tealBright }]}>{t('common.remove')}</Text>
+                    </Pressable>
                   </View>
-                ))}
-              </ThemedView>
+                ) : (
+                  <Pressable
+                    key={`empty${i}`}
+                    onPress={() => setChoosing(true)}
+                    accessibilityRole="button"
+                    style={[styles.slot, styles.slotEmpty, { borderColor: palette.textMuted }]}>
+                    <Text style={[styles.link, { color: palette.text }]}>+ {t('redesign.choose')}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+
+          {tab === 'all' ? (
+            <>
+              {data.closest.length > 0 && (
+                <View style={styles.section}>
+                  <Text style={[styles.sectionTitle, { color: palette.text }]}>{t('redesign.closestToFinish')}</Text>
+                  <View style={[styles.card, { backgroundColor: palette.surface, paddingVertical: 4 }]}>
+                    {data.closest.map((b, i) => (
+                      <Pressable
+                        key={b.id}
+                        onPress={() => setOpen(b)}
+                        accessibilityRole="button"
+                        style={[styles.nearRow, { borderTopColor: i ? palette.hairline : 'transparent' }]}>
+                        <BadgeArt id={b.id} size={46} earned={false} />
+                        <View style={{ flex: 1, gap: 3 }}>
+                          <View style={styles.nearHead}>
+                            <Text style={[styles.nearName, { color: palette.text }]}>{name(b.id)}</Text>
+                            <Text style={[styles.small, { color: palette.textMuted }]}>
+                              {b.current} / {b.goal}
+                            </Text>
+                          </View>
+                          {bar(b.current / b.goal, palette.tealBright)}
+                          <Text style={[styles.small, { color: palette.textMuted }]}>{todoText(b)}</Text>
+                        </View>
+                      </Pressable>
+                    ))}
+                  </View>
+                </View>
+              )}
+
+              <Text style={[styles.count, { color: palette.textMuted }]}>{t('redesign.nOf37', { count: data.earnedCount })}</Text>
+
+              {/* North Star: all 37. */}
+              <View style={[styles.card, styles.northStar, { backgroundColor: palette.surface, borderColor: data.northStar ? palette.accent : palette.hairline }]}>
+                <Seal mark="staff" size={44} />
+                <View style={{ flex: 1, gap: 3 }}>
+                  <Text style={[styles.nearName, { color: palette.text }]}>{t('redesign.northStar')}</Text>
+                  <Text style={[styles.small, { color: palette.textMuted }]}>{t('redesign.collectAll')}</Text>
+                  {bar(data.earnedCount / data.totalCount)}
+                </View>
+                <Text style={[styles.small, { color: palette.text }]}>
+                  {data.earnedCount} / {data.totalCount}
+                </Text>
+              </View>
+
+              {BADGE_GROUPS_V2.map((g) => (
+                <View key={g} style={styles.section}>
+                  <Text style={[styles.sectionTitle, { color: palette.text }]}>{t(GROUP_TITLE[g])}</Text>
+                  <View style={styles.grid}>{data.badges.filter((b) => b.group === g).map(tile)}</View>
+                </View>
+              ))}
             </>
+          ) : (
+            <View style={styles.section}>
+              <Text style={[styles.sectionTitle, { color: palette.text }]}>{t('redesign.yourNBadges', { count: earned.length })}</Text>
+              <View style={styles.grid}>{earned.map(tile)}</View>
+            </View>
           )}
 
-          <ThemedText type="smallBold" style={styles.sectionLabel}>
-            {t('achievements.earnedOf', { earned: data.earnedCount, total: data.totalCount })}
-          </ThemedText>
-
-          {GROUPS.map((group) => (
-            <View key={group} style={styles.group}>
-              <ThemedText type="small" themeColor="textSecondary" style={styles.groupLabel}>
-                {t(`achievements.group.${group}`)}
-              </ThemedText>
-              <View style={styles.grid}>
-                {badges
-                  .filter((badge) => badge.group === group)
-                  .map((badge) => (
-                    <Pressable
-                      key={badge.key}
-                      onPress={() => setOpenBadge(badge)}
-                      accessibilityRole="button"
-                      style={({ pressed }) => [
-                        styles.tile,
-                        { width: tileWidth, backgroundColor: theme.backgroundElement },
-                        // Bronze, silver, gold for a tiered badge (2026-12-20).
-                        badge.earned && { borderColor: badgeMetal(badge) },
-                        pressed && styles.tilePressed,
-                      ]}
-                    >
-                      <View
-                        style={[
-                          styles.tileGlyph,
-                          {
-                            backgroundColor: badge.earned ? badgeMetal(badge) : theme.backgroundSelected,
-                          },
-                        ]}
-                      >
-                        <Ionicons
-                          name={BADGE_ICONS[badge.id]}
-                          size={16}
-                          color={badge.earned ? '#201603' : theme.textSecondary}
-                        />
-                      </View>
-                      <ThemedText
-                        type="small"
-                        style={styles.tileName}
-                        numberOfLines={2}
-                        themeColor={badge.earned ? 'text' : 'textSecondary'}
-                      >
-                        {badgeLabel(t, badge)}
-                      </ThemedText>
-                      <ThemedText type="small" themeColor="textSecondary" style={styles.tileMeta}>
-                        {badge.earned
-                          ? t('achievements.bonus', { points: badge.bonus })
-                          : `${badge.have}/${badge.need}`}
-                      </ThemedText>
-                    </Pressable>
-                  ))}
+          {/* Titles --------------------------------------------------------------- */}
+          <View style={styles.section}>
+            <Text style={[styles.sectionTitle, { color: palette.text }]}>{t('redesign.titles')}</Text>
+            <View style={[styles.card, { backgroundColor: palette.surface, gap: 10 }]}>
+              {isModeratorRole(role) && (
+                <View style={styles.titleRow}>
+                  <Seal mark="ambassador" size={30} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.nearName, { color: palette.text }]}>{role === 'admin' ? t('profile.roleAdmin') : t('redesign.ambassador')}</Text>
+                    <Text style={[styles.small, { color: palette.textMuted }]}>{t('redesign.chosenByTeam')}</Text>
+                  </View>
+                </View>
+              )}
+              <View style={styles.titleRow}>
+                <LevelShield number={level.number} size={30} />
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.nearName, { color: palette.text }]}>{levelName(level.number)}</Text>
+                  <Text style={[styles.small, { color: palette.tealBright }]}>{t('redesign.youAreHere')}</Text>
+                </View>
               </View>
+              {level.next && (
+                <View style={[styles.titleRow, { opacity: 0.55 }]}>
+                  <LevelShield number={level.next.number} size={30} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.nearName, { color: palette.text }]}>{levelName(level.next.number)}</Text>
+                    <Text style={[styles.small, { color: palette.textMuted }]}>{t('redesign.pointsLeft', { count: level.pointsToNext })}</Text>
+                  </View>
+                </View>
+              )}
+            </View>
+          </View>
+
+          {/* How to get points / Levels: folded. ---------------------------------- */}
+          {[
+            {
+              key: 'points',
+              title: t('redesign.howToGetPoints'),
+              open: showPoints,
+              flip: () => setShowPoints((v) => !v),
+              body: POINTS_TABLE.map(([k, v], i) => (
+                <View key={k} style={[styles.tableRow, { borderTopColor: i ? palette.hairline : 'transparent' }]}>
+                  <Text style={[styles.body, { color: palette.text, flex: 1 }]}>{t(k)}</Text>
+                  <Text style={[styles.bodyStrong, { color: palette.accentText }]}>{v}</Text>
+                </View>
+              )),
+            },
+            {
+              key: 'levels',
+              title: t('redesign.levels'),
+              open: showLevels,
+              flip: () => setShowLevels((v) => !v),
+              body: LEVEL_FROM_V2.map((from, i) => (
+                <View key={from} style={[styles.tableRow, { borderTopColor: i ? palette.hairline : 'transparent' }]}>
+                  <Text style={[styles.small, { color: palette.textMuted, width: 18 }]}>{i + 1}</Text>
+                  <LevelShield number={i + 1} size={26} />
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.body, { color: palette.text }]}>{levelName(i + 1)}</Text>
+                    {i + 1 === level.number && <Text style={[styles.small, { color: palette.tealBright }]}>{t('redesign.youAreHere')}</Text>}
+                  </View>
+                  <Text style={[styles.small, { color: palette.textMuted }]}>{from.toLocaleString(i18n.language === 'sv' ? 'sv-SE' : 'en-GB')}</Text>
+                </View>
+              )),
+            },
+          ].map((f) => (
+            <View key={f.key} style={[styles.card, { backgroundColor: palette.surface }]}>
+              <Pressable onPress={f.flip} accessibilityRole="button" accessibilityState={{ expanded: f.open }} style={styles.foldHead}>
+                <Text style={[styles.sectionTitle, { color: palette.text, flex: 1 }]}>{f.title}</Text>
+                {f.open ? <ChevronUpIcon color={palette.tealBright} size={22} /> : <ChevronDownIcon color={palette.tealBright} size={22} />}
+              </Pressable>
+              {f.open ? <View>{f.body}</View> : null}
             </View>
           ))}
 
-          <Disclosure
-            label={t('achievements.howPoints')}
-            open={pointsOpen}
-            onToggle={() => setPointsOpen((was) => !was)}
-            tint={theme.textSecondary}
-          />
-          {pointsOpen && (
-          <ThemedView type="backgroundElement" style={styles.card}>
-            {LINE_ORDER.map((id) => {
-              const entry = lines.find((candidate) => candidate.id === id);
-              if (!entry) return null;
-              return (
-                <View key={id} style={styles.lineRow}>
-                  <ThemedText type="small" style={styles.lineName}>
-                    {t(`achievements.line.${id}`)}
-                  </ThemedText>
-                  <ThemedText type="small" themeColor="textSecondary" style={styles.lineEach}>
-                    {entry.count} × {entry.each}
-                  </ThemedText>
-                  <ThemedText type="smallBold" style={styles.linePoints}>
-                    {entry.points}
-                  </ThemedText>
-                </View>
-              );
-            })}
-            <View style={[styles.lineRow, styles.lineTotal, { borderTopColor: theme.backgroundSelected }]}>
-              <ThemedText type="small" style={styles.lineName}>
-                {t('achievements.fromBadges')}
-              </ThemedText>
-              <ThemedText type="smallBold" style={styles.linePoints}>
-                {data.badgePoints}
-              </ThemedText>
-            </View>
-          </ThemedView>
-          )}
-
-          <Disclosure
-            label={t('achievements.levelsTitle')}
-            open={levelsOpen}
-            onToggle={() => setLevelsOpen((was) => !was)}
-            tint={theme.textSecondary}
-          />
-          {levelsOpen && (
-            <ThemedView type="backgroundElement" style={styles.card}>
-              <View style={[styles.levelRow, styles.levelHeadRow, { borderBottomColor: theme.backgroundSelected }]}>
-                <ThemedText type="small" themeColor="textSecondary" style={styles.levelCol}>
-                  {t('achievements.levelsLevel')}
-                </ThemedText>
-                <ThemedText type="small" themeColor="textSecondary">
-                  {t('achievements.levelsPoints')}
-                </ThemedText>
-              </View>
-              {LEVELS.map((entry, index) => {
-                const here = index + 1 === level.number;
-                return (
-                  <View
-                    key={entry.id}
-                    style={[
-                      styles.levelRow,
-                      here && { backgroundColor: theme.backgroundSelected, borderRadius: Spacing.one },
-                    ]}>
-                    <View style={styles.levelCol}>
-                      <ThemedText type={here ? 'smallBold' : 'small'}>
-                        {t('achievements.levelNumber', { number: index + 1 })} ·{' '}
-                        {t(`achievements.level.${entry.id}`)}
-                      </ThemedText>
-                      {here && (
-                        <ThemedText type="small" style={styles.youAreHere}>
-                          {t('achievements.levelsYouAreHere')}
-                        </ThemedText>
-                      )}
-                    </View>
-                    <ThemedText type={here ? 'smallBold' : 'small'} themeColor={here ? 'text' : 'textSecondary'}>
-                      {entry.from}
-                    </ThemedText>
-                  </View>
-                );
-              })}
-            </ThemedView>
-          )}
-
-          <ThemedText type="small" themeColor="textSecondary" style={styles.footnote}>
-            {t('achievements.footnote')}
-          </ThemedText>
+          <Text style={[styles.small, { color: palette.textMuted }]}>{t('redesign.pointsFootnote')}</Text>
         </ScrollView>
       </SafeAreaView>
 
-      <Modal
-        visible={openBadge !== null}
-        animationType="slide"
-        transparent
-        onRequestClose={() => setOpenBadge(null)}>
-        <SheetRoot>
-          <Pressable style={StyleSheet.absoluteFill} onPress={() => setOpenBadge(null)} />
-          {openBadge && (
-            <ThemedView type="backgroundElement" style={styles.sheet}>
-              <View style={styles.sheetHead}>
-                <View
-                  style={[
-                    styles.tileGlyph,
-                    { backgroundColor: openBadge.earned ? badgeMetal(openBadge) : theme.backgroundSelected },
-                  ]}>
-                  <Ionicons
-                    name={BADGE_ICONS[openBadge.id]}
-                    size={16}
-                    color={openBadge.earned ? '#201603' : theme.textSecondary}
+      {/* One badge ------------------------------------------------------------------ */}
+      <Sheet visible={open !== null} onClose={() => setOpen(null)} title={open ? name(open.id) : ''} onDismissed={handoff.onDismissed}>
+        {open && (
+          <View style={{ alignItems: 'center', gap: 10 }}>
+            <BadgeArt id={open.id} size={120} earned={open.earned} />
+            <Text style={[styles.body, styles.center, { color: palette.text }]}>{t(`badges.${open.id}.desc`)}</Text>
+            <Text style={[styles.bodyStrong, { color: open.earned ? palette.tealBright : palette.textMuted }]}>
+              {open.earned ? t('redesign.done') : t('redesign.nOfM', { count: open.current, total: open.goal })} · {t('redesign.plusPoints', { count: open.points })}
+            </Text>
+            {!open.earned && (
+              <>
+                <View style={{ alignSelf: 'stretch' }}>{bar(open.current / open.goal, palette.tealBright)}</View>
+                <Text style={[styles.small, { color: palette.textMuted }]}>{todoText(open)}</Text>
+              </>
+            )}
+            {open.earned && (
+              <View style={{ alignSelf: 'stretch', marginTop: 6 }}>
+                {chosen.includes(open.id) ? (
+                  <SheetButton
+                    tone="quiet"
+                    label={t('redesign.removeFromPicture')}
+                    onPress={() => {
+                      const b = open;
+                      setOpen(null);
+                      void saveChosen(chosen.filter((x) => x !== b.id));
+                    }}
                   />
-                </View>
-                <ThemedText type="subtitle" style={styles.sheetTitle}>
-                  {badgeLabel(t, openBadge)}
-                </ThemedText>
+                ) : (
+                  <SheetButton
+                    label={t('redesign.showOnPicture')}
+                    onPress={() => {
+                      const b = open;
+                      if (chosen.length < 3) {
+                        setOpen(null);
+                        void saveChosen([...chosen, b.id]);
+                      } else {
+                        handoff.handOff(() => setOpen(null), () => setSwapping(b));
+                      }
+                    }}
+                  />
+                )}
               </View>
+            )}
+          </View>
+        )}
+      </Sheet>
 
-              <ThemedText type="default" themeColor="textSecondary" style={styles.sheetNeed}>
-                {t(`achievements.badge.${openBadge.id}.need`)}
-              </ThemedText>
-
-              {/* The bar is the answer to "how far off am I", which is the
-                  question a name alone could never answer. */}
-              <View style={styles.sheetBarTrack}>
-                <View
-                  style={[
-                    styles.sheetBarFill,
-                    { width: `${Math.round(openBadge.fraction * 100)}%` },
-                  ]}
-                />
-              </View>
-
-              <View style={styles.sheetFoot}>
-                <ThemedText type="small" themeColor="textSecondary">
-                  {openBadge.have}/{openBadge.need}
-                </ThemedText>
-                <ThemedText type="small" themeColor={openBadge.earned ? 'text' : 'textSecondary'}>
-                  {openBadge.earned
-                    ? t('achievements.earnedAlready')
-                    : t('achievements.bonus', { points: openBadge.bonus })}
-                </ThemedText>
-              </View>
-
-              {openBadge.earned && (
-                <Pressable style={styles.pictureButton} onPress={() => togglePicture(openBadge.key)}>
-                  <ThemedText type="smallBold" style={styles.pictureButtonText}>
-                    {onPicture.includes(openBadge.key)
-                      ? t('achievements.removeFromPicture')
-                      : t('achievements.showOnPicture')}
-                  </ThemedText>
-                </Pressable>
-              )}
-
-              <Pressable style={styles.sheetClose} onPress={() => setOpenBadge(null)}>
-                <ThemedText type="smallBold">{t('common.close')}</ThemedText>
+      {/* Choose a badge for an empty slot ------------------------------------------------- */}
+      <Sheet visible={choosing} onClose={() => setChoosing(false)} title={t('redesign.chooseBadge')}>
+        <View style={styles.grid}>
+          {earned
+            .filter((b) => !chosen.includes(b.id))
+            .map((b) => (
+              <Pressable
+                key={b.id}
+                onPress={() => {
+                  setChoosing(false);
+                  void saveChosen([...chosen, b.id]);
+                }}
+                accessibilityRole="button"
+                style={styles.tile}>
+                <BadgeArt id={b.id} size={56} />
+                <Text style={[styles.tileName, { color: palette.text }]} numberOfLines={2}>
+                  {name(b.id)}
+                </Text>
               </Pressable>
-            </ThemedView>
-          )}
-        </SheetRoot>
-      </Modal>
+            ))}
+        </View>
+        {earned.length === 0 && <Text style={[styles.body, { color: palette.textMuted }]}>{t('redesign.noBadgesYet')}</Text>}
+      </Sheet>
 
-      {/* One card per new badge or level. Never open together with the sheet
-          above: iOS puts a second modal behind the first (see ios_two_modals). */}
-      <Modal
-        visible={celebrateKey !== null && openBadge === null}
-        transparent
-        animationType="fade"
-        onRequestClose={closeCelebration}>
-        <View style={styles.celebrateBackdrop}>
-          <Confetti burst={celebrateIndex} />
-          {(celebrateLevel || celebrateBadge) && (
-            <ThemedView type="backgroundElement" style={styles.celebrateCard}>
-              <View
-                style={[
-                  styles.celebrateGlyph,
-                  { backgroundColor: celebrateBadge ? badgeMetal(celebrateBadge) : AMBER },
-                ]}>
-                <Ionicons
-                  name={celebrateBadge ? BADGE_ICONS[celebrateBadge.id] : 'medal'}
-                  size={36}
-                  color="#201603"
-                />
-              </View>
-              <ThemedText type="smallBold" style={styles.celebrateKind}>
-                {celebrateBadge ? t('achievements.celebrateBadge') : t('achievements.celebrateLevel')}
-              </ThemedText>
-              <ThemedText type="subtitle" style={styles.celebrateName}>
-                {celebrateBadge ? badgeLabel(t, celebrateBadge) : t(`achievements.level.${celebrateLevel}`)}
-              </ThemedText>
-              <ThemedText type="default" themeColor="textSecondary" style={styles.celebrateLine}>
-                {celebrateBadge
-                  ? t(`achievements.badge.${celebrateBadge.id}.need`)
-                  : t('achievements.celebrateLevelLine', { level: t(`achievements.level.${celebrateLevel}`) })}
-              </ThemedText>
-              {celebrateBadge && (
-                <ThemedText type="smallBold" style={styles.celebrateBonus}>
-                  {t('achievements.bonus', { points: celebrateBadge.bonus })}
-                </ThemedText>
-              )}
-              {celebrate.length > 1 && (
-                <ThemedText type="small" themeColor="textSecondary">
-                  {t('achievements.celebrateOf', { n: celebrateIndex + 1, total: celebrate.length })}
-                </ThemedText>
-              )}
-              {celebrateBadge && (
-                <Pressable style={styles.pictureButton} onPress={() => togglePicture(celebrateBadge.key)}>
-                  <ThemedText type="smallBold" style={styles.pictureButtonText}>
-                    {onPicture.includes(celebrateBadge.key)
-                      ? t('achievements.removeFromPicture')
-                      : t('achievements.showOnPicture')}
-                  </ThemedText>
-                </Pressable>
-              )}
-              <Pressable style={styles.celebrateNext} onPress={closeCelebration}>
-                <ThemedText type="smallBold" style={styles.celebrateNextText}>
-                  {celebrateIndex + 1 < celebrate.length
-                    ? t('achievements.celebrateNext')
-                    : t('achievements.celebrateClose')}
-                </ThemedText>
-              </Pressable>
-            </ThemedView>
-          )}
+      {/* Replace one of three --------------------------------------------------------------- */}
+      <Sheet visible={swapping !== null} onClose={() => setSwapping(null)} title={t('redesign.whichToReplace')}>
+        {featured.map((b, i) => (
+          <Pressable
+            key={b.id}
+            onPress={() => {
+              const incoming = swapping;
+              setSwapping(null);
+              if (incoming) {
+                void saveChosen(
+                  chosen.map((x) => (x === b.id ? incoming.id : x)),
+                  t('redesign.takesItsPlace', { badge: name(incoming.id) })
+                );
+              }
+            }}
+            accessibilityRole="button"
+            style={[styles.swapRow, { borderTopColor: i ? palette.hairline : 'transparent' }]}>
+            <BadgeArt id={b.id} size={44} />
+            <Text style={[styles.nearName, { color: palette.text, flex: 1 }]}>{name(b.id)}</Text>
+          </Pressable>
+        ))}
+      </Sheet>
+
+      {/* New since last time ----------------------------------------------------------------- */}
+      <Modal visible={current !== null && open === null} transparent animationType="fade" onRequestClose={doneCelebrating}>
+        <View style={[styles.celebrateBackdrop, { backgroundColor: palette.dialogScrim }]}>
+          <Confetti burst={celebrate.length} />
+          <View style={[styles.celebrateCard, { backgroundColor: palette.dialog }]}>
+            <Pressable onPress={doneCelebrating} accessibilityRole="button" accessibilityLabel={t('redesign.close')} style={styles.celebrateClose}>
+              <CloseIcon color={palette.textMuted} size={20} />
+            </Pressable>
+            {current === 'northStar' ? (
+              <>
+                <Seal mark="staff" size={96} />
+                <Text style={[styles.celebrateTitle, { color: palette.text }]}>{t('redesign.youAreNorthStar')}</Text>
+                <Text style={[styles.body, styles.center, { color: palette.textMuted }]}>{t('redesign.collectedAll')}</Text>
+                <Text style={[styles.body, styles.center, { color: palette.textMuted }]}>{t('redesign.veryFew')}</Text>
+              </>
+            ) : current?.startsWith('level:') ? (
+              <>
+                <LevelShield number={Number(current.slice(6))} size={90} />
+                <Text style={[styles.celebrateTitle, { color: palette.text }]}>{levelName(Number(current.slice(6)))}</Text>
+                <Text style={[styles.body, styles.center, { color: palette.textMuted }]}>
+                  {Number(current.slice(6)) === 10 ? t('redesign.highestLevel') : t('redesign.levelNof10', { count: Number(current.slice(6)) })}
+                </Text>
+              </>
+            ) : celebrateBadge ? (
+              <>
+                <BadgeArt id={celebrateBadge.id} size={110} />
+                <Text style={[styles.celebrateTitle, { color: palette.text }]}>{name(celebrateBadge.id)}</Text>
+                <Text style={[styles.body, styles.center, { color: palette.textMuted }]}>{t(`badges.${celebrateBadge.id}.desc`)}</Text>
+                <Text style={[styles.bodyStrong, { color: palette.accentText }]}>{t('redesign.plusPoints', { count: celebrateBadge.points })}</Text>
+              </>
+            ) : null}
+            <View style={{ alignSelf: 'stretch', marginTop: 8 }}>
+              <SheetButton label={t('redesign.ok')} onPress={doneCelebrating} />
+            </View>
+          </View>
         </View>
       </Modal>
-    </ThemedView>
+
+      <Toast message={toast} onHide={hideToast} />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
-  celebrateBackdrop: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: Spacing.four,
-    backgroundColor: 'rgba(0,0,0,0.55)',
-  },
-  celebrateCard: {
-    width: '100%',
-    maxWidth: 360,
-    borderRadius: Spacing.three,
-    padding: Spacing.four,
-    alignItems: 'center',
-    gap: Spacing.two,
-    borderWidth: 1.5,
-    borderColor: AMBER,
-  },
-  celebrateGlyph: {
-    width: 76,
-    height: 76,
-    borderRadius: 38,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: Spacing.one,
-  },
-  celebrateKind: { color: AMBER },
-  celebrateName: { textAlign: 'center', fontSize: 24, lineHeight: 30 },
-  celebrateLine: { textAlign: 'center' },
-  celebrateBonus: { color: AMBER },
-  celebrateNext: {
-    marginTop: Spacing.two,
-    alignSelf: 'stretch',
-    alignItems: 'center',
-    paddingVertical: Spacing.two,
-    borderRadius: Spacing.two,
-    backgroundColor: AMBER,
-  },
-  celebrateNextText: { color: '#201603' },
-  pictureButton: {
-    alignSelf: 'stretch',
-    alignItems: 'center',
-    paddingVertical: Spacing.two,
-    borderRadius: Spacing.two,
-    borderWidth: 1,
-    borderColor: AMBER,
-    marginTop: Spacing.two,
-  },
-  pictureButtonText: { color: AMBER },
-  safeArea: {
-    flex: 1,
-    width: '100%',
-    maxWidth: MaxContentWidth,
-    alignSelf: 'center',
-  },
-  content: {
-    paddingHorizontal: Spacing.three,
-    paddingBottom: Spacing.four * 2,
-    gap: Spacing.two,
-  },
-  spinner: { marginTop: Spacing.four },
-  notice: {
-    marginTop: Spacing.four,
-    paddingHorizontal: Spacing.three,
-    textAlign: 'center',
-  },
-  card: {
-    borderRadius: Spacing.two,
-    padding: Spacing.three,
-    gap: Spacing.two,
-  },
-  levelHead: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
-  },
-  medal: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
-    backgroundColor: AMBER,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  levelText: { flex: 1 },
-  levelName: { fontSize: 16, lineHeight: 21 },
-  pointsBlock: { alignItems: 'flex-end' },
-  pointsValue: {
-    fontSize: 22,
-    lineHeight: 26,
-    fontWeight: '700',
-    color: AMBER,
-  },
-  barTrack: {
-    width: '100%',
-    borderRadius: 99,
-    overflow: 'hidden',
-  },
-  barFill: {
-    borderRadius: 99,
-    backgroundColor: AMBER,
-  },
-  sectionLabel: {
-    marginTop: Spacing.two,
-    fontSize: 15,
-    lineHeight: 20,
-  },
-  nearRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
-  },
-  nearGlyph: {
-    width: 28,
-    height: 28,
-    borderRadius: Spacing.one,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  nearGrow: { flex: 1, gap: 4 },
-  nearName: { fontWeight: '600' },
-  nearNeed: { fontSize: 11, lineHeight: 15 },
-  nearCount: { minWidth: 44, textAlign: 'right' },
-  group: { gap: Spacing.one },
-  groupLabel: { marginTop: Spacing.one },
-  grid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: Spacing.two,
-  },
-  tile: {
-    borderRadius: Spacing.two,
-    paddingVertical: Spacing.two,
-    paddingHorizontal: Spacing.one,
-    alignItems: 'center',
-    gap: 5,
-    borderWidth: 1,
-    borderColor: 'transparent',
-  },
-  tilePressed: { opacity: 0.6 },
-  disclosure: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: Spacing.two,
-    marginTop: Spacing.three,
-  },
-  levelRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: Spacing.two,
-    paddingVertical: Spacing.one + 2,
-    paddingHorizontal: Spacing.one,
-  },
-  levelHeadRow: { borderBottomWidth: StyleSheet.hairlineWidth, marginBottom: Spacing.half },
-  levelCol: { flex: 1 },
-  youAreHere: { color: AMBER, marginTop: 1 },
-  sheet: {
-    borderTopLeftRadius: Spacing.three,
-    borderTopRightRadius: Spacing.three,
-    padding: Spacing.four,
-    gap: Spacing.three,
-  },
-  sheetHead: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
-  sheetTitle: { flex: 1 },
-  sheetNeed: { lineHeight: 21 },
-  /* Same track the "closest to done" rows use, so one badge does not look
-     like a different kind of thing in two places on one screen. */
-  sheetBarTrack: { height: 6, borderRadius: 3, backgroundColor: 'rgba(127,127,127,0.25)', overflow: 'hidden' },
-  sheetBarFill: { height: '100%', borderRadius: 3, backgroundColor: AMBER },
-  sheetFoot: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  sheetClose: { alignSelf: 'flex-end', paddingVertical: Spacing.two, paddingHorizontal: Spacing.three },
-  tileGlyph: {
-    width: 30,
-    height: 30,
-    borderRadius: Spacing.one,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  tileName: {
-    textAlign: 'center',
-    fontSize: 11,
-    lineHeight: 14,
-  },
-  tileMeta: { fontSize: 10, lineHeight: 13 },
-  lineRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
-  },
-  lineName: { flex: 1 },
-  lineEach: { minWidth: 52, textAlign: 'right' },
-  linePoints: { minWidth: 40, textAlign: 'right', color: AMBER },
-  lineTotal: {
-    borderTopWidth: 1,
-    paddingTop: Spacing.two,
-    marginTop: Spacing.one,
-  },
-  footnote: {
-    marginTop: Spacing.two,
-    fontSize: 12,
-    lineHeight: 17,
-  },
+  screen: { flex: 1 },
+  content: { padding: 16, gap: 18, paddingBottom: 32 },
+  segment: { flexDirection: 'row', borderRadius: 12, padding: 3, gap: 3 },
+  segmentItem: { flex: 1, height: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  segmentText: { fontSize: 14, fontFamily: Fonts.semibold },
+  card: { borderRadius: 18, padding: 16 },
+  levelCard: { flexDirection: 'row', alignItems: 'center', gap: 16 },
+  levelName: { fontSize: 18, lineHeight: 24, fontFamily: Fonts.bold },
+  bar: { height: 6, borderRadius: 3, overflow: 'hidden' },
+  barFill: { height: '100%', borderRadius: 3 },
+  section: { gap: 10 },
+  sectionTitle: { fontSize: 17, lineHeight: 24, fontFamily: Fonts.bold },
+  slots: { flexDirection: 'row', gap: 10 },
+  slot: { flex: 1, minHeight: 138, borderRadius: 16, padding: 10, alignItems: 'center', justifyContent: 'center', gap: 6 },
+  slotEmpty: { borderWidth: 1.5, borderStyle: 'dashed' },
+  slotName: { fontSize: 13, lineHeight: 17, fontFamily: Fonts.semibold, textAlign: 'center' },
+  link: { fontSize: 14, fontFamily: Fonts.semibold },
+  nearRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, borderTopWidth: 1 },
+  nearHead: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
+  nearName: { fontSize: 15, fontFamily: Fonts.semibold },
+  count: { fontSize: 14, fontFamily: Fonts.semibold },
+  northStar: { flexDirection: 'row', alignItems: 'center', gap: 14, borderWidth: 1.5 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', rowGap: 16 },
+  tile: { width: '33.33%', alignItems: 'center', gap: 5, paddingHorizontal: 4 },
+  tileName: { fontSize: 13, lineHeight: 17, fontFamily: Fonts.semibold, textAlign: 'center' },
+  tileCount: { fontSize: 12, fontFamily: Fonts.regular },
+  titleRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  foldHead: { flexDirection: 'row', alignItems: 'center', minHeight: 30 },
+  tableRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, borderTopWidth: 1 },
+  swapRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, borderTopWidth: 1 },
+  body: { fontSize: 15, lineHeight: 21, fontFamily: Fonts.regular },
+  bodyStrong: { fontSize: 15, lineHeight: 21, fontFamily: Fonts.semibold },
+  small: { fontSize: 13, lineHeight: 18, fontFamily: Fonts.regular },
+  center: { textAlign: 'center' },
+  celebrateBackdrop: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 28 },
+  celebrateCard: { width: '100%', borderRadius: 22, padding: 22, alignItems: 'center', gap: 8 },
+  celebrateClose: { position: 'absolute', right: 6, top: 6, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  celebrateTitle: { fontSize: 22, lineHeight: 28, fontFamily: Fonts.bold, textAlign: 'center' },
 });
