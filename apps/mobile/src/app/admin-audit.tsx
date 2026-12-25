@@ -2,166 +2,168 @@ import {
   describeLocationEdit,
   fetchModerationActions,
   fetchProfile,
-  isModeratorRole,
   type ModerationAction,
   type UserRole,
 } from '@locastar/shared';
-import { Ionicons } from '@expo/vector-icons';
-import { useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Stack, useFocusEffect } from 'expo-router';
+import type { TFunction } from 'i18next';
+import { useCallback, useState, type ReactNode } from 'react';
+import { Trans, useTranslation } from 'react-i18next';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { MaxContentWidth, Spacing } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
+import { ClockIcon, FlagIcon, PencilIcon, PersonIcon, SearchIcon, TrashIcon } from '@/components/redesign/icons';
+import { Fonts } from '@/constants/design';
+import { usePalette } from '@/hooks/use-palette';
 import { useAuth } from '@/lib/auth-context';
 import { supabase } from '@/lib/supabase';
 
-const ACTION_LABELS: Record<string, string> = {
-  location_status_changed: 'Location status changed',
-  review_status_changed: 'Review status changed',
-  ban_issued: 'Ban issued',
-  ban_reviewed: 'Ban reviewed',
-  role_changed: 'Role changed',
-  role_invited: 'Invited to a role',
-  role_invitation_withdrawn: 'Role invitation withdrawn',
-  role_invitation_declined: 'Role invitation declined',
-  report_resolved: 'Report resolved',
-  warning_issued: 'Warning issued',
-  photo_deleted: 'Photo taken down',
-  photo_removal_changed: 'Photo visibility changed',
-  list_deleted: 'List deleted',
-  location_deleted: 'Place deleted',
-  location_edited: 'Place edited',
-};
-
-const ACTION_COLORS: Record<string, string> = {
-  ban_issued: '#E05252',
-  ban_reviewed: '#E8A93B',
-  role_changed: '#4C8FE8',
-  role_invited: '#4C8FE8',
-  role_invitation_withdrawn: '#4C8FE8',
-  role_invitation_declined: '#4C8FE8',
-  warning_issued: '#E8A93B',
-  location_status_changed: '#C34CE8',
-  review_status_changed: '#C34CE8',
-  report_resolved: '#4CD37A',
-  photo_deleted: '#C34CE8',
-  photo_removal_changed: '#C34CE8',
-  list_deleted: '#C34CE8',
-  // Red, like a ban: the one takedown with no undo.
-  location_deleted: '#E05252',
-  location_edited: '#3AB7B0',
-};
-
 /*
- * The groups the chips filter by.
+ * The moderation log (mockup: AdminLog, AdminLogFull).
  *
- * Fewer than there are action types on purpose: somebody scanning this wants
- * "what got taken down" or "what happened to people", not a checkbox per
- * database enum.
+ * Admins only. 0187 decided that only admins may see what an ambassador did,
+ * and the redesign follows it through: the hub no longer offers this screen to
+ * an ambassador, and the screen refuses one too.
+ *
+ * Every entry is a sentence — "Sam01 edited Flottsbro" — built here from the
+ * parts the log stores, so it reads in Swedish as well as English. The raw
+ * values (old and new field contents, file paths) sit under Technical details,
+ * where they are there for anyone who needs them and in nobody's way.
  */
-const FILTERS: { key: string; label: string; actions: string[] }[] = [
-  { key: 'all', label: 'All', actions: [] },
-  { key: 'takedowns', label: 'Takedowns', actions: ['location_status_changed', 'review_status_changed', 'photo_deleted', 'location_deleted'] },
-  { key: 'reports', label: 'Reports', actions: ['report_resolved'] },
-  { key: 'people', label: 'People', actions: ['ban_issued', 'ban_reviewed', 'warning_issued', 'role_changed', 'role_invited', 'role_invitation_withdrawn', 'role_invitation_declined'] },
-  { key: 'edits', label: 'Edits', actions: ['location_edited'] },
-];
 
-/** What the entry is about, in words rather than a table name. */
-const TARGET_LABELS: Record<string, string> = {
-  review: 'a review',
-  location: 'a place',
-  review_report: 'a report about a review',
-  location_report: 'a report about a place',
-  profile: 'an account',
-  user: 'an account',
-  review_photo: 'a photo on a review',
-  location_photo: 'a photo on a place',
-  user_ban: 'a ban',
-  user_warning: 'a warning',
+type Kind = 'edit' | 'gone' | 'rep' | 'ppl' | 'auto';
+type Filter = 'all' | 'gone' | 'rep' | 'ppl' | 'edit';
+
+type Entry = {
+  id: string;
+  kind: Kind;
+  key: string;
+  values: Record<string, string>;
+  lines: string[];
+  when: string;
+  tech: string[];
+  day: string;
+  search: string;
 };
 
-function roleLabel(role: UserRole | null): string {
-  if (role === 'admin') return 'Admin';
-  if (role === 'superuser') return 'Ambassador';
-  return 'User';
-}
+const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v : null);
 
-// The decision a moderator recorded when resolving a report.
-const RESOLUTION_LABELS: Record<string, string> = {
-  dismissed: 'Dismissed the report',
-  warned: 'Warned the author',
-  hidden: 'Hid the content',
-  removed: 'Removed the content',
-};
+/** Turns one log row into what the screen shows. */
+function describe(e: ModerationAction, t: TFunction, locale: string): Omit<Entry, 'day' | 'search' | 'when'> {
+  const d = e.detail ?? {};
+  const auto = e.actorRole === null;
+  const actor = e.actorName;
+  const place = e.about.place ?? str(d.name) ?? t('redesign.logGone');
+  const person = e.about.person ?? t('redesign.lgSomeone');
+  const quoted = (v: unknown) => (str(v) ? [t('redesign.quoted', { text: str(v) })] : []);
+  const base = { id: e.id, values: { actor, place, person, name: str(d.name) ?? t('redesign.lgAList') }, lines: [] as string[], tech: [] as string[] };
+  const to = str(d.to);
 
-const DETAIL_LABELS: Record<string, string> = {
-  action: 'Action',
-  author: 'Posted by',
-  note: 'Reason given',
-  reason: 'Reason given',
-  status: 'Status',
-  expires_at: 'Expires',
-};
-
-function formatDetailValue(key: string, value: unknown, names: Record<string, string>): string {
-  // The log stores ids so an entry keeps its meaning when a name changes; the
-  // name is what a person can actually act on, so it is shown instead.
-  const named = names[String(value)];
-  if (named) return named;
-  if (key === 'action') return RESOLUTION_LABELS[String(value)] ?? String(value);
-  // Quote free text so it reads as someone's words rather than a field value.
-  if (key === 'note' || key === 'reason') return `“${String(value)}”`;
-  return String(value);
-}
-
-/** Renders the jsonb detail as "from → to" where present, else labelled lines. */
-function detailLines(detail: Record<string, unknown> | null, names: Record<string, string>): string[] {
-  if (!detail) return [];
-  const lines: string[] = [];
-  if (detail.from !== undefined || detail.to !== undefined) {
-    lines.push(`${String(detail.from ?? '—')} → ${String(detail.to ?? '—')}`);
+  switch (e.action) {
+    case 'location_edited': {
+      const fields = Object.keys((d.changes as Record<string, unknown> | undefined) ?? {});
+      const labels = [...new Set(fields.map((f) => t(`redesign.lgf_${f}`, { defaultValue: f.replace(/_/g, ' ') })))];
+      return { ...base, kind: 'edit', key: 'lgEdited', lines: labels.map((field) => t('redesign.logChanged', { field })), tech: describeLocationEdit(d) };
+    }
+    case 'location_status_changed':
+      if (to === 'past') return { ...base, kind: 'auto', key: 'lgEnded' };
+      if (to === 'flagged') return { ...base, kind: 'gone', key: 'lgHidPlace' };
+      if (to === 'removed') return { ...base, kind: 'gone', key: 'lgRemovedPlace' };
+      if (to === 'active') return { ...base, kind: 'gone', key: 'lgShowedPlace' };
+      return { ...base, kind: 'edit', key: 'lgPlaceChanged' };
+    case 'location_removed':
+      return {
+        ...base,
+        kind: 'gone',
+        key: 'lgRemovedPlace',
+        lines: [...(str(d.reason) ? [t(`redesign.reason_${d.reason}`, { defaultValue: String(d.reason) })] : []), ...quoted(d.note)],
+      };
+    case 'location_restored':
+      return { ...base, kind: 'gone', key: 'lgRestoredPlace' };
+    case 'location_deleted':
+      return {
+        ...base,
+        values: { ...base.values, place: str(d.name) ?? place },
+        kind: 'gone',
+        key: 'lgDeletedPlace',
+        lines: quoted(d.note ?? d.reason),
+        tech: [t('redesign.logDeletedFacts', { city: str(d.city) ?? '—', reviews: String(d.reviews ?? 0) })],
+      };
+    case 'review_status_changed':
+      return { ...base, kind: 'gone', key: to === 'visible' ? 'lgShowedReview' : to === 'removed' ? 'lgRemovedReview' : 'lgHidReview' };
+    case 'report_resolved': {
+      const keys: Record<string, string> = {
+        dismissed: 'lgReportDismissed',
+        warned: 'lgReportWarned',
+        hidden: 'lgReportHidden',
+        removed: 'lgReportRemoved',
+        fixed: 'lgReportFixed',
+      };
+      return { ...base, kind: 'rep', key: keys[String(d.action)] ?? 'lgReportOther', lines: quoted(d.note) };
+    }
+    case 'photo_deleted':
+      return { ...base, kind: 'gone', key: 'lgPhotoRemoved', tech: str(d.storage_path) ? [t('redesign.logFile', { path: d.storage_path })] : [] };
+    case 'photo_removal_changed':
+      return {
+        ...base,
+        kind: 'gone',
+        key: to === 'visible' ? 'lgPhotoShown' : 'lgPhotoHidden',
+        tech: str(d.storage_path) ? [t('redesign.logFile', { path: d.storage_path })] : [],
+      };
+    case 'ban_issued': {
+      const until = str(d.expires_at)
+        ? t('redesign.logUntil', { date: new Date(String(d.expires_at)).toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' }) })
+        : t('redesign.lifetime');
+      return { ...base, kind: 'ppl', key: d.status === 'pending' ? 'lgSuggestedBan' : 'lgBanned', lines: [...quoted(d.reason), until] };
+    }
+    case 'ban_reviewed':
+      return {
+        ...base,
+        kind: 'ppl',
+        key: to === 'active' ? 'lgBanApproved' : to === 'reversed' ? 'lgBanTurnedDown' : 'lgBanLifted',
+        lines: quoted(d.note),
+      };
+    case 'warning_issued':
+      return { ...base, kind: 'ppl', key: 'lgWarned', lines: quoted(d.reason) };
+    case 'role_changed':
+      if (to === 'superuser') return { ...base, kind: 'ppl', key: 'lgNowAmbassador' };
+      if (d.from === 'superuser' && to === 'user') return { ...base, kind: 'ppl', key: actor === person ? 'lgSteppedDown' : 'lgRemovedAmbassador' };
+      return { ...base, kind: 'ppl', key: 'lgRoleChanged' };
+    case 'role_invited':
+      return { ...base, kind: 'ppl', key: 'lgInvited' };
+    case 'role_invitation_withdrawn':
+      return { ...base, kind: 'ppl', key: 'lgWithdrew' };
+    case 'role_invitation_declined':
+      return { ...base, kind: 'ppl', key: 'lgDeclined' };
+    case 'list_removed':
+      return { ...base, kind: 'gone', key: 'lgListRemoved', lines: quoted(d.note) };
+    case 'list_restored':
+      return { ...base, kind: 'gone', key: 'lgListRestored' };
+    case 'list_deleted':
+      return { ...base, kind: 'gone', key: 'lgListDeleted' };
+    case 'organisation_created':
+      return { ...base, kind: 'edit', key: 'lgOrgCreated' };
+    case 'review_reply_saved':
+    case 'review_reply_removed':
+      return { ...base, kind: 'edit', key: 'lgReplyChanged' };
+    default:
+      if (e.action.startsWith('organisation_')) return { ...base, kind: 'edit', key: 'lgOrgChanged' };
+      return { ...base, kind: auto ? 'auto' : 'edit', key: 'lgOther', values: { ...base.values, action: e.action.replace(/_/g, ' ') } };
   }
-  for (const [key, value] of Object.entries(detail)) {
-    if (key === 'from' || key === 'to' || value === null || value === undefined) continue;
-    if (key.endsWith('_id')) continue;
-    // Every field an edit touched, old value to new, rather than "[object Object]".
-    if (key === 'changes') continue;
-    const label = DETAIL_LABELS[key] ?? key.replace(/_/g, ' ');
-    lines.push(`${label}: ${formatDetailValue(key, value, names)}`);
-  }
-  lines.push(...describeLocationEdit(detail));
-  return lines;
-}
-
-/** Everything about an entry that somebody might search for, lower-cased. */
-function searchableText(entry: ModerationAction): string {
-  return [
-    entry.actorName,
-    ACTION_LABELS[entry.action] ?? entry.action,
-    TARGET_LABELS[entry.targetType] ?? entry.targetType,
-    entry.subject ?? '',
-    ...detailLines(entry.detail, entry.names),
-  ]
-    .join(' ')
-    .toLowerCase();
 }
 
 export default function AdminAuditScreen() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { session } = useAuth();
+  const palette = usePalette();
   const [actions, setActions] = useState<ModerationAction[]>([]);
   const [myRole, setMyRole] = useState<UserRole>('user');
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
   const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState('all');
-  const theme = useTheme();
+  const [filter, setFilter] = useState<Filter>('all');
+  const [openTech, setOpenTech] = useState<string | null>(null);
+  const [now, setNow] = useState(0);
 
   const reload = useCallback(() => {
     if (!session) return;
@@ -171,11 +173,12 @@ export default function AdminAuditScreen() {
       .then(([profile, rows]) => {
         setMyRole(profile.role);
         setActions(rows);
+        setNow(Date.now());
       })
       .catch((err) => {
         /*
          * Two false statements came out of swallowing this. "Nothing logged" to
-         * a moderator checking what happened is one; they read it and move on.
+         * an admin checking what happened is one; they read it and move on.
          * The other is worse: the profile fetch is in the same Promise.all, so
          * losing it left myRole at its 'user' default and the screen told an
          * actual admin they do not have access to this page.
@@ -189,154 +192,175 @@ export default function AdminAuditScreen() {
   useFocusEffect(useCallback(() => reload(), [reload]));
 
   // !loadFailed: not knowing the role is not the same as knowing it is too low.
-  if (!session || (!loading && !loadFailed && !isModeratorRole(myRole))) {
+  if (!session || (!loading && !loadFailed && myRole !== 'admin')) {
     return (
-      <ThemedView style={styles.container}>
-        <SafeAreaView style={styles.safeArea} edges={['bottom']}>
-          <ThemedText type="default" themeColor="textSecondary" style={styles.emptyText}>
-            {t('admin.noAccess')}
-          </ThemedText>
-        </SafeAreaView>
-      </ThemedView>
+      <View style={[styles.screen, { backgroundColor: palette.background }]}>
+        <Stack.Screen options={{ headerTitle: t('redesign.moderationLog') }} />
+        <Text style={[styles.body, styles.center, { color: palette.textMuted, marginTop: 40 }]}>{t('admin.noAccess')}</Text>
+      </View>
     );
   }
 
-  const trimmed = query.trim().toLowerCase();
-  const active = FILTERS.find((f) => f.key === filter) ?? FILTERS[0];
-  const visible = actions
-    .filter((entry) => active.actions.length === 0 || active.actions.includes(entry.action))
-    .filter((entry) => !trimmed || searchableText(entry).includes(trimmed));
+  const locale = i18n.language === 'sv' ? 'sv-SE' : 'en-GB';
+  const dayOf = (iso: string) => {
+    const d = new Date(iso);
+    const today = new Date(now);
+    const yesterday = new Date(now - 86400000);
+    if (d.toDateString() === today.toDateString()) return t('redesign.todayLabel');
+    if (d.toDateString() === yesterday.toDateString()) return t('redesign.logYesterday');
+    return d.toLocaleDateString(locale, { day: 'numeric', month: 'long', ...(d.getFullYear() !== today.getFullYear() ? { year: 'numeric' } : {}) });
+  };
+  const roleWord = (role: UserRole | null) =>
+    role === 'admin' ? t('redesign.admin') : role === 'superuser' ? t('redesign.ambassador') : null;
+
+  const entries: Entry[] = actions.map((a) => {
+    const e = describe(a, t, locale);
+    const time = new Date(a.createdAt).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
+    const who = e.kind === 'auto' && a.actorRole === null ? t('redesign.logAuto') : roleWord(a.actorRole);
+    const changes = e.kind === 'edit' && e.lines.length > 1 ? t('redesign.logChanges', { count: e.lines.length }) : null;
+    const sentence = t(`redesign.${e.key}`, e.values).replace(/<\/?b>/g, '');
+    return {
+      ...e,
+      when: [time, who, changes].filter(Boolean).join(' · '),
+      day: dayOf(a.createdAt),
+      search: [sentence, ...e.lines, ...e.tech].join(' ').toLowerCase(),
+    };
+  });
+
+  const q = query.trim().toLowerCase();
+  const visible = entries.filter((e) => (filter === 'all' || e.kind === filter) && (!q || e.search.includes(q)));
+  const days = [...new Set(visible.map((e) => e.day))];
+
+  const filters: { key: Filter; label: string }[] = [
+    { key: 'all', label: t('redesign.logAll') },
+    { key: 'gone', label: t('redesign.logRemoved') },
+    { key: 'rep', label: t('redesign.logReports') },
+    { key: 'ppl', label: t('redesign.logPeople') },
+    { key: 'edit', label: t('redesign.logEdits') },
+  ];
+
+  const icon = (kind: Kind): ReactNode => {
+    const c = palette.textMuted;
+    if (kind === 'edit') return <PencilIcon color={c} size={18} />;
+    if (kind === 'gone') return <TrashIcon color={palette.dangerText} size={18} />;
+    if (kind === 'rep') return <FlagIcon color={c} size={18} />;
+    if (kind === 'ppl') return <PersonIcon color={c} size={18} />;
+    return <ClockIcon color={c} size={18} />;
+  };
+  const bold = <Text style={{ fontFamily: Fonts.bold }} />;
 
   return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea} edges={['bottom']}>
-        {loading ? (
-          <ActivityIndicator style={styles.loadingIndicator} />
-        ) : (
-          <ScrollView contentContainerStyle={styles.content}>
-            <ThemedText type="small" themeColor="textSecondary">
-              {myRole === 'admin'
-                ? 'Every moderation action taken in the app, newest first.'
-                : 'Your own moderation actions, newest first. Admins can see everyone’s.'}
-            </ThemedText>
-
-            <View style={[styles.searchBar, { borderColor: theme.fieldBorder }]}>
-              <Ionicons name="search" size={16} color={theme.textSecondary} />
-              <TextInput
-                value={query}
-                onChangeText={setQuery}
-                placeholder={t('admin.searchLog')}
-                placeholderTextColor={theme.textSecondary}
-                autoCapitalize="none"
-                autoCorrect={false}
-                style={[styles.searchInput, { color: theme.text }]}
-              />
-            </View>
-
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              style={styles.filterScroll}
-              contentContainerStyle={styles.filterRow}>
-              {FILTERS.map((option) => (
+    <View style={[styles.screen, { backgroundColor: palette.background }]}>
+      <Stack.Screen options={{ headerTitle: t('redesign.moderationLog') }} />
+      <SafeAreaView edges={['bottom']} style={styles.screen}>
+        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+          <Text style={[styles.body, { color: palette.textMuted }]}>{t('redesign.logIntro')}</Text>
+          <View style={[styles.search, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+            <SearchIcon color={palette.textMuted} size={19} />
+            <TextInput
+              value={query}
+              onChangeText={setQuery}
+              placeholder={t('redesign.logSearch')}
+              placeholderTextColor={palette.textMuted}
+              autoCapitalize="none"
+              autoCorrect={false}
+              accessibilityLabel={t('redesign.logSearch')}
+              style={[styles.searchInput, { color: palette.text }]}
+            />
+          </View>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips} style={{ flexGrow: 0 }}>
+            {filters.map((f) => {
+              const on = f.key === filter;
+              return (
                 <Pressable
-                  key={option.key}
-                  onPress={() => setFilter(option.key)}
-                  style={[
-                    styles.filterChip,
-                    { borderColor: theme.fieldBorder },
-                    filter === option.key && styles.filterChipActive,
-                  ]}>
-                  <ThemedText type="small" style={filter === option.key ? styles.filterChipTextActive : undefined}>
-                    {option.label}
-                  </ThemedText>
+                  key={f.key}
+                  onPress={() => setFilter(f.key)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: on }}
+                  style={[styles.chip, { backgroundColor: on ? palette.border : palette.surfaceMuted }]}>
+                  <Text style={[styles.chipText, { color: on ? palette.text : palette.textMuted }]}>{f.label}</Text>
                 </Pressable>
-              ))}
-            </ScrollView>
-
-            {loadFailed ? (
-              <ThemedText type="small" themeColor="textSecondary" style={styles.emptyText}>
-                {t('common.somethingWentWrong')}
-              </ThemedText>
-            ) : actions.length === 0 ? (
-              <ThemedText type="small" themeColor="textSecondary" style={styles.emptyText}>
-                {t('admin.nothingLogged')}
-              </ThemedText>
-            ) : visible.length === 0 ? (
-              <ThemedText type="small" themeColor="textSecondary" style={styles.emptyText}>
-                {t('admin.noLogMatch')}
-              </ThemedText>
-            ) : (
-              visible.map((entry) => (
-                <ThemedView key={entry.id} type="backgroundElement" style={styles.card}>
-                  <View style={styles.cardHeader}>
-                    <ThemedText type="smallBold" style={{ color: ACTION_COLORS[entry.action] ?? undefined }}>
-                      {ACTION_LABELS[entry.action] ?? entry.action}
-                    </ThemedText>
-                    <ThemedText type="small" themeColor="textSecondary">
-                      {new Date(entry.createdAt).toLocaleString()}
-                    </ThemedText>
-                  </View>
-                  <ThemedText type="small" style={styles.detailLine}>
-                    {entry.subject ?? `${TARGET_LABELS[entry.targetType] ?? entry.targetType} (no longer exists)`}
-                  </ThemedText>
-                  <ThemedText type="small" themeColor="textSecondary">
-                    {entry.actorName} · {roleLabel(entry.actorRole)}
-                  </ThemedText>
-                  {detailLines(entry.detail, entry.names).map((line, index) => (
-                    <ThemedText key={index} type="small" style={styles.detailLine}>
-                      {line}
-                    </ThemedText>
-                  ))}
-                </ThemedView>
-              ))
-            )}
+              );
+            })}
           </ScrollView>
-        )}
+
+          {loading && actions.length === 0 ? (
+            <ActivityIndicator color={palette.textMuted} style={{ marginTop: 24 }} />
+          ) : loadFailed ? (
+            <Text style={[styles.body, styles.center, { color: palette.textMuted }]}>{t('common.somethingWentWrong')}</Text>
+          ) : actions.length === 0 ? (
+            <Text style={[styles.body, styles.center, { color: palette.textMuted }]}>{t('redesign.logEmpty')}</Text>
+          ) : visible.length === 0 ? (
+            <Text style={[styles.body, styles.center, { color: palette.textMuted }]}>{t('redesign.logNothing')}</Text>
+          ) : (
+            days.map((day) => (
+              <View key={day} style={{ gap: 8 }}>
+                <Text style={[styles.groupTitle, { color: palette.textMuted }]}>{day}</Text>
+                <View style={[styles.card, { backgroundColor: palette.surface }]}>
+                  {visible
+                    .filter((e) => e.day === day)
+                    .map((e, i) => {
+                      const open = openTech === e.id;
+                      return (
+                        <View key={e.id} style={[styles.entry, { borderTopColor: i ? palette.hairline : 'transparent' }]}>
+                          <View style={[styles.iconBox, { backgroundColor: palette.surfaceMuted }]}>{icon(e.kind)}</View>
+                          <View style={{ flex: 1, gap: 3 }}>
+                            <Text style={[styles.sentence, { color: palette.text }]}>
+                              <Trans i18nKey={`redesign.${e.key}`} values={e.values} components={{ b: bold }} />
+                            </Text>
+                            {e.lines.map((line, j) => (
+                              <Text key={j} style={[styles.small, { color: palette.text }]}>
+                                {line}
+                              </Text>
+                            ))}
+                            <Text style={[styles.small, { color: palette.textMuted }]}>{e.when}</Text>
+                            {e.tech.length > 0 && (
+                              <Pressable
+                                onPress={() => setOpenTech(open ? null : e.id)}
+                                accessibilityRole="button"
+                                accessibilityState={{ expanded: open }}
+                                style={styles.techToggle}>
+                                <Text style={[styles.link, { color: palette.tealBright }]}>
+                                  {open ? t('redesign.hideTechnical') : t('redesign.technicalDetails')}
+                                </Text>
+                              </Pressable>
+                            )}
+                            {open &&
+                              e.tech.map((line, j) => (
+                                <Text key={j} style={[styles.small, { color: palette.textMuted }]} selectable>
+                                  {line}
+                                </Text>
+                              ))}
+                          </View>
+                        </View>
+                      );
+                    })}
+                </View>
+              </View>
+            ))
+          )}
+        </ScrollView>
       </SafeAreaView>
-    </ThemedView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1 },
-  safeArea: {
-    flex: 1,
-    width: '100%',
-    maxWidth: MaxContentWidth,
-    alignSelf: 'center',
-  },
-  loadingIndicator: { marginTop: Spacing.six },
-  content: { padding: Spacing.three, gap: Spacing.three },
-  emptyText: { textAlign: 'center', marginTop: Spacing.four },
-  card: { borderRadius: Spacing.two, padding: Spacing.three, gap: Spacing.half },
-  // Full contrast: this is the line saying what actually changed, and it was
-  // rendering a shade below the metadata above it.
-  detailLine: { opacity: 1 },
-  searchBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
-    borderWidth: 1,
-    borderRadius: Spacing.two,
-    paddingHorizontal: Spacing.three,
-    height: 44,
-  },
-  searchInput: { flex: 1, fontSize: 16 },
-  filterScroll: { flexGrow: 0 },
-  filterRow: { flexDirection: 'row', gap: Spacing.two, paddingVertical: Spacing.one },
-  filterChip: {
-    borderWidth: 1,
-    borderRadius: Spacing.five,
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.one,
-  },
-  filterChipActive: { backgroundColor: '#E8A93B', borderColor: '#E8A93B' },
-  filterChipTextActive: { color: '#1A1400', fontWeight: '700' },
-  cardHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    gap: Spacing.two,
-  },
+  screen: { flex: 1 },
+  content: { padding: 16, gap: 14, paddingBottom: 32 },
+  body: { fontSize: 15, lineHeight: 21, fontFamily: Fonts.regular },
+  small: { fontSize: 13, lineHeight: 18, fontFamily: Fonts.regular },
+  center: { textAlign: 'center', marginTop: 16 },
+  search: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 48, borderRadius: 14, borderWidth: 1, paddingHorizontal: 14 },
+  searchInput: { flex: 1, fontSize: 16, fontFamily: Fonts.regular },
+  chips: { gap: 8 },
+  chip: { height: 36, paddingHorizontal: 14, borderRadius: 18, justifyContent: 'center' },
+  chipText: { fontSize: 14, fontFamily: Fonts.semibold },
+  groupTitle: { fontSize: 13, fontFamily: Fonts.semibold, marginLeft: 4 },
+  card: { borderRadius: 18, paddingHorizontal: 14, paddingVertical: 4 },
+  entry: { flexDirection: 'row', gap: 12, paddingVertical: 12, borderTopWidth: 1 },
+  iconBox: { width: 34, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  sentence: { fontSize: 15, lineHeight: 21, fontFamily: Fonts.regular },
+  techToggle: { minHeight: 34, justifyContent: 'center', alignSelf: 'flex-start' },
+  link: { fontSize: 14, fontFamily: Fonts.semibold },
 });

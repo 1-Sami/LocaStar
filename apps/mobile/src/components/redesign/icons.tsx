@@ -253,6 +253,13 @@ export const HideIcon = ({ color, size = 23 }: IconProps) => (
     <Path d="M4 20L20 4" />
   </Stroke>
 );
+/** A person, for the moderation log's entries about people. */
+export const PersonIcon = ({ color, size = 23 }: IconProps) => (
+  <Stroke color={color} size={size} strokeWidth={1.8}>
+    <Circle cx={12} cy={8} r={3.7} />
+    <Path d="M4.5 20c0-4 3.3-6.3 7.5-6.3s7.5 2.3 7.5 6.3" />
+  </Stroke>
+);
 export const PencilIcon = ({ color, size = 23 }: IconProps) => (
   <Stroke color={color} size={size} strokeWidth={1.8}><Path d="M4 20l1-4.5L16.5 4l3.5 3.5L8.5 19z" /></Stroke>
 );

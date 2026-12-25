@@ -753,6 +753,12 @@ export type ModerationAction = {
    * showing rather than hiding, and the reason ids are stored and not names.
    */
   subject: string | null;
+  /**
+   * The parts `subject` is built from, for a screen that writes its own
+   * sentence (the app's log is in Swedish too; `subject` is English). Each is
+   * null when it does not apply or its row is gone.
+   */
+  about: { place: string | null; author: string | null; person: string | null };
   actorRole: UserRole | null;
   action: string;
   targetType: string;
@@ -788,6 +794,7 @@ export async function fetchModerationActions(
     actorName: personName(row.actor),
     names: {},
     subject: null,
+    about: { place: null, author: null, person: null },
     actorRole: row.actor_role,
     action: row.action,
     targetType: row.target_type,
@@ -803,12 +810,11 @@ export async function fetchModerationActions(
       if (typeof value === "string" && UUID.test(value)) ids.add(value);
     }
   }
-  if (ids.size === 0) return rows;
-
-  const { data: people } = await client
-    .from("profiles")
-    .select("id, username, display_name")
-    .in("id", [...ids]);
+  // Skipped when no detail names anyone — but the subjects below are still
+  // wanted, which an early return here used to skip as well.
+  const { data: people } = ids.size
+    ? await client.from("profiles").select("id, username, display_name").in("id", [...ids])
+    : { data: [] };
 
   const names: Record<string, string> = {};
   for (const person of (people ?? []) as { id: string; username: string | null; display_name: string | null }[]) {
@@ -819,7 +825,15 @@ export async function fetchModerationActions(
   for (const id of ids) if (!names[id]) names[id] = DELETED_ACCOUNT_NAME;
 
   const subjects = await resolveSubjects(client, rows);
-  return rows.map((entry) => ({ ...entry, names, subject: subjects.get(entry.id) ?? null }));
+  return rows.map((entry) => {
+    const found = subjects.get(entry.id);
+    return {
+      ...entry,
+      names,
+      subject: found?.text ?? null,
+      about: found ? { place: found.place, author: found.author, person: found.person } : entry.about,
+    };
+  });
 }
 
 /**
@@ -835,7 +849,7 @@ export async function fetchModerationActions(
 async function resolveSubjects(
   client: SupabaseClient,
   rows: { id: string; targetType: string; targetId: string | null }[]
-): Promise<Map<string, string>> {
+): Promise<Map<string, { text: string; place: string | null; author: string | null; person: string | null }>> {
   const idsOf = (type: string) =>
     rows.filter((r) => r.targetType === type && r.targetId).map((r) => r.targetId as string);
 
@@ -881,41 +895,58 @@ async function resolveSubjects(
     return `a review${author ? ` by ${author}` : ""}${place ? ` on ${place}` : ""}`;
   };
 
-  const out = new Map<string, string>();
+  const out = new Map<string, { text: string; place: string | null; author: string | null; person: string | null }>();
   for (const row of rows) {
     if (!row.targetId) continue;
     let subject: string | null = null;
+    let reviewId: string | undefined;
+    let placeId: string | undefined;
+    let personId: string | undefined;
     switch (row.targetType) {
       case "review":
-        subject = describeReview(row.targetId);
+        reviewId = row.targetId;
+        subject = describeReview(reviewId);
         break;
       case "review_report":
-        subject = describeReview(reviewReports.get(row.targetId)?.review_id as string);
+        reviewId = reviewReports.get(row.targetId)?.review_id as string;
+        subject = describeReview(reviewId);
         if (subject) subject = `a report about ${subject}`;
         break;
       case "review_photo": {
-        const described = describeReview(reviewPhotos.get(row.targetId)?.review_id as string);
+        reviewId = reviewPhotos.get(row.targetId)?.review_id as string;
+        const described = describeReview(reviewId);
         subject = described ? `a photo on ${described}` : null;
         break;
       }
       case "location":
-        subject = placeName(row.targetId);
+        placeId = row.targetId;
+        subject = placeName(placeId);
         break;
       case "location_report": {
-        const place = placeName(locationReports.get(row.targetId)?.location_id as string);
+        placeId = locationReports.get(row.targetId)?.location_id as string;
+        const place = placeName(placeId);
         subject = place ? `a report about ${place}` : null;
         break;
       }
       case "location_photo": {
-        const place = placeName(locationPhotos.get(row.targetId)?.location_id as string);
+        placeId = locationPhotos.get(row.targetId)?.location_id as string;
+        const place = placeName(placeId);
         subject = place ? `a photo on ${place}` : null;
         break;
       }
       case "user":
-        subject = personName2(row.targetId);
+        personId = row.targetId;
+        subject = personName2(personId);
         break;
     }
-    if (subject) out.set(row.id, subject);
+    const review = reviewId ? reviews.get(reviewId) : undefined;
+    if (subject)
+      out.set(row.id, {
+        text: subject,
+        place: placeName((review?.location_id as string) ?? placeId),
+        author: personName2(review?.user_id as string),
+        person: personName2(personId),
+      });
   }
   return out;
 }
