@@ -34,6 +34,8 @@ import {
   type RemovalReason,
   type Review,
   cancelEvent,
+  leavePrivateEvent,
+  setRsvp,
 } from '@locastar/shared';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
@@ -62,7 +64,6 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useBlockAndReport } from '@/lib/block-and-report';
 import { useBlockedUsers } from '@/lib/blocked-users-context';
 import { AddToListModal } from '@/components/add-to-list-modal';
-import { EventGuests, type EventRole } from '@/components/event-guests';
 import { LevelBadge } from '@/components/level-badge';
 import { Seal, WithSeal } from '@/components/seal';
 import { LocationPhoto } from '@/components/location-photo';
@@ -107,6 +108,7 @@ import {
 } from '@/components/redesign/icons';
 import { CancelEventSheet } from '@/components/redesign/cancel-event-sheet';
 import { ClaimSheet } from '@/components/redesign/claim-sheet';
+import { GuestSection, InvitationCard, InviteSheet, roleOf, useEventGuests } from '@/components/redesign/private-event';
 import { ReportSheet } from '@/components/redesign/report-sheet';
 import { ReviewArticle } from '@/components/redesign/review-article';
 import { Toast } from '@/components/redesign/toast';
@@ -317,9 +319,11 @@ export default function LocationDetailScreen() {
   const [viewerZoomed, setViewerZoomed] = useState(false);
   // Bumped after an invitation is sent, so the Guests section reloads.
   const [guestsKey, setGuestsKey] = useState(0);
-  // Who the viewer is to a private event, as the Guests section learns it.
-  // Only used to offer a co-host Edit and Invite; the database decides.
-  const [eventRole, setEventRole] = useState<EventRole | null>(null);
+  // A private event's guest list, and so who the viewer is to it. Only used to
+  // offer the right buttons; the database decides.
+  const guests = useEventGuests(id, Boolean(session) && location?.visibility === 'private', guestsKey);
+  const eventRole = roleOf(guests.data);
+  const [leaveVisible, setLeaveVisible] = useState(false);
   /*
    * The viewer looks after this place for the organisation that manages it
    * (0182): they edit its facts and photos, choose its cover and may take any
@@ -795,6 +799,11 @@ export default function LocationDetailScreen() {
   const reviewsClosed = notStarted || isCancelled;
   // Mirrors cancel_event (0193): the host of a private event; whoever added a
   // public one or manages it; and only while it is still to come or running.
+  const canInvitePrivate =
+    isPrivateEvent &&
+    !isCancelled &&
+    status?.phase !== 'ended' &&
+    (eventRole === 'host' || eventRole === 'cohost' || Boolean(guests.data?.guestsCanInvite));
   const canCancelEvent =
     isActivity &&
     !isCancelled &&
@@ -1305,6 +1314,18 @@ export default function LocationDetailScreen() {
               </View>
             ) : null}
 
+            {isPrivateEvent && guests.data && !guests.data.isHost && !isCancelled && (
+              <InvitationCard
+                data={guests.data}
+                // set_rsvp refuses once it has started (0192).
+                open={!status || status.phase === 'upcoming'}
+                onAnswer={async (answer) => {
+                  await setRsvp(supabase, location.id, answer);
+                  guests.reload();
+                }}
+              />
+            )}
+
             <View style={s.infoRows}>
               {location.address ? (
                 <View style={s.infoRow}>
@@ -1397,11 +1418,11 @@ export default function LocationDetailScreen() {
               <BookmarkIcon color={isBucketListed ? palette.accent : palette.text} filled={isBucketListed} fillColor={palette.accent} size={24} />
             </Pressable>
             <Pressable
-              onPress={() => (isPrivateEvent ? handleOpenLocationReport() : setMenuVisible(true))}
+              onPress={() => setMenuVisible(true)}
               accessibilityRole="button"
-              accessibilityLabel={isPrivateEvent ? t('common.report') : t('redesign.more')}
+              accessibilityLabel={t('redesign.more')}
               style={[s.square, isCancelled && s.squareWide, { borderColor: palette.border, backgroundColor: palette.surfaceRaised }]}>
-              {isPrivateEvent ? <FlagIcon color={palette.dangerText} /> : <MoreIcon color={palette.text} />}
+              <MoreIcon color={palette.text} />
             </Pressable>
           </View>
 
@@ -1475,13 +1496,17 @@ export default function LocationDetailScreen() {
 
           {/* Reviews, or the guest list of a private event ------------------- */}
           {isPrivateEvent && session ? (
-            <EventGuests
+            <GuestSection
               locationId={location.id}
+              data={guests.data}
               userId={session.user.id}
-              refreshKey={guestsKey}
+              loadedAt={guests.loadedAt}
+              failed={guests.failed}
+              canInvite={!isCancelled && status?.phase !== 'ended'}
+              eventName={location.name}
               onInvite={() => setShareVisible(true)}
-              onLeft={() => router.back()}
-              onRole={setEventRole}
+              onChanged={guests.reload}
+              onToast={setToast}
             />
           ) : !isPrivateEvent ? (
             <View style={s.reviews}>
@@ -1609,6 +1634,54 @@ export default function LocationDetailScreen() {
         onClose={() => setMenuVisible(false)}
         title={location.name}
         onDismissed={handoff.onDismissed}>
+        {isPrivateEvent ? (
+          <>
+            {canInvitePrivate && (
+              <SheetRow
+                first
+                icon={<ShareIcon color={palette.text} />}
+                label={t('redesign.invitePeople')}
+                onPress={() => handoff.handOff(() => setMenuVisible(false), () => setShareVisible(true))}
+              />
+            )}
+            {canEditLocation && !isCancelled && (
+              <SheetRow
+                first={!canInvitePrivate}
+                icon={<PencilIcon color={palette.text} />}
+                label={t('redesign.editEvent')}
+                onPress={() => {
+                  setMenuVisible(false);
+                  router.push({ pathname: '/edit-location', params: { id: location.id } });
+                }}
+              />
+            )}
+            {canCancelEvent && (
+              <SheetRow
+                danger
+                icon={<BlockIcon color={palette.dangerText} />}
+                label={t('redesign.cancelEvent')}
+                onPress={() => handoff.handOff(() => setMenuVisible(false), () => setCancelVisible(true))}
+              />
+            )}
+            {eventRole !== 'host' && (
+              <SheetRow
+                first={!canInvitePrivate && !(canEditLocation && !isCancelled)}
+                icon={<FlagIcon color={palette.text} />}
+                label={t('common.report')}
+                onPress={() => handoff.handOff(() => setMenuVisible(false), handleOpenLocationReport)}
+              />
+            )}
+            {(eventRole === 'guest' || eventRole === 'cohost') && (
+              <SheetRow
+                danger
+                icon={<CloseIcon color={palette.dangerText} />}
+                label={t('redesign.leaveEvent')}
+                onPress={() => handoff.handOff(() => setMenuVisible(false), () => setLeaveVisible(true))}
+              />
+            )}
+          </>
+        ) : (
+        <>
         <SheetRow first icon={<AddToListIcon color={palette.text} />} label={t('location.addToList')} onPress={() => handoff.handOff(() => setMenuVisible(false), handleOpenAddToList)} />
         {canShare &&
           (restriction.restricted ? (
@@ -1682,6 +1755,8 @@ export default function LocationDetailScreen() {
             />
           </>
         )}
+        </>
+        )}
       </Sheet>
 
       {/* Cancel an event (0193) ---------------------------------------------------- */}
@@ -1689,12 +1764,32 @@ export default function LocationDetailScreen() {
         visible={cancelVisible}
         onClose={() => setCancelVisible(false)}
         removedOn={shortDate(openedAt + WEEK)}
+        guestCount={isPrivateEvent ? (guests.data?.count ?? 0) : null}
         onConfirm={async (reason) => {
           await cancelEvent(supabase, location.id, reason);
           setLocation((current) =>
             current ? { ...current, cancelled_at: new Date().toISOString(), cancel_reason: reason } : current
           );
           setToast(t('redesign.eventCancelledToast'));
+        }}
+      />
+
+      <ConfirmDialog
+        visible={leaveVisible}
+        title={t('redesign.leaveEventQ')}
+        body={t('redesign.leaveEventBody')}
+        confirmLabel={t('redesign.leaveEvent')}
+        cancelLabel={t('common.cancel')}
+        onCancel={() => setLeaveVisible(false)}
+        onConfirm={async () => {
+          setLeaveVisible(false);
+          if (!session) return;
+          try {
+            await leavePrivateEvent(supabase, location.id, session.user.id);
+            router.back();
+          } catch {
+            Alert.alert(t('common.somethingWentWrong'));
+          }
         }}
       />
 
@@ -1848,8 +1943,10 @@ export default function LocationDetailScreen() {
             reason,
             details,
           });
-        }}
-      />
+        }}>
+        {/* Moderators can only open a private event once it is reported (0178). */}
+        {isPrivateEvent ? <Text style={[s.sheetBody, { color: palette.textMuted }]}>{t('redesign.reportPrivateNote')}</Text> : null}
+      </ReportSheet>
 
       <ReportSheet
         visible={reportingReviewId !== null}
@@ -1917,14 +2014,8 @@ export default function LocationDetailScreen() {
       </ReportSheet>
 
       <ShareModal
-        visible={shareVisible}
+        visible={shareVisible && !isPrivateEvent}
         onClose={() => setShareVisible(false)}
-        title={isPrivateEvent ? t('guests.inviteTitle') : undefined}
-        successMessage={isPrivateEvent ? (name) => t('guests.inviteSuccess', { name }) : undefined}
-        // A guest's invitation can be refused for reasons they cannot see (the
-        // person is the host, or blocked by or blocking the host — 0173), so
-        // "try again" would be the wrong advice.
-        errorMessage={isPrivateEvent ? t('guests.inviteError') : undefined}
         onShare={async (recipientId, note) => {
           if (!session) return;
           await shareLocation(supabase, {
@@ -1933,10 +2024,34 @@ export default function LocationDetailScreen() {
             recipientId,
             note,
           });
-          // An invitation to a private event is a share; show the new guest.
-          if (isPrivateEvent) setGuestsKey((key) => key + 1);
         }}
       />
+
+      {session && isPrivateEvent && (
+        <InviteSheet
+          visible={shareVisible}
+          onClose={() => setShareVisible(false)}
+          userId={session.user.id}
+          invitedIds={new Set([...(guests.data?.guests ?? []).map((g) => g.userId), location.created_by ?? ''])}
+          onInvite={async (people, note) => {
+            // An invitation is a share. One at a time, so a refusal (blocked,
+            // already invited — 0173) stops at the person it concerns; the
+            // ones before it stand, and the list reloads either way.
+            try {
+              for (const person of people) {
+                await shareLocation(supabase, { locationId: location.id, senderId: session.user.id, recipientId: person.id, note });
+              }
+            } finally {
+              setGuestsKey((key) => key + 1);
+            }
+            setToast(
+              people.length > 1
+                ? t('redesign.guestsInvited', { count: people.length })
+                : t('redesign.guestInvited', { name: people[0].name })
+            );
+          }}
+        />
+      )}
 
       {session && (
         <AddToListModal

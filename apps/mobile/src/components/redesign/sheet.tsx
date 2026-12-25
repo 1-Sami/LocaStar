@@ -134,6 +134,7 @@ export function SheetRow({
   danger,
   locked,
   trailing,
+  detail,
 }: {
   icon?: ReactNode;
   label: string;
@@ -142,6 +143,8 @@ export function SheetRow({
   danger?: boolean;
   locked?: boolean;
   trailing?: ReactNode;
+  /** A quieter second line under the label. */
+  detail?: string;
 }) {
   const palette = usePalette();
   const color = locked ? palette.textMuted : danger ? palette.dangerText : palette.text;
@@ -151,7 +154,14 @@ export function SheetRow({
       accessibilityRole="button"
       style={[styles.row, { borderTopColor: first ? 'transparent' : palette.hairline }]}>
       {icon}
-      <Text style={[styles.rowText, { color }]}>{label}</Text>
+      {detail ? (
+        <View style={{ flex: 1 }}>
+          <Text style={[styles.rowText, { color }]}>{label}</Text>
+          <Text style={[styles.rowDetail, { color: palette.textMuted }]}>{detail}</Text>
+        </View>
+      ) : (
+        <Text style={[styles.rowText, { color }]}>{label}</Text>
+      )}
       {trailing}
     </Pressable>
   );
@@ -306,6 +316,7 @@ const styles = StyleSheet.create({
   ring: { width: 22, height: 22, borderRadius: 11 },
   radioText: { fontSize: 16, fontFamily: Fonts.medium },
   button: { height: 52, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  rowDetail: { fontSize: 13, lineHeight: 18, fontFamily: Fonts.regular, marginTop: 1 },
   buttonText: { fontSize: 16, fontFamily: Fonts.semibold },
   dialogBackdrop: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 28 },
   dialog: { width: '100%', borderRadius: 22, paddingTop: 24, paddingHorizontal: 20, paddingBottom: 20 },
