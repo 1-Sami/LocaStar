@@ -325,6 +325,25 @@ const notificationLine = (n: (typeof notifications)[number]) => {
         place: n.payload.location_name ?? t('acct.aPlace'),
         when: longDate(n.payload.starts_at),
       });
+    // The redesign's kinds (0192-0194), sent once its switch is on.
+    case 'event_cancelled':
+      return t('acct.noteCancelled', { event: n.payload.location_name ?? t('acct.aPlace') });
+    case 'event_changed':
+      return t('acct.noteChanged', { event: n.payload.location_name ?? t('acct.aPlace') });
+    case 'event_handed_over':
+      return t('acct.noteHandedOver', { event: n.payload.location_name ?? t('acct.aPlace') });
+    case 'list_lost':
+      return t('acct.noteListLost', { list: n.payload.list_name ?? t('acct.aList') });
+    case 'report_fixed':
+      return t('acct.noteReportFixed', { place: n.payload.location_name ?? t('acct.aPlace') });
+    case 'claim_answered':
+      return t(n.payload.approved ? 'acct.noteClaimYes' : 'acct.noteClaimNo', {
+        place: n.payload.location_name ?? t('acct.aPlace'),
+      });
+    case 'appeal_answered':
+      return t(n.payload.accepted ? 'acct.noteAppealYes' : 'acct.noteAppealNo');
+    case 'ban_suggestion_answered':
+      return t(n.payload.banned ? 'acct.noteBanYes' : 'acct.noteBanNo', { who: n.payload.username ?? '' });
   }
 };
 
