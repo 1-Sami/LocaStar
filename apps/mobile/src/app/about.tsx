@@ -1,30 +1,45 @@
 import * as Updates from 'expo-updates';
-import { Link } from 'expo-router';
+import { Link, Stack } from 'expo-router';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { LocaStarLogo } from '@/components/locastar-logo';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
+import { Fonts } from '@/constants/design';
 import { APP_RELEASE } from '@/constants/release';
 import { SUPPORT_EMAIL } from '@/constants/support';
-import { MaxContentWidth, Spacing } from '@/constants/theme';
+import { usePalette } from '@/hooks/use-palette';
 
-/** One "Bold lead-in. Rest of the sentence." row in the features list. */
+/* About (mockup: About, AboutFull). The words come from packages/shared, which the website's /about also renders. */
+
+/** One "Bold lead-in. Rest of the sentence." block in the features list. */
 function Feature({ lead, children }: { lead: string; children: string }) {
+  const palette = usePalette();
   return (
-    <ThemedText type="default" themeColor="textSecondary" style={styles.paragraph}>
-      <ThemedText type="default" style={styles.featureLead}>
-        {lead}
-      </ThemedText>{' '}
+    <View style={{ gap: 2 }}>
+      <Text style={[styles.featureLead, { color: palette.text }]}>{lead}</Text>
+      <Text style={[styles.paragraph, { color: palette.textMuted }]}>{children}</Text>
+    </View>
+  );
+}
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  const palette = usePalette();
+  return (
+    <View style={[styles.section, { backgroundColor: palette.surface }]}>
+      <Text accessibilityRole="header" style={[styles.sectionTitle, { color: palette.text }]}>
+        {title}
+      </Text>
       {children}
-    </ThemedText>
+    </View>
   );
 }
 
 export default function AboutScreen() {
   const { t } = useTranslation();
+  const palette = usePalette();
+  const p = (text: string) => <Text style={[styles.paragraph, { color: palette.textMuted }]}>{text}</Text>;
   // APP_RELEASE moves with every published update, so "which version am I on?"
   // has a real answer. The line underneath is for us rather than for users:
   // when someone reports a bug, the update id says exactly which bundle they
@@ -35,110 +50,62 @@ export default function AboutScreen() {
       (Updates.createdAt ? ` · ${Updates.createdAt.toISOString().slice(0, 16).replace('T', ' ')}` : '');
 
   return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea} edges={['bottom']}>
+    <View style={[styles.screen, { backgroundColor: palette.background }]}>
+      <Stack.Screen options={{ headerTitle: t('menu.about') }} />
+      <SafeAreaView style={styles.screen} edges={['bottom']}>
         <ScrollView contentContainerStyle={styles.content}>
           <View style={styles.header}>
             <LocaStarLogo size={72} />
-            <ThemedText type="subtitle" style={styles.brand}>
-              LocaStar
-            </ThemedText>
-            <ThemedText type="small" themeColor="textSecondary" style={styles.tagline}>
-              {t('home.tagline')}
-            </ThemedText>
+            <Text style={[styles.brand, { color: palette.text }]}>Locastar</Text>
+            <Text style={[styles.tagline, { color: palette.textMuted }]}>{t('home.tagline')}</Text>
           </View>
 
-          <View style={styles.section}>
-            <ThemedText type="smallBold" style={styles.sectionTitle}>
-              {t('about.ballTitle')}
-            </ThemedText>
-            <ThemedText type="default" themeColor="textSecondary" style={styles.paragraph}>
-              {t('about.ball1')}
-            </ThemedText>
-            <ThemedText type="default" themeColor="textSecondary" style={styles.paragraph}>
-              {t('about.ball2')}
-            </ThemedText>
-            <ThemedText type="default" themeColor="textSecondary" style={styles.paragraph}>
-              {t('about.ball3')}
-            </ThemedText>
-          </View>
+          <Section title={t('about.ballTitle')}>
+            {p(t('about.ball1'))}
+            {p(t('about.ball2'))}
+            {p(t('about.ball3'))}
+          </Section>
 
-          <View style={styles.section}>
-            <ThemedText type="smallBold" style={styles.sectionTitle}>
-              {t('about.gapTitle')}
-            </ThemedText>
-            <ThemedText type="default" themeColor="textSecondary" style={styles.paragraph}>
-              {t('about.gap1')}
-            </ThemedText>
-            <ThemedText type="default" themeColor="textSecondary" style={styles.paragraph}>
-              {t('about.gap2')}
-            </ThemedText>
-            <ThemedText type="default" themeColor="textSecondary" style={styles.paragraph}>
-              {t('about.gap3')}
-            </ThemedText>
-            <ThemedText type="default" themeColor="textSecondary" style={styles.paragraph}>
-              {t('about.gap4')}
-            </ThemedText>
-          </View>
+          <Section title={t('about.gapTitle')}>
+            {p(t('about.gap1'))}
+            {p(t('about.gap2'))}
+            {p(t('about.gap3'))}
+            {p(t('about.gap4'))}
+          </Section>
 
-          <View style={styles.section}>
-            <ThemedText type="smallBold" style={styles.sectionTitle}>
-              {t('about.doTitle')}
-            </ThemedText>
-            <Feature lead={t('about.findLead')}>
-              {t('about.findBody')}
-            </Feature>
-            <Feature lead={t('about.saveLead')}>
-              {t('about.saveBody')}
-            </Feature>
-            <Feature lead={t('about.privateLead')}>
-              {t('about.privateBody')}
-            </Feature>
-            <Feature lead={t('about.contributeLead')}>
-              {t('about.contributeBody')}
-            </Feature>
-          </View>
+          <Section title={t('about.doTitle')}>
+            <Feature lead={t('about.findLead')}>{t('about.findBody')}</Feature>
+            <Feature lead={t('about.saveLead')}>{t('about.saveBody')}</Feature>
+            <Feature lead={t('about.privateLead')}>{t('about.privateBody')}</Feature>
+            <Feature lead={t('about.contributeLead')}>{t('about.contributeBody')}</Feature>
+          </Section>
 
-          <View style={styles.section}>
-            <ThemedText type="smallBold" style={styles.sectionTitle}>
-              {t('about.growTitle')}
-            </ThemedText>
-            <ThemedText type="default" themeColor="textSecondary" style={styles.paragraph}>
-              {t('about.grow1')}
-            </ThemedText>
-            <ThemedText type="default" themeColor="textSecondary" style={styles.paragraph}>
-              {t('about.grow2')}
-            </ThemedText>
-          </View>
+          <Section title={t('about.growTitle')}>
+            {p(t('about.grow1'))}
+            {p(t('about.grow2'))}
+          </Section>
 
           {/* This screen is what locastar.se/about serves, and that URL is the
               App Store / Play support link. Both stores check that the page
               visibly offers a way to reach a human, so the address has to be
               here in the open — the legal pages carrying it is not enough. */}
-          <View style={styles.section}>
-            <ThemedText type="smallBold" style={styles.sectionTitle}>
-              {t('about.supportTitle')}
-            </ThemedText>
-            <Pressable onPress={() => Linking.openURL(`mailto:${SUPPORT_EMAIL}`)}>
-              <ThemedText type="default" themeColor="textSecondary" style={styles.paragraph}>
+          <Section title={t('about.supportTitle')}>
+            <Pressable onPress={() => Linking.openURL(`mailto:${SUPPORT_EMAIL}`)} accessibilityRole="link">
+              <Text style={[styles.paragraph, { color: palette.textMuted }]}>
                 {t('about.supportPrefix')}
-                <ThemedText type="default" style={styles.supportLink}>
-                  {SUPPORT_EMAIL}
-                </ThemedText>
+                <Text style={[styles.link, { color: palette.tealBright }]}>{SUPPORT_EMAIL}</Text>
                 {t('about.supportSuffix')}
-              </ThemedText>
+              </Text>
             </Pressable>
-          </View>
+          </Section>
 
           <View style={styles.legalRow}>
             <Link href={'/legal/privacy' as never}>
-              <ThemedText type="linkPrimary">{t('nav.privacyPolicy')}</ThemedText>
+              <Text style={[styles.link, { color: palette.tealBright }]}>{t('nav.privacyPolicy')}</Text>
             </Link>
-            <ThemedText type="small" themeColor="textSecondary">
-              ·
-            </ThemedText>
+            <Text style={[styles.small, { color: palette.textMuted }]}>·</Text>
             <Link href={'/legal/terms' as never}>
-              <ThemedText type="linkPrimary">{t('nav.termsOfService')}</ThemedText>
+              <Text style={[styles.link, { color: palette.tealBright }]}>{t('nav.termsOfService')}</Text>
             </Link>
           </View>
 
@@ -147,94 +114,37 @@ export default function AboutScreen() {
               user can reach from the data itself, and the About screen is the
               place OpenStreetMap's own guidance names for an app. Removing this
               line puts the imported data out of licence. */}
-          <Pressable onPress={() => Linking.openURL('https://www.openstreetmap.org/copyright')}>
-            <ThemedText type="small" themeColor="textSecondary" style={styles.attribution}>
+          <Pressable onPress={() => Linking.openURL('https://www.openstreetmap.org/copyright')} accessibilityRole="link">
+            <Text style={[styles.small, styles.center, { color: palette.textMuted }]}>
               {t('about.attributionPrefix')}
-              <ThemedText type="small" style={styles.attributionLink}>
-                {t('about.attributionLink')}
-              </ThemedText>
+              <Text style={[styles.underline, { color: palette.textMuted }]}>{t('about.attributionLink')}</Text>
               {t('about.attributionSuffix')}
-            </ThemedText>
+            </Text>
           </Pressable>
 
-          <ThemedText type="small" themeColor="textSecondary" style={styles.version}>
-            LocaStar · Version v{APP_RELEASE}
-          </ThemedText>
-          <ThemedText type="small" themeColor="textSecondary" style={styles.buildLine}>
-            {buildLabel}
-          </ThemedText>
+          <View style={{ gap: 2 }}>
+            <Text style={[styles.small, styles.center, { color: palette.textMuted }]}>Locastar · Version v{APP_RELEASE}</Text>
+            <Text style={[styles.small, styles.center, { color: palette.textMuted, opacity: 0.7 }]}>{buildLabel}</Text>
+          </View>
         </ScrollView>
       </SafeAreaView>
-    </ThemedView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  safeArea: {
-    flex: 1,
-  },
-  content: {
-    width: '100%',
-    maxWidth: MaxContentWidth,
-    alignSelf: 'center',
-    paddingHorizontal: Spacing.four,
-    paddingTop: Spacing.four,
-    paddingBottom: Spacing.six,
-    gap: Spacing.five,
-  },
-  header: {
-    alignItems: 'center',
-    gap: Spacing.two,
-  },
-  brand: {
-    fontSize: 24,
-    lineHeight: 30,
-    marginTop: Spacing.two,
-  },
-  tagline: {
-    letterSpacing: 2,
-    fontSize: 10,
-  },
-  section: {
-    gap: Spacing.three,
-  },
-  sectionTitle: {
-    fontSize: 17,
-    lineHeight: 22,
-  },
-  paragraph: {
-    fontWeight: '400',
-    lineHeight: 23,
-  },
-  featureLead: {
-    fontWeight: '700',
-  },
-  supportLink: {
-    fontWeight: '700',
-    textDecorationLine: 'underline',
-  },
-  legalRow: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: Spacing.two,
-  },
-  attribution: {
-    textAlign: 'center',
-    marginTop: Spacing.two,
-  },
-  attributionLink: {
-    textDecorationLine: 'underline',
-  },
-  version: {
-    textAlign: 'center',
-    marginTop: Spacing.two,
-  },
-  buildLine: {
-    textAlign: 'center',
-    opacity: 0.7,
-  },
+  screen: { flex: 1 },
+  content: { width: '100%', maxWidth: 680, alignSelf: 'center', padding: 16, paddingBottom: 48, gap: 14 },
+  header: { alignItems: 'center', gap: 6, paddingVertical: 16 },
+  brand: { fontSize: 26, lineHeight: 32, fontFamily: Fonts.bold, marginTop: 8 },
+  tagline: { fontSize: 11, letterSpacing: 2, fontFamily: Fonts.semibold },
+  section: { borderRadius: 18, padding: 16, gap: 10 },
+  sectionTitle: { fontSize: 18, lineHeight: 24, fontFamily: Fonts.bold },
+  paragraph: { fontSize: 15, lineHeight: 23, fontFamily: Fonts.regular },
+  featureLead: { fontSize: 15, lineHeight: 21, fontFamily: Fonts.semibold },
+  link: { fontFamily: Fonts.semibold, fontSize: 15 },
+  underline: { textDecorationLine: 'underline' },
+  small: { fontSize: 13, lineHeight: 18, fontFamily: Fonts.regular },
+  center: { textAlign: 'center' },
+  legalRow: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 10, marginTop: 8 },
 });

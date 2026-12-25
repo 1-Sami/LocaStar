@@ -1,83 +1,16 @@
 import type { LegalDocument } from '@locastar/shared';
-
-import { SUPPORT_EMAIL } from '@/constants/support';
-import { ScrollView, StyleSheet, View, type ViewProps } from 'react-native';
+import { useRef, type ComponentRef, type ReactNode } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { MaxContentWidth, Spacing } from '@/constants/theme';
-
-/** Shared chrome for the Privacy Policy and Terms screens. */
-export function LegalPage({ lastUpdated, children }: { lastUpdated: string; children: ViewProps['children'] }) {
-  return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea} edges={['bottom']}>
-        <ScrollView contentContainerStyle={styles.content}>
-          <ThemedText type="small" themeColor="textSecondary">
-            Last updated {lastUpdated}
-          </ThemedText>
-          {children}
-        </ScrollView>
-      </SafeAreaView>
-    </ThemedView>
-  );
-}
-
-export function LegalSection({ title, children }: { title: string; children: ViewProps['children'] }) {
-  return (
-    <View style={styles.section}>
-      <ThemedText type="smallBold" style={styles.sectionTitle}>
-        {title}
-      </ThemedText>
-      {children}
-    </View>
-  );
-}
-
-export function LegalText({ children }: { children: ViewProps['children'] }) {
-  return (
-    <ThemedText type="default" themeColor="textSecondary" style={styles.paragraph}>
-      {children}
-    </ThemedText>
-  );
-}
-
-/** A bulleted line. Kept simple so the text stays readable at any font size. */
-export function LegalBullet({ children }: { children: ViewProps['children'] }) {
-  return (
-    <View style={styles.bulletRow}>
-      <ThemedText type="default" themeColor="textSecondary" style={styles.bulletDot}>
-        •
-      </ThemedText>
-      <ThemedText type="default" themeColor="textSecondary" style={[styles.paragraph, styles.bulletText]}>
-        {children}
-      </ThemedText>
-    </View>
-  );
-}
-
-const styles = StyleSheet.create({
-  container: { flex: 1 },
-  safeArea: { flex: 1 },
-  content: {
-    width: '100%',
-    maxWidth: MaxContentWidth,
-    alignSelf: 'center',
-    padding: Spacing.four,
-    paddingBottom: Spacing.six,
-    gap: Spacing.four,
-  },
-  section: { gap: Spacing.two },
-  sectionTitle: { fontSize: 17, lineHeight: 22 },
-  paragraph: { fontWeight: '400', lineHeight: 23 },
-  bulletRow: { flexDirection: 'row', gap: Spacing.two },
-  bulletDot: { lineHeight: 23 },
-  bulletText: { flex: 1 },
-});
+import { Fonts } from '@/constants/design';
+import { SUPPORT_EMAIL } from '@/constants/support';
+import { usePalette } from '@/hooks/use-palette';
 
 /**
- * Renders one of the shared legal documents.
+ * Renders one of the shared legal documents (mockup: AboutPrivacy,
+ * AboutTerms): when it was last updated, a numbered list of contents that
+ * jumps to each section, then the sections.
  *
  * The text lives in packages/shared so the app and locastar.se say the same
  * words — Apple and Google hold the website's URLs on file, and two copies of
@@ -85,23 +18,78 @@ const styles = StyleSheet.create({
  * plain address while the website makes it a mailto link.
  */
 export function LegalDocumentScreen({ document }: { document: LegalDocument }) {
+  const palette = usePalette();
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
+  // Where each section starts, filled in as they lay out.
+  const offsets = useRef<number[]>([]);
+  const fill = (text: string) => text.replace(/\{\{support\}\}/g, SUPPORT_EMAIL);
+  const para = (children: ReactNode, key?: string | number) => (
+    <Text key={key} style={[styles.paragraph, { color: palette.textMuted }]}>
+      {children}
+    </Text>
+  );
+
   return (
-    <LegalPage lastUpdated={document.lastUpdated}>
-      {document.sections.map((section) => (
-        <LegalSection key={section.title} title={section.title}>
-          {section.blocks.map((block, index) =>
-            block.kind === 'text' ? (
-              <LegalText key={index}>{block.text.replace(/\{\{support\}\}/g, SUPPORT_EMAIL)}</LegalText>
-            ) : (
-              block.items.map((item, itemIndex) => (
-                <LegalBullet key={`${index}-${itemIndex}`}>
-                  <LegalText>{item.replace(/\{\{support\}\}/g, SUPPORT_EMAIL)}</LegalText>
-                </LegalBullet>
-              ))
-            )
+    <View style={[styles.screen, { backgroundColor: palette.background }]}>
+      <SafeAreaView style={styles.screen} edges={['bottom']}>
+        <ScrollView ref={scroll} contentContainerStyle={styles.content}>
+          <Text style={[styles.small, { color: palette.textMuted }]}>Last updated {document.lastUpdated}</Text>
+
+          {/* Only worth it on the long documents; the account-deletion page is short. */}
+          {document.sections.length >= 4 && (
+          <View style={[styles.contents, { backgroundColor: palette.surface }]}>
+            {document.sections.map((section, i) => (
+              <Pressable
+                key={section.title}
+                onPress={() => scroll.current?.scrollTo({ y: Math.max(0, (offsets.current[i] ?? 0) - 12), animated: true })}
+                accessibilityRole="link"
+                style={[styles.contentsRow, { borderTopColor: i ? palette.hairline : 'transparent' }]}>
+                <Text style={[styles.number, { color: palette.tealBright }]}>{i + 1}</Text>
+                <Text style={[styles.contentsText, { color: palette.text }]}>{section.title}</Text>
+              </Pressable>
+            ))}
+          </View>
           )}
-        </LegalSection>
-      ))}
-    </LegalPage>
+
+          {document.sections.map((section, i) => (
+            <View
+              key={section.title}
+              onLayout={(e) => {
+                offsets.current[i] = e.nativeEvent.layout.y;
+              }}
+              style={styles.section}>
+              <Text accessibilityRole="header" style={[styles.sectionTitle, { color: palette.text }]}>
+                {section.title}
+              </Text>
+              {section.blocks.map((block, index) =>
+                block.kind === 'text'
+                  ? para(fill(block.text), index)
+                  : block.items.map((item, itemIndex) => (
+                      <View key={`${index}-${itemIndex}`} style={styles.bulletRow}>
+                        <Text style={[styles.paragraph, { color: palette.textMuted }]}>•</Text>
+                        <Text style={[styles.paragraph, styles.bulletText, { color: palette.textMuted }]}>{fill(item)}</Text>
+                      </View>
+                    ))
+              )}
+            </View>
+          ))}
+        </ScrollView>
+      </SafeAreaView>
+    </View>
   );
 }
+
+const styles = StyleSheet.create({
+  screen: { flex: 1 },
+  content: { width: '100%', maxWidth: 680, alignSelf: 'center', padding: 20, paddingBottom: 48, gap: 24 },
+  small: { fontSize: 13, lineHeight: 18, fontFamily: Fonts.regular },
+  contents: { borderRadius: 18, paddingHorizontal: 14, paddingVertical: 4 },
+  contentsRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 46, borderTopWidth: 1 },
+  number: { width: 18, fontSize: 15, fontFamily: Fonts.bold },
+  contentsText: { flex: 1, fontSize: 15, fontFamily: Fonts.semibold },
+  section: { gap: 10 },
+  sectionTitle: { fontSize: 18, lineHeight: 24, fontFamily: Fonts.bold },
+  paragraph: { fontSize: 15, lineHeight: 23, fontFamily: Fonts.regular },
+  bulletRow: { flexDirection: 'row', gap: 8 },
+  bulletText: { flex: 1 },
+});
