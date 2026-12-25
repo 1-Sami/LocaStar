@@ -10,6 +10,7 @@ import { Sheet } from '@/components/redesign/sheet';
 import { Fonts } from '@/constants/design';
 import { usePalette } from '@/hooks/use-palette';
 import { useAuth } from '@/lib/auth-context';
+import { useBlockedUsers } from '@/lib/blocked-users-context';
 import { getLanguagePreference, setLanguagePreference, type LanguagePreference } from '@/lib/i18n';
 import { NOTIFICATION_GROUPS, valueOf } from '@/lib/notification-prefs';
 import { supabase } from '@/lib/supabase';
@@ -25,6 +26,7 @@ export default function SettingsScreen() {
   const palette = usePalette();
   const { t } = useTranslation();
   const { session } = useAuth();
+  const { blockedIds } = useBlockedUsers();
   const { mode, setMode } = useThemeMode();
   const [language, setLanguage] = useState<LanguagePreference | null>(null);
   const [langOpen, setLangOpen] = useState(false);
@@ -54,7 +56,7 @@ export default function SettingsScreen() {
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      style={[styles.row, { borderTopColor: opts.first ? 'transparent' : palette.hairline }]}>
+      style={[styles.row, opts.detail ? styles.rowTall : null, { borderTopColor: opts.first ? 'transparent' : palette.hairline }]}>
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={[styles.rowText, { color: opts.danger ? palette.dangerText : palette.text }]}>{label}</Text>
         {opts.detail ? <Text style={[styles.detail, { color: palette.textMuted }]}>{opts.detail}</Text> : null}
@@ -120,10 +122,18 @@ export default function SettingsScreen() {
             <View style={styles.group}>
               <Text style={[styles.groupTitle, { color: palette.textMuted }]}>{t('redesign.privacy')}</Text>
               <View style={[styles.card, { backgroundColor: palette.surface }]}>
-                {row(t('redesign.blockedUsers'), () => router.push('/settings/blocked' as never), { first: true })}
-                {row(t('redesign.deleteAccount'), () => router.push('/settings/delete-account' as never), { danger: true })}
+                {row(t('redesign.blockedUsers'), () => router.push('/settings/blocked' as never), {
+                  first: true,
+                  value: blockedIds.size > 0 ? String(blockedIds.size) : null,
+                })}
               </View>
             </View>
+          )}
+          {/* On its own below the cards, in red (mockup: Settings). */}
+          {session && (
+            <Pressable onPress={() => router.push('/settings/delete-account' as never)} accessibilityRole="button" style={styles.deleteLink}>
+              <Text style={[styles.deleteText, { color: palette.dangerText }]}>{t('redesign.deleteAccount')}</Text>
+            </Pressable>
           )}
         </ScrollView>
       </SafeAreaView>
@@ -143,7 +153,7 @@ export default function SettingsScreen() {
               accessibilityState={{ checked: on }}
               style={[styles.langRow, { borderTopColor: i ? palette.hairline : 'transparent' }]}>
               <View style={{ flex: 1, gap: 2 }}>
-                <Text style={[styles.rowText, { color: palette.text }]}>{languageName(p)}</Text>
+                <Text style={[styles.langName, { color: palette.text }]}>{languageName(p)}</Text>
                 {p === 'system' && <Text style={[styles.detail, { color: palette.textMuted }]}>{t('redesign.sameAsPhone')}</Text>}
               </View>
               {on && <CheckIcon color={palette.tealBright} size={20} />}
@@ -157,17 +167,21 @@ export default function SettingsScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  content: { padding: 16, gap: 20 },
-  group: { gap: 8 },
-  groupTitle: { paddingHorizontal: 4, fontSize: 13, letterSpacing: 0.3, fontFamily: Fonts.semibold, textTransform: 'uppercase' },
-  card: { borderRadius: 18, paddingHorizontal: 16 },
-  row: { minHeight: 58, borderTopWidth: 1, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10 },
-  rowText: { fontSize: 16, fontFamily: Fonts.semibold },
-  detail: { fontSize: 13, lineHeight: 18, fontFamily: Fonts.regular },
+  content: { paddingTop: 12, paddingHorizontal: 16, paddingBottom: 24, gap: 24 },
+  group: { gap: 9 },
+  groupTitle: { fontSize: 14, lineHeight: 19, fontFamily: Fonts.semibold },
+  card: { borderRadius: 18, paddingLeft: 16, paddingRight: 14 },
+  row: { minHeight: 56, borderTopWidth: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  rowTall: { minHeight: 72 },
+  rowText: { fontSize: 16, lineHeight: 21, fontFamily: Fonts.medium },
+  detail: { fontSize: 14, lineHeight: 19, fontFamily: Fonts.regular },
   value: { fontSize: 15, fontFamily: Fonts.regular },
-  themeRow: { borderTopWidth: 1, paddingVertical: 12, gap: 10 },
-  segment: { flexDirection: 'row', borderRadius: 12, padding: 3, gap: 3 },
-  segmentItem: { flex: 1, height: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  segmentText: { fontSize: 14, fontFamily: Fonts.semibold },
-  langRow: { minHeight: 58, borderTopWidth: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  themeRow: { borderTopWidth: 1, paddingTop: 14, paddingBottom: 16, gap: 11 },
+  segment: { flexDirection: 'row', borderRadius: 16, padding: 4, gap: 4 },
+  segmentItem: { flex: 1, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  segmentText: { fontSize: 15, fontFamily: Fonts.semibold },
+  langRow: { minHeight: 60, paddingVertical: 9, borderTopWidth: 1, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  langName: { fontSize: 16, lineHeight: 21, fontFamily: Fonts.semibold },
+  deleteLink: { height: 48, paddingHorizontal: 4, justifyContent: 'center', alignSelf: 'flex-start' },
+  deleteText: { fontSize: 16, fontFamily: Fonts.semibold },
 });
