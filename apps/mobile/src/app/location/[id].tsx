@@ -37,7 +37,7 @@ import {
   leavePrivateEvent,
   setRsvp,
 } from '@locastar/shared';
-import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
 import { Image } from 'expo-image';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
@@ -64,11 +64,9 @@ import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useBlockAndReport } from '@/lib/block-and-report';
 import { useBlockedUsers } from '@/lib/blocked-users-context';
 import { AddToListModal } from '@/components/add-to-list-modal';
-import { LevelBadge } from '@/components/level-badge';
-import { Seal, WithSeal } from '@/components/seal';
-import { LocationPhoto } from '@/components/location-photo';
+import { Seal } from '@/components/seal';
 import { ShareModal } from '@/components/share-modal';
-import { STAR_COLOR, StarRating } from '@/components/star-rating';
+import { STAR_COLOR } from '@/components/star-rating';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { ZoomableImage } from '@/components/zoomable-image';
@@ -134,10 +132,6 @@ import { supabase } from '@/lib/supabase';
 const TEAL = '#2BA3A3';
 const TEAL_TINT = 'rgba(43,163,163,0.15)';
 const DIRECTIONS_TEXT = '#0B3D2E';
-// Favourited. Was buried in a style used by the heart button that the overflow
-// menu replaced; the menu row it moved to needs the same green.
-const FAVORITE_ACTIVE = '#4CD37A';
-
 // Monday-first for display. The names come from days.<key> rather than living
 // here, so the hours editor on the add/edit forms uses the same seven.
 const HOURS_DAYS: DayKey[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
@@ -249,13 +243,6 @@ function openUrl(url: string): void {
   // Nothing to tell the user if this fails: they tapped a link, and a device
   // with no browser or dialler for it is not something the screen can fix.
   Linking.openURL(url).catch(() => {});
-}
-
-const AVATAR_COLORS = ['#4C8FE8', '#4CD37A', '#E8A93B', '#C34CE8', '#F5738A', '#2BA3A3', '#E2791F'];
-function avatarColorFor(id: string): string {
-  let hash = 0;
-  for (let i = 0; i < id.length; i++) hash = (hash * 31 + id.charCodeAt(i)) >>> 0;
-  return AVATAR_COLORS[hash % AVATAR_COLORS.length];
 }
 
 // Long descriptions push the reviews far below the fold. Six lines is about a
@@ -403,7 +390,6 @@ export default function LocationDetailScreen() {
   const [descriptionExpanded, setDescriptionExpanded] = useState(false);
   const [descriptionTruncated, setDescriptionTruncated] = useState(false);
   const [reviewSort, setReviewSort] = useState<ReviewSort>('newest');
-  const [sortMenuVisible, setSortMenuVisible] = useState(false);
   // The redesign's sheets (components/redesign/sheet.tsx).
   const palette = usePalette();
   const handoff = useSheetHandoff();
