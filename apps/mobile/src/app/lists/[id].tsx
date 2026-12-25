@@ -24,12 +24,12 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import Svg, { Path } from 'react-native-svg';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Circle, Path } from 'react-native-svg';
 
-import { Input, SwitchRow } from '@/components/redesign/form';
 import {
+  BackIcon,
   BlockIcon,
   BookmarkIcon,
   DirectionsIcon,
@@ -52,8 +52,9 @@ import { Fonts } from '@/constants/design';
 import { usePalette } from '@/hooks/use-palette';
 import { useAuth } from '@/lib/auth-context';
 import { useBlockAndReport } from '@/lib/block-and-report';
-import { categoryLabel } from '@/lib/categories';
+import { formatDistance, metresBetween } from '@/lib/distance';
 import { openDirections } from '@/lib/directions';
+import { useUserLocation } from '@/hooks/use-user-location';
 import { useSharedProfile } from '@/lib/profile-context';
 import { supabase } from '@/lib/supabase';
 
@@ -81,6 +82,8 @@ export default function ListScreen() {
   const { isModerator } = useSharedProfile();
   const blockAndReport = useBlockAndReport();
   const handoff = useSheetHandoff();
+  const insets = useSafeAreaInsets();
+  const { coords, usingFallback } = useUserLocation();
 
   const [items, setItems] = useState<ListItemLocation[]>([]);
   const [meta, setMeta] = useState<ListMeta | null>(null);
@@ -219,202 +222,265 @@ export default function ListScreen() {
   const ownerName = meta ? (meta.ownerUsername ?? meta.ownerDisplayName ?? DELETED_ACCOUNT_NAME) : '';
   const dateFmt = (iso: string) =>
     new Date(iso).toLocaleDateString(i18n.language === 'sv' ? 'sv-SE' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
-  const colour = colourFor(id ?? '');
+  // The header takes the colour of the first place's category, as the mockup's
+  // do (a playground list is plum, a ski list navy).
+  const colour = items[0]?.categorySlug ? tileColor(items[0].categorySlug) : colourFor(id ?? '');
   const shown = editing ? items : items.filter((i) => !removing.has(i.locationId));
   const [main, ...side] = items.slice(0, 3);
   const recipientName = (r: ListShareRecipient) => r.recipientUsername ?? r.recipientDisplayName ?? t('guests.someone');
   const stillShared = recipients.filter((r) => !unsharing.has(r.shareId)).length;
 
-  const pill = (icon: React.ReactNode, text: string, onPress?: () => void, on?: boolean) => (
-    <Pressable
-      disabled={!onPress}
-      onPress={onPress}
-      accessibilityRole={onPress ? 'button' : undefined}
-      style={[styles.pill, { backgroundColor: on ? '#FFFFFF' : 'rgba(255,255,255,0.17)' }]}>
-      {icon}
-      <Text style={[styles.pillText, { color: on ? colour : '#FFFFFF' }]}>{text}</Text>
-    </Pressable>
-  );
+  // Only from a real fix: the fallback position would give every place a confident, wrong distance.
+  const distanceTo = (item: ListItemLocation) =>
+    coords && !usingFallback && item.lat !== null && item.lng !== null ? formatDistance(metresBetween(coords, { lat: item.lat, lng: item.lng })) : null;
+  const overlayButton = { backgroundColor: 'rgba(10,12,16,0.62)' };
 
   return (
     <View style={[styles.screen, { backgroundColor: palette.background }]}>
-      <Stack.Screen
-        options={{
-          title: meta?.name ?? nameParam ?? '',
-          headerRight: () =>
-            meta && !editing ? (
-              isOwner ? (
-                <Pressable onPress={startEdit} accessibilityRole="button" hitSlop={8} style={styles.headerButton}>
-                  <PencilIcon color={palette.text} size={20} />
-                  <Text style={[styles.headerButtonText, { color: palette.text }]}>{t('common.edit')}</Text>
-                </Pressable>
-              ) : (
-                <Pressable onPress={() => setMenuOpen(true)} accessibilityRole="button" accessibilityLabel={t('redesign.more')} hitSlop={8}>
-                  <MoreIcon color={palette.text} />
-                </Pressable>
-              )
-            ) : editing ? (
-              <Pressable onPress={() => void finishEdit()} accessibilityRole="button" hitSlop={8}>
-                <Text style={[styles.headerButtonText, { color: palette.tealBright }]}>{t('redesign.done')}</Text>
-              </Pressable>
-            ) : null,
-        }}
-      />
-      <SafeAreaView edges={['bottom']} style={styles.screen}>
-        {loading ? (
-          <ActivityIndicator color={palette.textMuted} style={{ marginTop: 40 }} />
-        ) : loadFailed || !meta ? (
+      {/* The photos run to the top of the screen with the buttons over them (mockup: ListOther, ListMine). */}
+      <Stack.Screen options={{ headerShown: false, title: meta?.name ?? nameParam ?? '' }} />
+      {loading ? (
+        <ActivityIndicator color={palette.textMuted} style={{ marginTop: insets.top + 60 }} />
+      ) : loadFailed || !meta ? (
+        <View style={{ paddingTop: insets.top + 12, paddingHorizontal: 12 }}>
+          <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel={t('redesign.back')} style={[styles.round, { backgroundColor: palette.surfaceMuted }]}>
+            <BackIcon color={palette.text} size={22} />
+          </Pressable>
           <Text style={[styles.body, styles.center, { color: palette.textMuted, marginTop: 40 }]}>{t('common.somethingWentWrong')}</Text>
-        ) : (
-          <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-            {/* The header card ------------------------------------------------------ */}
+        </View>
+      ) : (
+        <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 26 }} keyboardShouldPersistTaps="handled">
+          {editing ? (
+            /* Editing (mockup: ListMine, edit): back, Done, and the name. */
+            <View style={[styles.editHead, { backgroundColor: colour, paddingTop: insets.top + 12 }]}>
+              <View style={styles.overlayRow}>
+                <Pressable onPress={() => setEditing(false)} accessibilityRole="button" accessibilityLabel={t('redesign.back')} style={[styles.round, overlayButton]}>
+                  <BackIcon color="#FFFFFF" size={22} />
+                </Pressable>
+                <Pressable onPress={() => void finishEdit()} accessibilityRole="button" style={styles.donePill}>
+                  <Text style={styles.donePillText}>{t('redesign.done')}</Text>
+                </Pressable>
+              </View>
+              <Text style={styles.editLabel}>{t('redesign.listName')}</Text>
+              <TextInput
+                value={draftName}
+                onChangeText={setDraftName}
+                accessibilityLabel={t('redesign.listName')}
+                style={styles.nameInput}
+                maxLength={80}
+              />
+            </View>
+          ) : (
             <View style={[styles.hero, { backgroundColor: colour }]}>
-              <View style={styles.mosaic}>
-                {main ? <Image source={{ uri: main.imageUrl ?? undefined }} style={{ flex: 1.6 }} contentFit="cover" /> : <View style={{ flex: 1.6 }} />}
+              <View style={[styles.mosaic, { height: 142 + insets.top }]}>
+                {main ? <Image source={{ uri: main.imageUrl ?? undefined }} style={{ flex: 1.7 }} contentFit="cover" /> : <View style={{ flex: 1.7 }} />}
                 {side.length > 0 && (
-                  <View style={{ flex: 1, gap: 2 }}>
+                  <View style={{ flex: 1, gap: 3 }}>
                     {side.map((p) => (
                       <Image key={p.locationId} source={{ uri: p.imageUrl ?? undefined }} style={{ flex: 1 }} contentFit="cover" />
                     ))}
                   </View>
                 )}
               </View>
-              <LinearGradient colors={['transparent', colour]} style={styles.heroFade} />
-              <View style={styles.heroText}>
-                {editing ? (
-                  <Input value={draftName} onChangeText={setDraftName} accessibilityLabel={t('redesign.listName')} placeholder={t('redesign.listName')} />
+              <LinearGradient colors={[`${colour}00`, `${colour}E6`, colour]} locations={[0, 0.78, 1]} style={[styles.heroFade, { top: 42 + insets.top }]} />
+              <View style={[styles.overlayRow, styles.overlayAbs, { top: insets.top + 12 }]}>
+                <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel={t('redesign.back')} style={[styles.round, overlayButton]}>
+                  <BackIcon color="#FFFFFF" size={22} />
+                </Pressable>
+                {isOwner ? (
+                  <Pressable onPress={startEdit} accessibilityRole="button" style={[styles.editPill, overlayButton]}>
+                    <PencilIcon color="#FFFFFF" size={18} />
+                    <Text style={styles.editPillText}>{t('common.edit')}</Text>
+                  </Pressable>
                 ) : (
-                  <Text style={styles.heroName}>{meta.name}</Text>
+                  <Pressable onPress={() => setMenuOpen(true)} accessibilityRole="button" accessibilityLabel={t('redesign.more')} style={[styles.round, overlayButton]}>
+                    <MoreIcon color="#FFFFFF" size={21} />
+                  </Pressable>
                 )}
-                {isOwner && !editing && (
-                  <View style={styles.visibilityRow}>
-                    <Svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-                      {meta.isPublic ? <Path d="M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18" /> : <Path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3" />}
-                    </Svg>
-                    <Text style={styles.heroSmall}>{meta.isPublic ? t('redesign.public') : t('redesign.private')}</Text>
-                  </View>
-                )}
-                <View style={styles.ownerRow}>
-                  <LetterTile name={ownerName} id={meta.ownerId} size={22} />
-                  <Text style={styles.heroSmall}>{ownerName}</Text>
-                </View>
-                <Text style={styles.heroSmall}>{t('redesign.createdUpdated', { created: dateFmt(meta.createdAt), updated: dateFmt(meta.updatedAt) })}</Text>
-                <View style={styles.pills}>
-                  {pill(<PinIcon color="#FFFFFF" size={15} />, t('redesign.placesCount', { count: items.length - removing.size }))}
-                  {isOwner && pill(<ShareIcon color="#FFFFFF" size={15} />, t('redesign.sharedWithN', { count: recipients.length }), () => setPeopleOpen(true))}
-                  {pill(
-                    <HeartIcon color={likes.likedByMe ? '#C2335C' : '#FFFFFF'} filled={likes.likedByMe} size={15} />,
-                    t('redesign.likesCount', { count: likes.count }),
-                    isOwner ? undefined : toggleLike,
-                    likes.likedByMe
+              </View>
+              <View style={styles.heroText}>
+                <View style={styles.titleRow}>
+                  <Text style={styles.heroName} numberOfLines={2}>
+                    {meta.name}
+                  </Text>
+                  {isOwner && (
+                    <View style={styles.visibilityPill}>
+                      <Svg width={15} height={15} viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                        {meta.isPublic ? <Path d="M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18" /> : <Path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3" />}
+                      </Svg>
+                      <Text style={styles.visibilityText}>{meta.isPublic ? t('redesign.public') : t('redesign.private')}</Text>
+                    </View>
                   )}
+                </View>
+                <View style={styles.bylineRow}>
+                  <View style={styles.ownerRow}>
+                    {meta.ownerAvatarUrl ? (
+                      <Image source={{ uri: meta.ownerAvatarUrl }} style={styles.ownerPic} contentFit="cover" />
+                    ) : (
+                      <LetterTile name={ownerName} id={meta.ownerId} size={22} />
+                    )}
+                    <Text style={styles.ownerName} numberOfLines={1}>
+                      {ownerName}
+                    </Text>
+                  </View>
+                  <Text style={styles.dates} numberOfLines={1}>
+                    {t('redesign.createdUpdated', { created: dateFmt(meta.createdAt), updated: dateFmt(meta.updatedAt) })}
+                  </Text>
+                </View>
+                <View style={styles.statsRow}>
+                  <View style={styles.stat}>
+                    <PinIcon color="#FFFFFF" size={16} />
+                    <Text style={styles.statText}>{t('redesign.placesCount', { count: items.length })}</Text>
+                  </View>
+                  {isOwner && recipients.length > 0 && (
+                    <Pressable onPress={() => setPeopleOpen(true)} accessibilityRole="button" style={styles.stat}>
+                      <Svg width={17} height={17} viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+                        <Circle cx={9} cy={8} r={3.5} />
+                        <Path d="M2.5 20c0-3.8 2.7-6 6.5-6s6.5 2.2 6.5 6M16 5a3.2 3.2 0 0 1 0 6.2M18 14.5c2.2.7 3.5 2.6 3.5 5.5" />
+                      </Svg>
+                      <Text style={styles.statText}>{t('redesign.sharedWithN', { count: recipients.length })}</Text>
+                    </Pressable>
+                  )}
+                  <Pressable
+                    onPress={isOwner ? undefined : toggleLike}
+                    disabled={isOwner}
+                    accessibilityRole={isOwner ? undefined : 'button'}
+                    accessibilityState={{ selected: likes.likedByMe }}
+                    style={[styles.likePill, { backgroundColor: likes.likedByMe ? '#FFFFFF' : 'rgba(255,255,255,0.18)' }]}>
+                    <HeartIcon color={likes.likedByMe ? '#C2335C' : '#FFFFFF'} filled={likes.likedByMe} size={18} />
+                    <Text style={[styles.statText, { color: likes.likedByMe ? colour : '#FFFFFF' }]}>{t('redesign.likesCount', { count: likes.count })}</Text>
+                  </Pressable>
                 </View>
               </View>
             </View>
+          )}
 
+          <View style={styles.body16}>
             {/* Actions --------------------------------------------------------------- */}
             {!editing && (
               <View style={styles.actions}>
-                {!isOwner && (
-                  <Pressable onPress={toggleSaved} accessibilityRole="button" accessibilityState={{ selected: saved }} style={[styles.action, { backgroundColor: palette.surfaceRaised, borderColor: palette.border }]}>
-                    <BookmarkIcon color={saved ? palette.accent : palette.text} filled={saved} fillColor={palette.accent} size={20} />
-                    <Text style={[styles.actionText, { color: palette.text }]}>{saved ? t('redesign.savedList') : t('redesign.saveList')}</Text>
+                {isOwner ? (
+                  <Pressable onPress={() => router.push('/(tabs)/search')} accessibilityRole="button" style={[styles.action, { backgroundColor: palette.teal }]}>
+                    <Svg width={19} height={19} viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" strokeWidth={2.2} strokeLinecap="round">
+                      <Path d="M12 5v14M5 12h14" />
+                    </Svg>
+                    <Text style={[styles.actionText, { color: '#FFFFFF' }]}>{t('redesign.addAPlace')}</Text>
+                  </Pressable>
+                ) : (
+                  <Pressable onPress={toggleSaved} accessibilityRole="button" accessibilityState={{ selected: saved }} style={[styles.action, { backgroundColor: palette.teal }]}>
+                    <BookmarkIcon color="#FFFFFF" filled={saved} fillColor="#FFFFFF" size={19} />
+                    <Text style={[styles.actionText, { color: '#FFFFFF' }]}>{saved ? t('redesign.savedList') : t('redesign.saveList')}</Text>
                   </Pressable>
                 )}
                 <Pressable
                   onPress={() => !requireSignIn() && setShareOpen(true)}
                   accessibilityRole="button"
-                  style={[styles.action, { backgroundColor: palette.teal, borderColor: palette.teal }]}>
-                  <ShareIcon color="#FFFFFF" size={20} />
-                  <Text style={[styles.actionText, { color: '#FFFFFF' }]}>{t('location.share')}</Text>
+                  style={[styles.action, { backgroundColor: palette.surfaceMuted }]}>
+                  <ShareIcon color={palette.text} size={19} />
+                  <Text style={[styles.actionText, { color: palette.text }]}>{t('location.share')}</Text>
                 </Pressable>
               </View>
             )}
 
             {editing && (
               <View style={[styles.editCard, { backgroundColor: palette.surface }]}>
-                <Pressable onPress={() => router.push('/(tabs)/search')} accessibilityRole="button" style={styles.editRow}>
-                  <PinIcon color={palette.text} size={20} />
-                  <Text style={[styles.actionText, { color: palette.text }]}>{t('redesign.addAPlace')}</Text>
-                </Pressable>
-                <View style={[styles.editRow, { borderTopColor: palette.hairline, borderTopWidth: 1 }]}>
+                <View style={styles.editRow}>
+                  <Svg width={22} height={22} viewBox="0 0 24 24" fill="none" stroke={palette.textMuted} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+                    <Path d="M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18" />
+                  </Svg>
                   <View style={{ flex: 1 }}>
-                    <SwitchRow
-                      label={t('redesign.publicList')}
-                      detail={meta.isPublic ? t('redesign.everyoneInCommunity') : t('redesign.onlyYouAndShared')}
-                      value={meta.isPublic}
-                      onChange={(v) => void setPublic(v)}
-                    />
+                    <Text style={[styles.editRowTitle, { color: palette.text }]}>{t('redesign.publicList')}</Text>
+                    <Text style={[styles.small, { color: palette.textMuted }]}>{meta.isPublic ? t('redesign.everyoneInCommunity') : t('redesign.onlyYouAndShared')}</Text>
                   </View>
+                  <Switch
+                    value={meta.isPublic}
+                    onValueChange={(v) => void setPublic(v)}
+                    accessibilityLabel={t('redesign.publicList')}
+                    trackColor={{ true: palette.teal, false: palette.borderStrong }}
+                    thumbColor="#FFFFFF"
+                  />
                 </View>
                 <Pressable onPress={() => setAsk('delete')} accessibilityRole="button" style={[styles.editRow, { borderTopColor: palette.hairline, borderTopWidth: 1 }]}>
-                  <TrashIcon color={palette.dangerText} size={20} />
-                  <Text style={[styles.actionText, { color: palette.dangerText }]}>{t('redesign.deleteList')}</Text>
+                  <TrashIcon color={palette.dangerText} size={22} />
+                  <Text style={[styles.editRowTitle, { color: palette.dangerText }]}>{t('redesign.deleteList')}</Text>
                 </Pressable>
               </View>
             )}
 
             {/* The places -------------------------------------------------------------- */}
-            <View style={{ gap: 10 }}>
+            <View style={{ gap: 12 }}>
               {shown.map((item) => {
                 const off = removing.has(item.locationId);
+                const distance = distanceTo(item);
                 return (
-                  <View key={item.locationId} style={[styles.row, { backgroundColor: tileColor(item.categorySlug ?? 'default'), opacity: off ? 0.45 : 1 }]}>
-                    <Pressable
-                      onPress={() => router.push({ pathname: '/location/[id]', params: { id: item.locationId } })}
-                      accessibilityRole="button"
-                      accessibilityLabel={item.name}
-                      style={styles.rowPress}>
-                      <Image source={{ uri: item.imageUrl ?? undefined }} style={styles.rowImage} contentFit="cover" />
-                      <View style={styles.rowText}>
-                        <Text style={styles.rowName} numberOfLines={1}>
-                          {item.name}
-                        </Text>
-                        <View style={styles.rowMeta}>
-                          <StarIcon color="#FFFFFF" size={13} />
-                          <Text style={styles.rowSmall}>
-                            {item.reviewCount > 0 ? `${item.avgRating.toFixed(1)} · ${t('redesign.reviewCount', { count: item.reviewCount })}` : t('redesign.noReviewsYet')}
-                          </Text>
-                        </View>
-                        <Text style={styles.rowSmall} numberOfLines={1}>
-                          {[categoryLabel(t, item.categorySlug ?? 'other', t('form.otherCategory')), item.city].filter(Boolean).join(' · ')}
-                        </Text>
+                  <Pressable
+                    key={item.locationId}
+                    disabled={editing}
+                    onPress={() => router.push({ pathname: '/location/[id]', params: { id: item.locationId } })}
+                    accessibilityRole="button"
+                    accessibilityLabel={item.name}
+                    style={[styles.row, { backgroundColor: tileColor(item.categorySlug ?? 'default'), opacity: off ? 0.45 : 1 }]}>
+                    <Image source={{ uri: item.imageUrl ?? undefined }} style={styles.rowImage} contentFit="cover" />
+                    <View style={styles.rowText}>
+                      <Text style={styles.rowName} numberOfLines={2}>
+                        {item.name}
+                      </Text>
+                      <View style={styles.rowMeta}>
+                        {item.reviewCount > 0 ? (
+                          <>
+                            <StarIcon color="#E8A93B" size={15} />
+                            <Text style={styles.rowRating}>{item.avgRating.toFixed(1)}</Text>
+                            <Text style={styles.rowSmall}>· {t('redesign.reviewCount', { count: item.reviewCount })}</Text>
+                          </>
+                        ) : (
+                          <Text style={styles.rowSmall}>{t('redesign.noReviewsYet')}</Text>
+                        )}
                       </View>
-                    </Pressable>
-                    {editing ? (
-                      <Pressable
-                        onPress={() =>
-                          setRemoving((cur) => {
-                            const next = new Set(cur);
-                            if (next.has(item.locationId)) next.delete(item.locationId);
-                            else next.add(item.locationId);
-                            return next;
-                          })
-                        }
-                        accessibilityRole="button"
-                        accessibilityLabel={off ? t('redesign.undoRemoving', { name: item.name }) : t('redesign.removeFromList', { name: item.name })}
-                        style={styles.rowAction}>
-                        <Text style={styles.rowActionText}>{off ? t('redesign.undo') : t('common.remove')}</Text>
-                      </Pressable>
-                    ) : (
-                      <Pressable
-                        onPress={() => openDirections(null, [item.name, item.city].filter(Boolean).join(', '))}
-                        accessibilityRole="button"
-                        accessibilityLabel={t('components.directions')}
-                        style={styles.rowAction}>
-                        <View style={styles.dirDisc}>
-                          <DirectionsIcon color="#FFFFFF" size={16} />
-                        </View>
-                      </Pressable>
-                    )}
-                  </View>
+                      {item.city ? (
+                        <Text style={styles.rowSmall} numberOfLines={1}>
+                          {item.city}
+                        </Text>
+                      ) : null}
+                      <View style={styles.rowBottom}>
+                        <Text style={styles.rowDistance}>{distance ?? ''}</Text>
+                        {editing ? (
+                          <Pressable
+                            onPress={() =>
+                              setRemoving((cur) => {
+                                const next = new Set(cur);
+                                if (next.has(item.locationId)) next.delete(item.locationId);
+                                else next.add(item.locationId);
+                                return next;
+                              })
+                            }
+                            accessibilityRole="button"
+                            accessibilityLabel={off ? t('redesign.undoRemoving', { name: item.name }) : t('redesign.removeFromList', { name: item.name })}
+                            style={styles.removePill}>
+                            <Text style={styles.removePillText}>{off ? t('redesign.undo') : t('common.remove')}</Text>
+                          </Pressable>
+                        ) : (
+                          <Pressable
+                            onPress={() =>
+                              openDirections(item.lat !== null && item.lng !== null ? { lat: item.lat, lng: item.lng } : null, [item.name, item.city].filter(Boolean).join(', '))
+                            }
+                            accessibilityRole="button"
+                            accessibilityLabel={`${t('components.directions')}: ${item.name}`}
+                            hitSlop={6}
+                            style={styles.dirButton}>
+                            <DirectionsIcon color="#FFFFFF" size={15} />
+                            <Text style={styles.dirText}>{t('components.directions')}</Text>
+                          </Pressable>
+                        )}
+                      </View>
+                    </View>
+                  </Pressable>
                 );
               })}
               {items.length === 0 && <Text style={[styles.body, styles.center, { color: palette.textMuted, paddingVertical: 24 }]}>{t('listDetail.empty')}</Text>}
             </View>
-          </ScrollView>
-        )}
-      </SafeAreaView>
+          </View>
+        </ScrollView>
+      )}
 
       {/* Someone else's list: the menu ----------------------------------------------- */}
       <Sheet visible={menuOpen} onClose={() => setMenuOpen(false)} title={meta?.name ?? ''} onDismissed={handoff.onDismissed}>
@@ -534,37 +600,56 @@ export default function ListScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  content: { padding: 16, gap: 16, paddingBottom: 32 },
   body: { fontSize: 15, lineHeight: 21, fontFamily: Fonts.regular },
+  small: { fontSize: 13, lineHeight: 18, fontFamily: Fonts.regular },
   center: { textAlign: 'center' },
-  headerButton: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  headerButtonText: { fontSize: 15, fontFamily: Fonts.semibold },
-  hero: { borderRadius: 20, overflow: 'hidden' },
-  mosaic: { height: 170, flexDirection: 'row', gap: 2 },
-  heroFade: { position: 'absolute', left: 0, right: 0, top: 80, height: 92 },
-  heroText: { padding: 16, paddingTop: 4, gap: 6 },
-  heroName: { color: '#FFFFFF', fontSize: 24, lineHeight: 30, fontFamily: Fonts.bold, letterSpacing: -0.4 },
-  heroSmall: { color: '#FFFFFF', fontSize: 13, lineHeight: 18, fontFamily: Fonts.regular },
-  visibilityRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  ownerRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  pills: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 6 },
-  pill: { height: 32, paddingHorizontal: 11, borderRadius: 16, flexDirection: 'row', alignItems: 'center', gap: 6 },
-  pillText: { fontSize: 13, fontFamily: Fonts.semibold },
+  round: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  overlayRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  overlayAbs: { position: 'absolute', left: 12, right: 12 },
+  editPill: { height: 44, paddingHorizontal: 16, borderRadius: 22, flexDirection: 'row', alignItems: 'center', gap: 7 },
+  editPillText: { color: '#FFFFFF', fontSize: 15, fontFamily: Fonts.semibold },
+  hero: { borderBottomLeftRadius: 24, borderBottomRightRadius: 24, overflow: 'hidden' },
+  mosaic: { flexDirection: 'row', gap: 3 },
+  heroFade: { position: 'absolute', left: 0, right: 0, height: 101 },
+  heroText: { marginTop: -62, paddingHorizontal: 16, paddingBottom: 12, gap: 9 },
+  titleRow: { minHeight: 54, flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'space-between', gap: 12 },
+  heroName: { flex: 1, color: '#FFFFFF', fontSize: 22, lineHeight: 27, fontFamily: Fonts.bold, letterSpacing: -0.3 },
+  visibilityPill: { height: 30, paddingHorizontal: 11, borderRadius: 15, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(255,255,255,0.18)' },
+  visibilityText: { color: '#FFFFFF', fontSize: 13, fontFamily: Fonts.semibold },
+  bylineRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  ownerRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 },
+  ownerPic: { width: 22, height: 22, borderRadius: 7 },
+  ownerName: { color: '#FFFFFF', fontSize: 15, lineHeight: 20, fontFamily: Fonts.semibold, flexShrink: 1 },
+  dates: { color: 'rgba(255,255,255,0.84)', fontSize: 12, lineHeight: 16, fontFamily: Fonts.regular, flexShrink: 1 },
+  statsRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  stat: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 36 },
+  statText: { color: '#FFFFFF', fontSize: 14, lineHeight: 20, fontFamily: Fonts.semibold },
+  likePill: { height: 36, paddingLeft: 12, paddingRight: 15, borderRadius: 18, flexDirection: 'row', alignItems: 'center', gap: 7 },
+  editHead: { paddingHorizontal: 16, paddingBottom: 18, borderBottomLeftRadius: 24, borderBottomRightRadius: 24, gap: 6 },
+  donePill: { height: 40, paddingHorizontal: 18, borderRadius: 20, backgroundColor: '#FFFFFF', justifyContent: 'center' },
+  donePillText: { color: '#14161A', fontSize: 15, fontFamily: Fonts.bold },
+  editLabel: { color: '#FFFFFF', fontSize: 13, fontFamily: Fonts.semibold, marginTop: 10 },
+  nameInput: { height: 50, borderRadius: 12, backgroundColor: '#FFFFFF', color: '#14161A', paddingHorizontal: 14, fontSize: 17, fontFamily: Fonts.semibold },
+  body16: { paddingTop: 14, paddingHorizontal: 16, gap: 16 },
   actions: { flexDirection: 'row', gap: 10 },
-  action: { flex: 1, height: 50, borderRadius: 14, borderWidth: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  action: { flex: 1, height: 48, borderRadius: 13, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   actionText: { fontSize: 15, fontFamily: Fonts.semibold },
-  editCard: { borderRadius: 18, paddingHorizontal: 16 },
-  editRow: { minHeight: 56, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  row: { minHeight: 88, borderRadius: 16, overflow: 'hidden', flexDirection: 'row', alignItems: 'center' },
-  rowPress: { flex: 1, flexDirection: 'row', alignItems: 'stretch', minHeight: 88 },
-  rowImage: { width: 92 },
-  rowText: { flex: 1, paddingVertical: 11, paddingHorizontal: 14, justifyContent: 'center', gap: 3 },
-  rowName: { color: '#FFFFFF', fontSize: 16, lineHeight: 20, fontFamily: Fonts.bold },
-  rowMeta: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  rowSmall: { color: '#FFFFFF', fontSize: 13, lineHeight: 18, fontFamily: Fonts.regular },
-  rowAction: { width: 64, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'center' },
-  rowActionText: { color: '#FFFFFF', fontSize: 14, fontFamily: Fonts.semibold },
-  dirDisc: { width: 36, height: 36, borderRadius: 18, backgroundColor: 'rgba(16,18,22,0.5)', alignItems: 'center', justifyContent: 'center' },
+  editCard: { borderRadius: 16, paddingHorizontal: 14 },
+  editRow: { minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 14 },
+  editRowTitle: { fontSize: 16, fontFamily: Fonts.semibold },
+  row: { minHeight: 122, borderRadius: 18, overflow: 'hidden', flexDirection: 'row' },
+  rowImage: { width: 118 },
+  rowText: { flex: 1, paddingTop: 12, paddingRight: 13, paddingBottom: 3, paddingLeft: 14 },
+  rowName: { color: '#FFFFFF', fontSize: 16, lineHeight: 21, fontFamily: Fonts.bold, letterSpacing: -0.2 },
+  rowMeta: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 4 },
+  rowRating: { color: '#FFFFFF', fontSize: 13, lineHeight: 18, fontFamily: Fonts.bold },
+  rowSmall: { color: 'rgba(255,255,255,0.86)', fontSize: 13, lineHeight: 18, fontFamily: Fonts.regular, marginTop: 2 },
+  rowBottom: { marginTop: 'auto', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 40 },
+  rowDistance: { color: '#FFFFFF', fontSize: 14, fontFamily: Fonts.semibold },
+  dirButton: { height: 40, flexDirection: 'row', alignItems: 'center', gap: 6 },
+  dirText: { color: '#FFFFFF', fontSize: 14, fontFamily: Fonts.semibold },
+  removePill: { height: 34, paddingHorizontal: 14, borderRadius: 17, backgroundColor: '#FFFFFF', justifyContent: 'center', marginBottom: 6 },
+  removePillText: { color: '#14161A', fontSize: 14, fontFamily: Fonts.semibold },
   personRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 6 },
   personName: { flex: 1, fontSize: 16, fontFamily: Fonts.semibold },
   personAction: { minHeight: 44, paddingHorizontal: 6, justifyContent: 'center' },

@@ -216,6 +216,7 @@ export type ListMeta = {
   ownerId: string;
   ownerUsername: string | null;
   ownerDisplayName: string | null;
+  ownerAvatarUrl: string | null;
 };
 
 type ListMetaRow = {
@@ -226,7 +227,7 @@ type ListMetaRow = {
   created_at: string;
   updated_at: string;
   user_id: string;
-  owner: { username: string | null; display_name: string | null } | null;
+  owner: { username: string | null; display_name: string | null; avatar_url: string | null } | null;
 };
 
 /**
@@ -244,7 +245,7 @@ export async function fetchListMeta(
   const { data, error } = await client
     .from("lists")
     .select(
-      "id, name, description, is_public, created_at, updated_at, user_id, owner:profiles!lists_user_id_fkey(username, display_name)"
+      "id, name, description, is_public, created_at, updated_at, user_id, owner:profiles!lists_user_id_fkey(username, display_name, avatar_url)"
     )
     .eq("id", listId)
     .maybeSingle();
@@ -262,6 +263,7 @@ export async function fetchListMeta(
     ownerId: row.user_id,
     ownerUsername: row.owner?.username ?? null,
     ownerDisplayName: row.owner?.display_name ?? null,
+    ownerAvatarUrl: row.owner?.avatar_url ?? null,
   };
 }
 
@@ -306,6 +308,9 @@ export type ListItemLocation = {
   categorySlug: string | null;
   note: string | null;
   imageUrl: string | null;
+  /** For the distance on the list screen; null if the place has no pin. */
+  lat: number | null;
+  lng: number | null;
 };
 
 type ListItemRow = {
@@ -320,6 +325,8 @@ type ListItemRow = {
     avg_rating: number;
     review_count: number;
     kind: "place" | "activity";
+    lat: number | null;
+    lng: number | null;
     location_categories: { categories: { slug: string } | null }[];
     location_photos: { storage_path: string }[];
   } | null;
@@ -329,7 +336,7 @@ export async function fetchListItems(client: SupabaseClient, listId: string): Pr
   const { data, error } = await client
     .from("list_items")
     .select(
-      "note, location:locations(id, name, description, address, city, country, avg_rating, review_count, kind, location_categories(categories(slug)), location_photos(storage_path))"
+      "note, location:locations(id, name, description, address, city, country, avg_rating, review_count, kind, lat, lng, location_categories(categories(slug)), location_photos(storage_path))"
     )
     .eq("list_id", listId)
     .order("added_at", { ascending: false });
@@ -352,6 +359,8 @@ export async function fetchListItems(client: SupabaseClient, listId: string): Pr
         kind: row.location!.kind,
         categorySlug,
         note: row.note,
+        lat: row.location!.lat ?? null,
+        lng: row.location!.lng ?? null,
         imageUrl: firstPhotoPath
           ? client.storage.from("media").getPublicUrl(firstPhotoPath).data.publicUrl
           : placeholderImageUrl(categorySlug),
