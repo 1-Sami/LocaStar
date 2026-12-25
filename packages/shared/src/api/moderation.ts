@@ -7,7 +7,8 @@ export type LocationReportStatus = "open" | "reviewed" | "actioned" | "dismissed
 export type LocationStatus = "pending" | "active" | "flagged" | "past" | "removed";
 
 /** What the moderator actually decided, recorded rather than inferred. */
-export type ResolutionAction = "dismissed" | "warned" | "hidden" | "removed";
+/** "fixed": the mistake was corrected (mark_report_fixed, 0192/0193). */
+export type ResolutionAction = "dismissed" | "warned" | "hidden" | "removed" | "fixed";
 
 export type LocationReport = {
   id: string;

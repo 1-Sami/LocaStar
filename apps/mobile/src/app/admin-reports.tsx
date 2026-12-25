@@ -19,28 +19,40 @@ import {
   updateLocationStatus,
   updateReviewStatus,
   verifyLocationOwner,
+  markReportFixed,
+  removeList,
+  removeLocationWithReason,
+  restoreLocation,
+  type RemovalReason,
   type BusinessClaim,
   type LocationReport,
   type ResolutionAction,
   type ReviewReport,
 } from '@locastar/shared';
-import { Ionicons } from '@expo/vector-icons';
 import { Image } from 'expo-image';
-import { useFocusEffect, useRouter } from 'expo-router';
+import { Stack, useFocusEffect, useRouter } from 'expo-router';
 import type { TFunction } from 'i18next';
 import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { ModerationActionModal } from '@/components/moderation-action-modal';
-import { StarRating } from '@/components/star-rating';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { MaxContentWidth, Spacing } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
+import { Field, Input } from '@/components/redesign/form';
+import { ChevronDownIcon, ChevronUpIcon, LockIcon } from '@/components/redesign/icons';
+import { RadioRow, Sheet, SheetButton, SheetRow, useSheetHandoff } from '@/components/redesign/sheet';
+import { Toast } from '@/components/redesign/toast';
+import { Fonts } from '@/constants/design';
+import { usePalette } from '@/hooks/use-palette';
 import { useAuth } from '@/lib/auth-context';
 import { supabase } from '@/lib/supabase';
+
+/*
+ * Reports (mockup: AdminReports and its sheets): places, reviews, lists and,
+ * for admins, claims; each report opens a sheet of what can be done, and each
+ * action asks why before it runs. New in the redesign: Mark as fixed (0192),
+ * removing a place with a reason (remove_location, which gives every reporter
+ * points when it no longer exists), and removing a reported list.
+ */
 
 type Tab = 'locations' | 'reviews' | 'lists' | 'claims';
 
@@ -49,6 +61,7 @@ const RESOLUTION_LABEL_KEYS: Record<ResolutionAction, string> = {
   warned: 'admin.resolvedWarned',
   hidden: 'admin.resolvedHidden',
   removed: 'admin.resolvedRemoved',
+  fixed: 'redesign.resolvedFixed',
 };
 
 /**
@@ -99,37 +112,27 @@ type PendingDecision = {
   noteLabel: string;
   confirmLabel: string;
   destructive: boolean;
-  run: (note: string) => Promise<void>;
+  /** The removal reasons (remove_location), for a place. */
+  reasons?: boolean;
+  placeholder?: string;
+  /** Said once it has worked. */
+  toast?: string;
+  run: (note: string, reason: RemovalReason | null) => Promise<void>;
 };
 
-/**
- * The single photo a report is about, when it names one.
- *
- * Shown so a moderator can judge it here instead of opening the location and
- * swiping the gallery to work out which picture was meant — the same search the
- * reporter was spared by being able to report from the viewer.
- */
-function ReportedPhoto({ path }: { path: string | null }) {
-  const { t } = useTranslation();
-  if (!path) return null;
-  const url = supabase.storage.from('media').getPublicUrl(path).data.publicUrl;
-  return (
-    <View style={styles.reportedPhotoRow}>
-      <Image source={{ uri: url }} style={styles.reportedPhoto} contentFit="cover" />
-      <ThemedText type="small" themeColor="textSecondary" style={styles.reportedPhotoNote}>
-        {t('admin.reportIsAboutPhoto')}
-      </ThemedText>
-    </View>
-  );
-}
 export default function AdminReportsScreen() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { session } = useAuth();
-  const theme = useTheme();
+  const palette = usePalette();
   const router = useRouter();
+  const handoff = useSheetHandoff();
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [pendingNote, setPendingNote] = useState('');
+  const [pendingReason, setPendingReason] = useState<RemovalReason | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const hideToast = useCallback(() => setToast(null), []);
   const [tab, setTab] = useState<Tab>('locations');
   const [handledExpanded, setHandledExpanded] = useState(false);
-  const [legendOpen, setLegendOpen] = useState(false);
 
   const [openLocationReports, setOpenLocationReports] = useState<LocationReport[]>([]);
   const [handledLocationReports, setHandledLocationReports] = useState<LocationReport[]>([]);
@@ -148,14 +151,21 @@ export default function AdminReportsScreen() {
   // that tab — they'd see an empty list and their actions would silently fail.
   const [isAdmin, setIsAdmin] = useState(false);
 
-  const [pending, setPending] = useState<PendingDecision | null>(null);
+  const [pending, setPendingRaw] = useState<PendingDecision | null>(null);
+  // Every decision starts with an empty reason.
+  const setPending = (next: PendingDecision | null) => {
+    setPendingNote('');
+    setPendingReason(null);
+    setPendingRaw(next);
+  };
 
   const runPendingDecision = async (note: string) => {
     if (!pending) return;
     setBusyId(pending.reportId);
     setActionError(null);
     try {
-      await pending.run(note);
+      await pending.run(note, pendingReason);
+      if (pending.toast) setToast(pending.toast);
       setPending(null);
       reload();
     } catch (err) {
@@ -224,6 +234,38 @@ export default function AdminReportsScreen() {
   );
 
   /* ---------------------------------------------------- location reports --- */
+
+  const askFixLocation = (report: LocationReport) =>
+    setPending({
+      reportId: report.id,
+      title: t('redesign.isItFixed'),
+      consequence: t('redesign.isItFixedBody', { name: report.reporterName }),
+      noteLabel: t('redesign.whatDidYouChange'),
+      placeholder: t('redesign.whatDidYouChangeExample'),
+      confirmLabel: t('redesign.markAsFixed'),
+      destructive: false,
+      toast: t('redesign.fixedToast', { name: report.reporterName }),
+      // The reporter gets a notification and the points (mark_report_fixed, 0192).
+      run: async (note) => {
+        await markReportFixed(supabase, report.id, note || null);
+      },
+    });
+
+  const askRemoveList = (report: ListReport) =>
+    setPending({
+      reportId: report.id,
+      title: t('redesign.removeListQ'),
+      consequence: isAdmin ? t('redesign.removeListBodyAdmin') : t('redesign.removeListBodyAmb'),
+      noteLabel: t('redesign.whyQ'),
+      placeholder: t('redesign.breaksRulesExample'),
+      confirmLabel: t('redesign.removeListAction'),
+      destructive: true,
+      toast: t('redesign.listRemovedToast'),
+      // remove_list hides it, tells those who saved it, and closes its reports.
+      run: async (note) => {
+        await removeList(supabase, report.listId, note || null);
+      },
+    });
 
   const askDismissLocation = (report: LocationReport) =>
     setPending({
@@ -308,7 +350,8 @@ export default function AdminReportsScreen() {
       destructive: false,
       run: async () => {
         if (!session) return;
-        await updateLocationStatus(supabase, report.locationId, 'active');
+        if (report.locationStatus === 'removed') await restoreLocation(supabase, report.locationId);
+        else await updateLocationStatus(supabase, report.locationId, 'active');
       },
     });
 
@@ -374,13 +417,17 @@ export default function AdminReportsScreen() {
       reportId: report.id,
       title: t('admin.removeLocationTitle'),
       consequence: t('admin.removeLocationBody', { location: report.locationName }),
-      noteLabel: t('admin.whyRemoving'),
-      confirmLabel: t('common.remove'),
+      noteLabel: t('redesign.whyQ'),
+      placeholder: t('redesign.writeMoreOptional'),
+      confirmLabel: t('redesign.removePlace'),
       destructive: true,
-      run: async (note) => {
-        if (!session) return;
-        await updateLocationStatus(supabase, report.locationId, 'removed');
-        await resolveLocationReport(supabase, report.id, 'actioned', session.user.id, 'removed', note);
+      reasons: true,
+      toast: t('redesign.placeRemovedToast'),
+      // remove_location closes every open report on the place, and gives each
+      // reporter points when the reason is that it no longer exists.
+      run: async (note, reason) => {
+        if (!session || !reason) return;
+        await removeLocationWithReason(supabase, report.locationId, reason, note || null);
       },
     });
 
@@ -534,648 +581,356 @@ export default function AdminReportsScreen() {
 
   // If an admin's role is revoked while the claims tab is open, fall back.
   const activeTab: Tab = tab === 'claims' && !isAdmin ? 'locations' : tab;
-  const openReports =
-    activeTab === 'locations'
-      ? openLocationReports
-      : activeTab === 'reviews'
-        ? openReviewReports
-        : activeTab === 'lists'
-          ? openListReports
-          : openClaims;
-  const handledReports =
-    activeTab === 'locations'
-      ? handledLocationReports
-      : activeTab === 'reviews'
-        ? handledReviewReports
-        : activeTab === 'lists'
-          ? handledListReports
-          : handledClaims;
+  /* --------------------------------------------------------------- render --- */
+
+  type Card = {
+    id: string;
+    why: string;
+    name: string;
+    type: string;
+    text: string | null;
+    by: string;
+    hidden: boolean;
+    photoPath: string | null;
+    open: () => void;
+    actions: { key: string; label: string; detail: string; danger?: boolean; run: () => void }[];
+  };
+
+  const when = (iso: string) => new Date(iso).toLocaleDateString(i18n.language === 'sv' ? 'sv-SE' : 'en-GB', { day: 'numeric', month: 'short' });
+  const wrongInfo = (reason: string) => /wrong|incorrect|fel/i.test(reason);
+
+  const cardsFor = (which: Tab): Card[] => {
+    if (which === 'locations') {
+      return openLocationReports.map((r) => ({
+        id: r.id,
+        why: r.reason,
+        name: r.locationName,
+        type: t('redesign.addedByName', { name: r.locationCreatorName }),
+        text: r.details,
+        by: `${t('redesign.reportedBy', { name: r.reporterName })} · ${when(r.createdAt)}`,
+        hidden: r.locationStatus === 'flagged' || Boolean(r.photoId),
+        photoPath: r.photoPath,
+        open: () => router.push({ pathname: '/location/[id]', params: { id: r.locationId } }),
+        actions: [
+          { key: 'dismiss', label: t('redesign.dismiss'), detail: r.locationStatus === 'flagged' || r.photoId ? t('redesign.dismissSeenAgain') : t('redesign.dismissClosed'), run: () => askDismissLocation(r) },
+          ...(wrongInfo(r.reason) && !r.fromBlock
+            ? [{ key: 'fix', label: t('redesign.markAsFixed'), detail: t('redesign.fixedDetail', { name: r.reporterName }), run: () => askFixLocation(r) }]
+            : []),
+          ...(r.locationCreatorId
+            ? [{ key: 'warn', label: t('redesign.warn'), detail: t('redesign.warnDetail', { name: r.locationCreatorName }), run: () => askWarnLocationAuthor(r) }]
+            : []),
+          ...(r.photoId ? [{ key: 'photo', label: t('redesign.removePhotoAction'), detail: t('redesign.removePhotoDetail'), danger: true, run: () => askRemoveLocationPhoto(r) }] : []),
+          ...(!r.fromBlock
+            ? [{ key: 'remove', label: t('redesign.remove'), detail: isAdmin ? t('redesign.removeDetailAdmin') : t('redesign.removeDetailAmb'), danger: true, run: () => askRemoveLocation(r) }]
+            : []),
+        ],
+      }));
+    }
+    if (which === 'reviews') {
+      return openReviewReports.map((r) => ({
+        id: r.id,
+        why: r.reason,
+        name: t('redesign.reviewOf', { place: r.locationName }),
+        type: t('redesign.byNameStars', { name: r.reviewAuthorName, count: r.reviewRating }),
+        text: r.details ?? r.reviewBody,
+        by: `${t('redesign.reportedBy', { name: r.reporterName })} · ${when(r.createdAt)}`,
+        hidden: r.reviewStatus === 'hidden' || Boolean(r.photoId),
+        photoPath: r.photoPath,
+        open: () => router.push({ pathname: '/location/[id]', params: { id: r.locationId } }),
+        actions: [
+          { key: 'dismiss', label: t('redesign.dismiss'), detail: r.reviewStatus === 'hidden' || r.photoId ? t('redesign.dismissSeenAgain') : t('redesign.dismissClosed'), run: () => askDismissReview(r) },
+          ...(r.reviewAuthorId ? [{ key: 'warn', label: t('redesign.warn'), detail: t('redesign.warnDetail', { name: r.reviewAuthorName }), run: () => askWarnReviewAuthor(r) }] : []),
+          ...(r.photoId ? [{ key: 'photo', label: t('redesign.removePhotoAction'), detail: t('redesign.removePhotoDetail'), danger: true, run: () => askRemoveReviewPhoto(r) }] : []),
+          ...(!r.fromBlock ? [{ key: 'remove', label: t('redesign.remove'), detail: isAdmin ? t('redesign.removeDetailAdmin') : t('redesign.removeDetailAmb'), danger: true, run: () => askRemoveReview(r) }] : []),
+        ],
+      }));
+    }
+    if (which === 'lists') {
+      return openListReports.map((r) => ({
+        id: r.id,
+        why: r.reason,
+        name: r.listName,
+        type: t('admin.listOwner', { name: r.ownerName }),
+        text: r.details,
+        by: `${t('redesign.reportedBy', { name: r.reporterName })} · ${when(r.createdAt)}`,
+        hidden: false,
+        photoPath: null,
+        open: () => router.push({ pathname: '/lists/[id]', params: { id: r.listId } }),
+        actions: [
+          { key: 'dismiss', label: t('redesign.dismiss'), detail: t('redesign.dismissClosed'), run: () => askResolveList(r, 'dismissed') },
+          ...(r.ownerId ? [{ key: 'warn', label: t('redesign.warn'), detail: t('redesign.warnDetail', { name: r.ownerName }), run: () => askResolveList(r, 'warned') }] : []),
+          ...(!r.fromBlock ? [{ key: 'remove', label: t('redesign.remove'), detail: isAdmin ? t('redesign.removeDetailAdmin') : t('redesign.removeDetailAmb'), danger: true, run: () => askRemoveList(r) }] : []),
+        ],
+      }));
+    }
+    return openClaims.map((c) => ({
+      id: c.id,
+      why: t('redesign.claimLabel'),
+      name: c.locationName,
+      type: '',
+      text: c.verificationNotes,
+      by: `${t('redesign.claimedBy', { name: c.claimantName })} · ${when(c.createdAt)}`,
+      hidden: false,
+      photoPath: null,
+      open: () => router.push({ pathname: '/location/[id]', params: { id: c.locationId } }),
+      actions: [
+        { key: 'approve', label: t('redesign.approve'), detail: t('redesign.approveDetail', { name: c.claimantName }), run: () => askApproveClaim(c) },
+        { key: 'reject', label: t('redesign.reject'), detail: t('redesign.rejectDetail', { name: c.claimantName }), danger: true, run: () => askRejectClaim(c) },
+      ],
+    }));
+  };
+
+  type Done = { id: string; name: string; did: string; info: string; until: string | null; restore?: () => void };
+  const doneFor = (which: Tab): Done[] => {
+    const days = (removedAt: string | null) => {
+      const left = daysUntilPurge(removedAt);
+      return left === null ? null : t('admin.deletesInDays', { count: left });
+    };
+    const did = (label: string, note: string | null) => (note ? `${label}: ${note}` : label);
+    if (which === 'locations')
+      return handledLocationReports.map((r) => ({
+        id: r.id,
+        name: r.locationName,
+        did: did(resolutionLabel(r.resolutionAction, inferredLocationLabel(r, t), t), r.resolutionNote),
+        info: `${t('redesign.reportedBy', { name: r.reporterName })} · ${when(r.createdAt)}`,
+        until: r.locationStatus !== 'active' ? days(r.removedAt) : null,
+        restore: r.locationStatus !== 'active' && isAdmin ? () => askRestoreLocation(r) : undefined,
+      }));
+    if (which === 'reviews')
+      return handledReviewReports.map((r) => ({
+        id: r.id,
+        name: t('redesign.reviewOf', { place: r.locationName }),
+        did: did(resolutionLabel(r.resolutionAction, inferredReviewLabel(r, t), t), r.resolutionNote),
+        info: `${t('redesign.reportedBy', { name: r.reporterName })} · ${when(r.createdAt)}`,
+        until: r.reviewStatus !== 'visible' ? days(r.removedAt) : null,
+        restore: r.reviewStatus !== 'visible' && isAdmin ? () => askRestoreReview(r) : undefined,
+      }));
+    if (which === 'lists')
+      return handledListReports.map((r) => ({
+        id: r.id,
+        name: r.listName,
+        did: did(resolutionLabel(r.resolutionAction, t('admin.resolvedDismissed'), t), r.resolutionNote),
+        info: `${t('redesign.reportedBy', { name: r.reporterName })} · ${when(r.createdAt)}`,
+        until: null,
+      }));
+    return handledClaims.map((c) => ({
+      id: c.id,
+      name: c.locationName,
+      did: claimActionLabel(c, t),
+      info: `${t('redesign.claimedBy', { name: c.claimantName })} · ${when(c.createdAt)}`,
+      until: null,
+    }));
+  };
+
+  const tabs: { key: Tab; label: string; count: number }[] = [
+    { key: 'locations', label: t('redesign.places'), count: openLocationReports.length },
+    { key: 'reviews', label: t('redesign.tabReviews'), count: openReviewReports.length },
+    { key: 'lists', label: t('redesign.lists'), count: openListReports.length },
+    ...(isAdmin ? [{ key: 'claims' as Tab, label: t('redesign.claims'), count: openClaims.length }] : []),
+  ];
+  const cards = cardsFor(activeTab);
+  const done = doneFor(activeTab);
+  const detail = cards.find((c) => c.id === openId) ?? null;
+  const photoUrl = (path: string | null) => (path ? supabase.storage.from('media').getPublicUrl(path).data.publicUrl : null);
 
   return (
-    <ThemedView style={styles.container}>
-      <SafeAreaView style={styles.safeArea} edges={['bottom']}>
-        <View style={styles.tabRow}>
-          <Pressable
-            style={[styles.tab, tab === 'locations' && styles.tabActive]}
-            onPress={() => {
-              setTab('locations');
-              setHandledExpanded(false);
-            }}>
-            <ThemedText type="smallBold">{t('admin.tabLocations', { count: openLocationReports.length })}</ThemedText>
-          </Pressable>
-          <Pressable
-            style={[styles.tab, tab === 'reviews' && styles.tabActive]}
-            onPress={() => {
-              setTab('reviews');
-              setHandledExpanded(false);
-            }}>
-            <ThemedText type="smallBold">{t('admin.tabReviews', { count: openReviewReports.length })}</ThemedText>
-          </Pressable>
-          <Pressable
-            style={[styles.tab, tab === 'lists' && styles.tabActive]}
-            onPress={() => {
-              setTab('lists');
-              setHandledExpanded(false);
-            }}>
-            <ThemedText type="smallBold">{t('admin.tabLists', { count: openListReports.length })}</ThemedText>
-          </Pressable>
-          {isAdmin && (
-            <Pressable
-              style={[styles.tab, tab === 'claims' && styles.tabActive]}
-              onPress={() => {
-                setTab('claims');
-                setHandledExpanded(false);
-              }}>
-              <ThemedText type="smallBold">{t('admin.tabClaims', { count: openClaims.length })}</ThemedText>
-            </Pressable>
-          )}
+    <View style={[styles.screen, { backgroundColor: palette.background }]}>
+      <Stack.Screen options={{ title: t('redesign.reports') }} />
+      <SafeAreaView edges={['bottom']} style={styles.screen}>
+        <View style={[styles.tabs, { backgroundColor: palette.surfaceMuted }]}>
+          {tabs.map((tb) => {
+            const on = tb.key === activeTab;
+            return (
+              <Pressable
+                key={tb.key}
+                onPress={() => {
+                  setTab(tb.key);
+                  setHandledExpanded(false);
+                }}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: on }}
+                style={[styles.tab, on && { backgroundColor: palette.border }]}>
+                <Text style={[styles.tabCount, { color: on ? palette.text : palette.textMuted }]}>{tb.count}</Text>
+                <Text style={[styles.tabLabel, { color: on ? palette.text : palette.textMuted }]} numberOfLines={1}>
+                  {tb.label}
+                </Text>
+              </Pressable>
+            );
+          })}
         </View>
 
         {loading && !hasLoadedOnce ? (
-          <ActivityIndicator style={styles.loadingIndicator} />
+          <ActivityIndicator color={palette.textMuted} style={{ marginTop: 40 }} />
+        ) : loadFailed ? (
+          <Text style={[styles.body, styles.center, { color: palette.textMuted, marginTop: 40 }]}>{t('common.somethingWentWrong')}</Text>
         ) : (
           <ScrollView contentContainerStyle={styles.content}>
-            {loadFailed && (
-              <ThemedView type="backgroundElement" style={styles.loadErrorCard}>
-                <ThemedText type="smallBold" style={styles.loadErrorText}>
-                  {t('admin.loadFailedTitle')}
-                </ThemedText>
-                <ThemedText type="small" themeColor="textSecondary">
-                  {t('admin.loadFailedBody')}
-                </ThemedText>
-              </ThemedView>
-            )}
-            {actionError && (
-              <ThemedView type="backgroundElement" style={styles.loadErrorCard}>
-                <ThemedText type="smallBold" style={styles.loadErrorText}>
-                  {actionError}
-                </ThemedText>
-              </ThemedView>
-            )}
-            {activeTab !== 'claims' && (
-              <Pressable style={styles.legendHeader} onPress={() => setLegendOpen((v) => !v)}>
-                <ThemedText type="smallBold" themeColor="textSecondary">
-                  {t('admin.legendTitle')}
-                </ThemedText>
-                <Ionicons
-                  name={legendOpen ? 'chevron-up' : 'chevron-down'}
-                  size={18}
-                  color={theme.textSecondary}
-                />
-              </Pressable>
-            )}
-            {activeTab !== 'claims' && legendOpen && (
-              <ThemedView type="backgroundElement" style={styles.legendCard}>
-                <ThemedText type="small" themeColor="textSecondary">
-                  <ThemedText type="smallBold" style={styles.actionButtonText}>{t('admin.legendDismiss')}</ThemedText>
-                  {t('admin.legendDismissBody')}
-                  {'\n'}
-                  <ThemedText type="smallBold" style={styles.actionButtonText}>{t('admin.legendWarn')}</ThemedText>
-                  {t('admin.legendWarnBody')}
-                  {'\n'}
-                  {t('admin.legendReason')}
-                  {'\n'}
-                  <ThemedText type="smallBold">{t('admin.legendRemovePhoto')}</ThemedText>
-                  {t('admin.legendRemovePhotoBody')}
-                  {'\n'}
-                  <ThemedText type="smallBold">{t('admin.legendRemove')}</ThemedText>
-                  {t('admin.legendRemoveBody')}
-                </ThemedText>
-                <ThemedText type="small" themeColor="textSecondary">
-                  {t('admin.legendBans')}
-                </ThemedText>
-              </ThemedView>
-            )}
-
-            {openReports.length === 0 ? (
-              <ThemedText type="default" themeColor="textSecondary" style={styles.emptyText}>
-                {loadFailed ? t('admin.reportsLoadFailed') : t('admin.noOpenReports')}
-              </ThemedText>
-            ) : activeTab === 'locations' ? (
-              openLocationReports.map((report) => {
-                const busy = busyId === report.id;
-                return (
-                  <ThemedView key={report.id} type="backgroundElement" style={styles.card}>
-                    <Pressable
-                      onPress={() => router.push({ pathname: '/location/[id]', params: { id: report.locationId } })}>
-                      <ThemedText type="smallBold">{report.locationName}</ThemedText>
-                    </Pressable>
-                    <ThemedText type="small" themeColor="textSecondary">
-                      Status: {report.locationStatus} · Added by {report.locationCreatorName} · Reported by{' '}
-                      {report.reporterName} · {new Date(report.createdAt).toLocaleDateString()}
-                    </ThemedText>
-                    <ThemedText type="default" style={styles.reason}>
-                      {report.reason}
-                    </ThemedText>
-                    {report.fromBlock && (
-                      <ThemedText type="small" style={styles.fromBlockNote}>
-                        {t('admin.fromBlockNote')}
-                      </ThemedText>
-                    )}
-                    {report.details && (
-                      <ThemedText type="small" themeColor="textSecondary">
-                        {report.details}
-                      </ThemedText>
-                    )}
-                    <ReportedPhoto path={report.photoPath} />
-
-                    <View style={styles.actionsRow}>
-                      <Pressable
-                        style={[styles.actionButton, styles.dismissButton]}
-                        disabled={busy}
-                        onPress={() => askDismissLocation(report)}>
-                        <ThemedText type="smallBold" style={styles.actionButtonText}>{t('admin.legendDismiss')}</ThemedText>
-                      </Pressable>
-                      {report.photoId && (
-                        <Pressable
-                          style={[styles.actionButton, styles.flagButton]}
-                          disabled={busy}
-                          onPress={() => askRemoveLocationPhoto(report)}>
-                          <ThemedText type="smallBold" style={styles.actionButtonText}>{t('admin.removePhoto')}</ThemedText>
-                        </Pressable>
-                      )}
-                      {report.locationCreatorId && (
-                        <Pressable
-                          style={[styles.actionButton, styles.dismissButton]}
-                          disabled={busy}
-                          onPress={() => askWarnLocationAuthor(report)}>
-                          <ThemedText type="smallBold" style={styles.actionButtonText}>{t('admin.legendWarn')}</ThemedText>
-                        </Pressable>
-                      )}
-                      {/* No Remove on a report a block filed. See the note on
-                          askResolveList — one person blocking someone is not
-                          evidence the content breaks the rules, and removing
-                          on that basis also bars the author from posting here
-                          again. Dismiss and Warn stay: Dismiss for a personal
-                          falling-out, Warn when the blocks are adding up. */}
-                      {!report.fromBlock && (
-                        <Pressable
-                          style={[styles.actionButton, styles.removeButton]}
-                          disabled={busy}
-                          onPress={() => askRemoveLocation(report)}>
-                          <ThemedText type="smallBold" style={[styles.removeButtonText, styles.actionButtonText]}>
-                            {t('admin.legendRemove')}
-                          </ThemedText>
-                        </Pressable>
-                      )}
-                    </View>
-                  </ThemedView>
-                );
-              })
-            ) : activeTab === 'reviews' ? (
-              openReviewReports.map((report) => {
-                const busy = busyId === report.id;
-                return (
-                  <ThemedView key={report.id} type="backgroundElement" style={styles.card}>
-                    <Pressable
-                      onPress={() => router.push({ pathname: '/location/[id]', params: { id: report.locationId } })}>
-                      <ThemedText type="smallBold">{report.locationName}</ThemedText>
-                    </Pressable>
-                    <ThemedText type="small" themeColor="textSecondary">
-                      Review status: {report.reviewStatus} · By {report.reviewAuthorName}
-                    </ThemedText>
-                    <StarRating rating={report.reviewRating} size={14} />
-                    {report.reviewTitle && <ThemedText type="smallBold">{report.reviewTitle}</ThemedText>}
-                    {report.reviewBody && (
-                      <ThemedText type="small" themeColor="textSecondary">
-                        {report.reviewBody}
-                      </ThemedText>
-                    )}
-
-                    <ThemedText type="small" themeColor="textSecondary" style={styles.reason}>
-                      Reported by {report.reporterName} · {new Date(report.createdAt).toLocaleDateString()}
-                    </ThemedText>
-                    <ThemedText type="default">{report.reason}</ThemedText>
-                    {report.fromBlock && (
-                      <ThemedText type="small" style={styles.fromBlockNote}>
-                        {t('admin.fromBlockNote')}
-                      </ThemedText>
-                    )}
-                    {report.details && (
-                      <ThemedText type="small" themeColor="textSecondary">
-                        {report.details}
-                      </ThemedText>
-                    )}
-                    <ReportedPhoto path={report.photoPath} />
-
-                    <View style={styles.actionsRow}>
-                      <Pressable
-                        style={[styles.actionButton, styles.dismissButton]}
-                        disabled={busy}
-                        onPress={() => askDismissReview(report)}>
-                        <ThemedText type="smallBold" style={styles.actionButtonText}>{t('admin.legendDismiss')}</ThemedText>
-                      </Pressable>
-                      {report.photoId && (
-                        <Pressable
-                          style={[styles.actionButton, styles.flagButton]}
-                          disabled={busy}
-                          onPress={() => askRemoveReviewPhoto(report)}>
-                          <ThemedText type="smallBold" style={styles.actionButtonText}>{t('admin.removePhoto')}</ThemedText>
-                        </Pressable>
-                      )}
-                      {report.reviewAuthorId && (
-                        <Pressable
-                          style={[styles.actionButton, styles.dismissButton]}
-                          disabled={busy}
-                          onPress={() => askWarnReviewAuthor(report)}>
-                          <ThemedText type="smallBold" style={styles.actionButtonText}>{t('admin.legendWarn')}</ThemedText>
-                        </Pressable>
-                      )}
-                      {/* Same rule as the locations tab above. */}
-                      {!report.fromBlock && (
-                        <Pressable
-                          style={[styles.actionButton, styles.removeButton]}
-                          disabled={busy}
-                          onPress={() => askRemoveReview(report)}>
-                          <ThemedText type="smallBold" style={[styles.removeButtonText, styles.actionButtonText]}>
-                            {t('admin.legendRemove')}
-                          </ThemedText>
-                        </Pressable>
-                      )}
-                    </View>
-                  </ThemedView>
-                );
-              })
-            ) : activeTab === 'lists' ? (
-              openListReports.map((report) => {
-                const busy = busyId === report.id;
-                return (
-                  <ThemedView key={report.id} type="backgroundElement" style={styles.card}>
-                    <Pressable
-                      onPress={() => router.push({ pathname: '/lists/[id]', params: { id: report.listId } })}>
-                      <ThemedText type="smallBold">{report.listName}</ThemedText>
-                    </Pressable>
-                    {report.listDescription && (
-                      <ThemedText type="small" themeColor="textSecondary">
-                        {report.listDescription}
-                      </ThemedText>
-                    )}
-                    <ThemedText type="small" themeColor="textSecondary">
-                      {t('admin.listOwner', { name: report.ownerName })}
-                    </ThemedText>
-                    <ThemedText type="small" themeColor="textSecondary">
-                      {t('admin.reportedBy', { name: report.reporterName })} · {report.reason}
-                    </ThemedText>
-                    {report.details && (
-                      <ThemedText type="small" themeColor="textSecondary">
-                        {report.details}
-                      </ThemedText>
-                    )}
-                    {/* Dismiss and warn only. A list is deleted from the list
-                        itself, where a moderator can see what is in it before
-                        taking it down — see the moderator delete in 0069. */}
-                    <View style={styles.actionsRow}>
-                      <Pressable
-                        style={[styles.actionButton, styles.dismissButton]}
-                        disabled={busy}
-                        onPress={() => askResolveList(report, 'dismissed')}>
-                        <ThemedText type="smallBold" style={styles.actionButtonText}>
-                          {t('admin.legendDismiss')}
-                        </ThemedText>
-                      </Pressable>
-                      {report.ownerId && (
-                        <Pressable
-                          style={[styles.actionButton, styles.flagButton]}
-                          disabled={busy}
-                          onPress={() => askResolveList(report, 'warned')}>
-                          <ThemedText type="smallBold" style={styles.actionButtonText}>
-                            {t('admin.legendWarn')}
-                          </ThemedText>
-                        </Pressable>
-                      )}
-                    </View>
-                  </ThemedView>
-                );
-              })
+            {actionError && <Text style={[styles.body, { color: palette.dangerText }]}>{actionError}</Text>}
+            {cards.length === 0 ? (
+              <View style={styles.empty}>
+                <Text style={[styles.emptyTitle, { color: palette.text }]}>{t('redesign.noOpenReports')}</Text>
+                <Text style={[styles.body, { color: palette.textMuted }]}>{t('redesign.allHandled')}</Text>
+              </View>
             ) : (
-              openClaims.map((claim) => {
-                const busy = busyId === claim.id;
-                return (
-                  <ThemedView key={claim.id} type="backgroundElement" style={styles.card}>
-                    <Pressable
-                      onPress={() => router.push({ pathname: '/location/[id]', params: { id: claim.locationId } })}>
-                      <ThemedText type="smallBold">{claim.locationName}</ThemedText>
-                    </Pressable>
-                    <ThemedText type="small" themeColor="textSecondary">
-                      Claimed by {claim.claimantName} · {new Date(claim.createdAt).toLocaleDateString()}
-                    </ThemedText>
-                    {claim.verificationNotes && (
-                      <ThemedText type="default" style={styles.reason}>
-                        {claim.verificationNotes}
-                      </ThemedText>
-                    )}
-
-                    <View style={styles.actionsRow}>
-                      <Pressable
-                        style={[styles.actionButton, styles.removeButton]}
-                        disabled={busy}
-                        onPress={() => askRejectClaim(claim)}>
-                        <ThemedText type="smallBold" style={[styles.removeButtonText, styles.actionButtonText]}>
-                          {t('admin.reject')}
-                        </ThemedText>
-                      </Pressable>
-                      <Pressable
-                        style={[styles.actionButton, styles.flagButton]}
-                        disabled={busy}
-                        onPress={() => askApproveClaim(claim)}>
-                        <ThemedText type="smallBold" style={[styles.flagButtonText, styles.actionButtonText]}>
-                          {t('admin.approve')}
-                        </ThemedText>
-                      </Pressable>
+              cards.map((c) => (
+                <Pressable key={c.id} onPress={() => setOpenId(c.id)} accessibilityRole="button" style={[styles.card, { backgroundColor: palette.surface }]}>
+                  <Text style={[styles.why, { color: palette.dangerText }]}>{c.why}</Text>
+                  <Text style={[styles.cardName, { color: palette.text }]} numberOfLines={2}>
+                    {c.name}
+                  </Text>
+                  <Text style={[styles.small, { color: palette.textMuted }]}>{c.by}</Text>
+                  {c.hidden && (
+                    <View style={styles.hiddenRow}>
+                      <LockIcon color={palette.accentText} size={14} />
+                      <Text style={[styles.small, { color: palette.accentText }]}>{t('redesign.hiddenUntilDecide')}</Text>
                     </View>
-                  </ThemedView>
-                );
-              })
+                  )}
+                </Pressable>
+              ))
             )}
 
-            <Pressable style={styles.handledHeader} onPress={() => setHandledExpanded((v) => !v)}>
-              <ThemedText type="smallBold">{t('admin.handled', { count: handledReports.length })}</ThemedText>
-              <Ionicons name={handledExpanded ? 'chevron-up' : 'chevron-down'} size={18} color={theme.textSecondary} />
-            </Pressable>
-
-            {handledExpanded &&
-              (handledReports.length === 0 ? (
-                <ThemedText type="small" themeColor="textSecondary" style={styles.emptyText}>
-                  {t('admin.nothingHandled')}
-                </ThemedText>
-              ) : activeTab === 'reviews' ? (
-                handledReviewReports.map((report) => (
-                  <ThemedView key={report.id} type="backgroundElement" style={[styles.card, styles.handledCard]}>
-                    <Pressable
-                      onPress={() => router.push({ pathname: '/location/[id]', params: { id: report.locationId } })}>
-                      <ThemedText type="smallBold">{report.locationName}</ThemedText>
-                    </Pressable>
-                    <ThemedText type="small" themeColor="textSecondary">
-                      {resolutionLabel(report.resolutionAction, inferredReviewLabel(report, t), t)} · By{' '}
-                      {report.reviewAuthorName}
-                    </ThemedText>
-                    <ThemedText type="small" themeColor="textSecondary">
-                      Reported by {report.reporterName} · {new Date(report.createdAt).toLocaleDateString()}
-                    </ThemedText>
-                    <ThemedText type="default">{report.reason}</ThemedText>
-                    {report.fromBlock && (
-                      <ThemedText type="small" style={styles.fromBlockNote}>
-                        {t('admin.fromBlockNote')}
-                      </ThemedText>
-                    )}
-                    {report.details && (
-                      <ThemedText type="small" themeColor="textSecondary">
-                        {report.details}
-                      </ThemedText>
-                    )}
-                    <ReportedPhoto path={report.photoPath} />
-                    {report.resolutionNote && (
-                      <ThemedText type="small" style={styles.resolutionNote}>
-                        Moderator: &ldquo;{report.resolutionNote}&rdquo;
-                      </ThemedText>
-                    )}
-                    {/* The only way back to hidden content: it is invisible
-                        everywhere else, so the report that took it down is the
-                        one place it can still be reached from. */}
-                    {report.reviewStatus !== 'visible' && (
-                      <>
-                      <ThemedText type="small" themeColor="textSecondary">
-                        {t('admin.deletesInDays', { count: daysUntilPurge(report.removedAt) ?? 0 })}
-                      </ThemedText>
-                      <View style={styles.actionsRow}>
-                        <Pressable
-                          style={[styles.actionButton, styles.dismissButton]}
-                          disabled={busyId === report.id}
-                          onPress={() => askRestoreReview(report)}>
-                          <ThemedText type="smallBold" style={styles.actionButtonText}>{t('admin.restore')}</ThemedText>
-                        </Pressable>
+            {done.length > 0 && (
+              <View style={[styles.card, { backgroundColor: palette.surface }]}>
+                <Pressable onPress={() => setHandledExpanded((v) => !v)} accessibilityRole="button" accessibilityState={{ expanded: handledExpanded }} style={styles.foldHead}>
+                  <Text style={[styles.cardName, { color: palette.text, flex: 1 }]}>{t('redesign.handledN', { count: done.length })}</Text>
+                  {handledExpanded ? <ChevronUpIcon color={palette.tealBright} size={22} /> : <ChevronDownIcon color={palette.tealBright} size={22} />}
+                </Pressable>
+                {handledExpanded &&
+                  done.map((h, i) => (
+                    <View key={h.id} style={[styles.doneRow, { borderTopColor: i ? palette.hairline : 'transparent' }]}>
+                      <View style={{ flex: 1, gap: 2 }}>
+                        <Text style={[styles.doneName, { color: palette.text }]}>{h.name}</Text>
+                        <Text style={[styles.small, { color: palette.text }]}>{h.did}</Text>
+                        <Text style={[styles.small, { color: palette.textMuted }]}>{h.info}</Text>
+                        {h.until && <Text style={[styles.small, { color: palette.dangerText }]}>{h.until}</Text>}
                       </View>
-                      </>
-                    )}
-                  </ThemedView>
-                ))
-              ) : activeTab === 'locations' ? (
-                handledLocationReports.map((report) => (
-                  <ThemedView key={report.id} type="backgroundElement" style={[styles.card, styles.handledCard]}>
-                    <Pressable
-                      onPress={() => router.push({ pathname: '/location/[id]', params: { id: report.locationId } })}>
-                      <ThemedText type="smallBold">{report.locationName}</ThemedText>
-                    </Pressable>
-                    <ThemedText type="small" themeColor="textSecondary">
-                      {resolutionLabel(report.resolutionAction, inferredLocationLabel(report, t), t)} · Reported by{' '}
-                      {report.reporterName} · {new Date(report.createdAt).toLocaleDateString()}
-                    </ThemedText>
-                    <ThemedText type="default" style={styles.reason}>
-                      {report.reason}
-                    </ThemedText>
-                    {report.fromBlock && (
-                      <ThemedText type="small" style={styles.fromBlockNote}>
-                        {t('admin.fromBlockNote')}
-                      </ThemedText>
-                    )}
-                    {report.details && (
-                      <ThemedText type="small" themeColor="textSecondary">
-                        {report.details}
-                      </ThemedText>
-                    )}
-                    <ReportedPhoto path={report.photoPath} />
-                    {report.resolutionNote && (
-                      <ThemedText type="small" style={styles.resolutionNote}>
-                        Moderator: &ldquo;{report.resolutionNote}&rdquo;
-                      </ThemedText>
-                    )}
-                    {report.locationStatus !== 'active' && (
-                      <>
-                      <ThemedText type="small" themeColor="textSecondary">
-                        {t('admin.deletesInDays', { count: daysUntilPurge(report.removedAt) ?? 0 })}
-                      </ThemedText>
-                      <View style={styles.actionsRow}>
-                        <Pressable
-                          style={[styles.actionButton, styles.dismissButton]}
-                          disabled={busyId === report.id}
-                          onPress={() => askRestoreLocation(report)}>
-                          <ThemedText type="smallBold" style={styles.actionButtonText}>{t('admin.restore')}</ThemedText>
+                      {h.restore && (
+                        <Pressable onPress={h.restore} accessibilityRole="button" disabled={busyId === h.id} style={styles.restore}>
+                          <Text style={[styles.link, { color: palette.tealBright }]}>{t('admin.restore')}</Text>
                         </Pressable>
-                      </View>
-                      </>
-                    )}
-                  </ThemedView>
-                ))
-              ) : (
-                handledClaims.map((claim) => (
-                  <ThemedView key={claim.id} type="backgroundElement" style={[styles.card, styles.handledCard]}>
-                    <Pressable
-                      onPress={() => router.push({ pathname: '/location/[id]', params: { id: claim.locationId } })}>
-                      <ThemedText type="smallBold">{claim.locationName}</ThemedText>
-                    </Pressable>
-                    <ThemedText type="small" themeColor="textSecondary">
-                      {claimActionLabel(claim, t)} · Claimed by {claim.claimantName} ·{' '}
-                      {new Date(claim.createdAt).toLocaleDateString()}
-                    </ThemedText>
-                    {claim.verificationNotes && (
-                      <ThemedText type="default" style={styles.reason}>
-                        {claim.verificationNotes}
-                      </ThemedText>
-                    )}
-                  </ThemedView>
-                ))
-              ))}
+                      )}
+                    </View>
+                  ))}
+              </View>
+            )}
           </ScrollView>
         )}
       </SafeAreaView>
 
-      <ModerationActionModal
-        // Remounted per decision, so its note box starts empty without an
-        // effect clearing it after the fact.
-        key={pending?.reportId ?? 'none'}
-        visible={pending !== null}
-        title={pending?.title ?? ''}
-        consequence={pending?.consequence ?? ''}
-        noteLabel={pending?.noteLabel ?? ''}
-        confirmLabel={pending?.confirmLabel ?? ''}
-        destructive={pending?.destructive ?? false}
-        submitting={pending !== null && busyId === pending.reportId}
-        onCancel={() => setPending(null)}
-        onConfirm={runPendingDecision}
-      />
-    </ThemedView>
+      {/* One report --------------------------------------------------------------- */}
+      <Sheet
+        visible={detail !== null}
+        onClose={() => setOpenId(null)}
+        title={activeTab === 'claims' ? t('redesign.claimLabel') : t('redesign.reportLabel')}
+        onDismissed={handoff.onDismissed}
+        form>
+        {detail && (
+          <View style={{ gap: 10 }}>
+            <View style={styles.detailHead}>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.cardName, { color: palette.text }]}>{detail.name}</Text>
+                {detail.type ? <Text style={[styles.small, { color: palette.textMuted }]}>{detail.type}</Text> : null}
+              </View>
+              <Pressable
+                onPress={() => handoff.handOff(() => setOpenId(null), detail.open)}
+                accessibilityRole="button"
+                style={[styles.openButton, { borderColor: palette.border }]}>
+                <Text style={[styles.link, { color: palette.text }]}>{t('redesign.open')}</Text>
+              </Pressable>
+            </View>
+            <Text style={[styles.why, { color: palette.dangerText }]}>{detail.why}</Text>
+            {detail.text ? <Text style={[styles.body, { color: palette.text }]}>{t('redesign.quoted', { text: detail.text })}</Text> : null}
+            {photoUrl(detail.photoPath) && <Image source={{ uri: photoUrl(detail.photoPath)! }} style={styles.reportPhoto} contentFit="cover" />}
+            <Text style={[styles.small, { color: palette.textMuted }]}>{detail.by}</Text>
+            {detail.hidden && (
+              <View style={styles.hiddenRow}>
+                <LockIcon color={palette.accentText} size={14} />
+                <Text style={[styles.small, { color: palette.accentText }]}>{t('redesign.hiddenUntilDecide')}</Text>
+              </View>
+            )}
+            <View style={{ marginTop: 4 }}>
+              {detail.actions.map((a, i) => (
+                <SheetRow
+                  key={a.key}
+                  first={i === 0}
+                  danger={a.danger}
+                  label={a.label}
+                  detail={a.detail}
+                  onPress={() => handoff.handOff(() => setOpenId(null), a.run)}
+                />
+              ))}
+            </View>
+          </View>
+        )}
+      </Sheet>
+
+      {/* Why, then do it ----------------------------------------------------------- */}
+      <Sheet visible={pending !== null} onClose={() => setPending(null)} title={pending?.title ?? ''} form>
+        {pending && (
+          <View style={{ gap: 12 }}>
+            <Text style={[styles.body, { color: palette.textMuted }]}>{pending.consequence}</Text>
+            {pending.reasons && (
+              <View accessibilityRole="radiogroup" style={{ gap: 9 }}>
+                {(['does_not_exist', 'breaks_rules', 'other'] as RemovalReason[]).map((key) => (
+                  <RadioRow
+                    key={key}
+                    label={t(`redesign.reason_${key}`)}
+                    selected={pendingReason === key}
+                    onPress={() => setPendingReason(key)}
+                  />
+                ))}
+              </View>
+            )}
+            <Field label={pending.noteLabel}>
+              <Input
+                value={pendingNote}
+                onChangeText={setPendingNote}
+                multiline
+                placeholder={pending.placeholder}
+                accessibilityLabel={pending.noteLabel}
+              />
+            </Field>
+            <Text style={[styles.small, { color: palette.textMuted }]}>{t('redesign.savedInLog')}</Text>
+            <SheetButton
+              tone={pending.destructive ? 'danger' : 'primary'}
+              label={pending.confirmLabel}
+              enabled={
+                busyId === null &&
+                (pending.reasons ? Boolean(pendingReason) && (pendingReason !== 'other' || pendingNote.trim().length > 0) : pendingNote.trim().length > 0)
+              }
+              onPress={() => void runPendingDecision(pendingNote.trim())}
+            />
+          </View>
+        )}
+      </Sheet>
+
+      <Toast message={toast} onHide={hideToast} />
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  safeArea: {
-    flex: 1,
-    width: '100%',
-    maxWidth: MaxContentWidth,
-    alignSelf: 'center',
-  },
-  tabRow: {
-    flexDirection: 'row',
-    gap: Spacing.two,
-    paddingHorizontal: Spacing.three,
-    paddingTop: Spacing.three,
-  },
-  tab: {
-    flex: 1,
-    paddingVertical: Spacing.two,
-    borderRadius: Spacing.five,
-    alignItems: 'center',
-    backgroundColor: 'rgba(128,128,128,0.15)',
-  },
-  tabActive: {
-    backgroundColor: 'rgba(20,116,122,0.3)',
-  },
-  loadingIndicator: {
-    marginTop: Spacing.six,
-  },
-  emptyText: {
-    textAlign: 'center',
-    marginTop: Spacing.four,
-    paddingHorizontal: Spacing.four,
-  },
-  content: {
-    padding: Spacing.three,
-    gap: Spacing.three,
-  },
-  card: {
-    borderRadius: Spacing.two,
-    padding: Spacing.three,
-    gap: Spacing.half,
-  },
-  legendHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: Spacing.two,
-  },
-  legendCard: {
-    borderRadius: Spacing.two,
-    padding: Spacing.three,
-    gap: Spacing.two,
-  },
-  loadErrorCard: {
-    borderRadius: Spacing.two,
-    padding: Spacing.three,
-    gap: Spacing.one,
-    borderWidth: 1,
-    borderColor: '#E05252',
-  },
-  loadErrorText: {
-    color: '#E05252',
-  },
-  handledCard: {
-    opacity: 0.85,
-  },
-  reason: {
-    marginTop: Spacing.one,
-  },
-  // Amber rather than red: this is context for the decision, not a warning
-  // about the content — the content may be perfectly fine.
-  fromBlockNote: {
-    color: '#E8A93B',
-  },
-  resolutionNote: {
-    marginTop: Spacing.one,
-    fontStyle: 'italic',
-    color: '#4CD37A',
-  },
-  reportedPhotoRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
-    marginTop: Spacing.two,
-  },
-  reportedPhoto: {
-    width: 64,
-    height: 64,
-    borderRadius: Spacing.two,
-    backgroundColor: 'rgba(128,128,128,0.25)',
-  },
-  reportedPhotoNote: {
-    flex: 1,
-  },
-  actionsRow: {
-    flexDirection: 'row',
-    gap: Spacing.two,
-    marginTop: Spacing.two,
-  },
-  actionButton: {
-    flex: 1,
-    // minHeight, not height: a wrapped label needs the box to grow with it
-    // rather than overflow a fixed one.
-    minHeight: 40,
-    paddingVertical: Spacing.one,
-    paddingHorizontal: Spacing.one,
-    borderRadius: Spacing.five,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  // Centres the wrapped line too. alignItems only centres the Text block; the
-  // lines inside it still align left without this.
-  actionButtonText: {
-    textAlign: 'center',
-  },
-  dismissButton: {
-    backgroundColor: 'rgba(128,128,128,0.25)',
-  },
-  flagButton: {
-    backgroundColor: '#E8A93B',
-  },
-  flagButtonText: {
-    color: '#1A1400',
-  },
-  removeButton: {
-    backgroundColor: '#E05252',
-  },
-  removeButtonText: {
-    color: '#ffffff',
-  },
-  handledHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: Spacing.three,
-    paddingHorizontal: Spacing.one,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: 'rgba(128,128,128,0.3)',
-    marginTop: Spacing.two,
-  },
+  screen: { flex: 1 },
+  tabs: { flexDirection: 'row', gap: 4, padding: 4, borderRadius: 16, marginHorizontal: 16, marginTop: 12 },
+  tab: { flex: 1, height: 56, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  tabCount: { fontSize: 18, lineHeight: 23, fontFamily: Fonts.bold },
+  tabLabel: { fontSize: 12, lineHeight: 16, fontFamily: Fonts.semibold },
+  content: { padding: 16, gap: 12, paddingBottom: 32 },
+  body: { fontSize: 15, lineHeight: 21, fontFamily: Fonts.regular },
+  small: { fontSize: 13, lineHeight: 18, fontFamily: Fonts.regular },
+  center: { textAlign: 'center' },
+  empty: { alignItems: 'center', paddingVertical: 32, gap: 6 },
+  emptyTitle: { fontSize: 18, lineHeight: 25, fontFamily: Fonts.bold },
+  card: { borderRadius: 18, padding: 15, gap: 4 },
+  why: { fontSize: 13, fontFamily: Fonts.semibold },
+  cardName: { fontSize: 16, lineHeight: 21, fontFamily: Fonts.bold },
+  hiddenRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 },
+  foldHead: { flexDirection: 'row', alignItems: 'center', minHeight: 30 },
+  doneRow: { flexDirection: 'row', gap: 10, paddingVertical: 10, borderTopWidth: 1 },
+  doneName: { fontSize: 15, fontFamily: Fonts.semibold },
+  restore: { minHeight: 44, justifyContent: 'center' },
+  link: { fontSize: 14, fontFamily: Fonts.semibold },
+  detailHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  openButton: { height: 36, paddingHorizontal: 14, borderRadius: 18, borderWidth: 1, justifyContent: 'center' },
+  reportPhoto: { width: 120, height: 120, borderRadius: 12 },
 });
