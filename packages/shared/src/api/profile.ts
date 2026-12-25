@@ -171,9 +171,9 @@ export type NotificationPreferences = {
   /*
    * The redesign splits "shares" four ways (Settings, mockup). Optional because
    * rows saved before then do not have them: read them through prefOf, which
-   * falls back to "shares". Until the release migration moves the database
-   * onto these keys, the app keeps "shares" true whenever any of the three
-   * share kinds is on, so nobody loses a notification in between.
+   * falls back to "shares", as the database does (notify_pref, 0199). The app
+   * still keeps "shares" true whenever any of the three share kinds is on, for
+   * the website's single switch and for old app versions.
    */
   places_shared?: boolean;
   lists_shared?: boolean;
@@ -185,7 +185,9 @@ export type SplitPreference = "places_shared" | "lists_shared" | "event_invitati
 
 /** A split switch's value, or what it inherits from the old "shares" switch. */
 export function prefOf(prefs: NotificationPreferences, key: SplitPreference): boolean {
-  return prefs[key] ?? (key === "friend_requests" ? true : prefs.shares);
+  // All four inherit "shares", exactly as notify_pref() does in the database
+  // (0199): friend requests were behind that switch before the split too.
+  return prefs[key] ?? prefs.shares;
 }
 
 /**

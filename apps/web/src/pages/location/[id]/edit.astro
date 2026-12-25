@@ -8,6 +8,7 @@ import {
   fetchCategories,
   fetchLocationById,
   fetchProfile,
+  isRedesignLive,
   type Category,
 } from '@locastar/shared';
 import SiteFooter from '../../../components/SiteFooter.astro';
@@ -69,15 +70,29 @@ const orgManages =
   location.organisation_id && location.visibility !== 'private'
     ? await canManageOrganisation(supabase, location.organisation_id).catch(() => false)
     : false;
-const canEdit =
+const otherwiseAllowed =
   orgManages ||
   // Any *public* place: someone else's private event is not a
   // moderator's to edit, even when they are invited to it (0178).
   (canEditAnyLocation(role) && location.visibility !== 'private') ||
-  (location.created_by === user.id && !location.organisation_id) ||
   (location.is_verified && location.claimed_by === user.id) ||
   // A co-host of a private event edits it like its host (0176).
   Boolean(guestInfo?.isCohost);
+/*
+ * Whoever added a place may edit it for 48 hours once the redesign is live
+ * (0199); after that the database reverts their changes, so the form would be
+ * a save that silently does nothing. Events keep their host. Checked only
+ * when nothing else lets them in, so a creator who is also a moderator or the
+ * verified owner is not asked about the flag at all.
+ */
+const isCreator = location.created_by === user.id && !location.organisation_id;
+const windowClosed =
+  isCreator &&
+  !otherwiseAllowed &&
+  location.kind === 'place' &&
+  Date.now() - Date.parse(location.created_at) > 48 * 3600_000 &&
+  (await isRedesignLive(supabase).catch(() => false));
+const canEdit = otherwiseAllowed || (isCreator && !windowClosed);
 
 const categories: Category[] = canEdit ? await fetchCategories(supabase).catch(() => [] as Category[]) : [];
 const isEvent = location.kind === 'activity';
@@ -144,8 +159,8 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
     {
       !canEdit ? (
         <div class="notice">
-          <h1>{editCopy.notAllowed}</h1>
-          <p>{editCopy.notAllowedBody}</p>
+          <h1>{windowClosed ? editCopy.windowClosed : editCopy.notAllowed}</h1>
+          <p>{windowClosed ? editCopy.windowClosedBody : editCopy.notAllowedBody}</p>
           <a class="ghost" href={p(`/location/${location.id}`)}>{location.name}</a>
         </div>
       ) : (

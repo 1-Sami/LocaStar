@@ -14,6 +14,7 @@ import type { AddFormCopy, EditFormCopy } from '../i18n/addForm';
 import { lookupCoordinates, parseCoordinates } from './geocode';
 import {
   checkPhotos,
+  dateInput,
   dayEnd,
   dayStart,
   EMAIL,
@@ -97,8 +98,20 @@ export async function editFromForm(args: {
     const days = (Date.parse(values.endDate) - Date.parse(values.startDate)) / 86_400_000;
     if (days > MAX_EVENT_DAYS) return fail(copy.errTooLong);
     if (values.publishDate && values.publishDate > values.endDate) return fail(copy.errPublishAfterEnd);
-    startsAt = dayStart(values.startDate) ?? undefined;
-    expiresAt = dayEnd(values.endDate) ?? undefined;
+    /*
+     * The app stores a start and end TIME (the redesign); this form has date
+     * boxes only. A date left as it was keeps the stored moment, time and all —
+     * writing the whole day back would wipe "19:00–23:00" every time someone
+     * fixed a typo here. A changed date still becomes the whole day.
+     */
+    startsAt =
+      location.starts_at && values.startDate === dateInput(location.starts_at)
+        ? location.starts_at
+        : (dayStart(values.startDate) ?? undefined);
+    expiresAt =
+      location.expires_at && values.endDate === dateInput(location.expires_at)
+        ? location.expires_at
+        : (dayEnd(values.endDate) ?? undefined);
     publishAt = values.publishDate ? (dayStart(values.publishDate) ?? undefined) : undefined;
     if (!startsAt || !expiresAt) return fail(copy.errDatesRequired);
   }

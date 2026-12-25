@@ -16,6 +16,17 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 export type Rsvp = "coming" | "cant";
 
 /** "I'm coming" / "I can't come". Refused once the event has started or is cancelled. */
+/**
+ * Whether the redesign's rules are switched on (the 'redesign' flag, 0190).
+ * For the website, which has to say what the database will do: after release
+ * a creator's edit to a place older than 48 hours is quietly reverted (0199).
+ */
+export async function isRedesignLive(client: SupabaseClient): Promise<boolean> {
+  const { data, error } = await client.rpc("redesign_live");
+  if (error) throw error;
+  return data === true;
+}
+
 export async function setRsvp(client: SupabaseClient, eventId: string, answer: Rsvp | null): Promise<void> {
   const { error } = await client.rpc("set_rsvp", { event: eventId, answer });
   if (error) throw error;

@@ -441,6 +441,7 @@ export type {
 } from "./api/organisations";
 
 export {
+  isRedesignLive,
   setRsvp,
   cancelEvent,
   removeLocationWithReason,

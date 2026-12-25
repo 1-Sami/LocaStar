@@ -19,13 +19,25 @@ import { NOTIFICATION_GROUPS, valueOf, type NotificationKey as Key } from '@/lib
 import { supabase } from '@/lib/supabase';
 
 /**
- * The preferences with one switch changed. "shares" is kept as the OR of the
- * three share kinds until the release migration moves the database onto the
- * split keys (release_held_invitations still reads it).
+ * The preferences with one switch changed.
+ *
+ * All four split switches are written out explicitly, every time. Each one
+ * that is missing inherits "shares" (prefOf here, notify_pref in the
+ * database), and "shares" is recomputed below as the OR of the three share
+ * kinds — so leaving one implicit would let turning off the other three
+ * quietly turn it off as well. "shares" is still kept for the website's
+ * single switch and for old app versions.
  */
 function withChange(prefs: NotificationPreferences, key: Key, value: boolean): NotificationPreferences {
-  const next = { ...prefs, [key]: value };
-  next.shares = prefOf(next, 'places_shared') || prefOf(next, 'lists_shared') || prefOf(next, 'event_invitations');
+  const next: NotificationPreferences = {
+    ...prefs,
+    places_shared: prefOf(prefs, 'places_shared'),
+    lists_shared: prefOf(prefs, 'lists_shared'),
+    event_invitations: prefOf(prefs, 'event_invitations'),
+    friend_requests: prefOf(prefs, 'friend_requests'),
+    [key]: value,
+  };
+  next.shares = Boolean(next.places_shared || next.lists_shared || next.event_invitations);
   return next;
 }
 

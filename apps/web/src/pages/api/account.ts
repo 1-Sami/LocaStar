@@ -14,6 +14,7 @@ import {
   removeFriendship,
   respondToRoleInvitation,
   updateProfile,
+  fetchMyPrivateProfile,
   type NotificationPreferences,
 } from '@locastar/shared';
 import type { APIRoute } from 'astro';
@@ -185,12 +186,29 @@ export const POST: APIRoute = async ({ request, cookies, redirect }) => {
         return redirect(withParam(back, 'done', 'settings-username') + '#username');
       }
       case 'settings-notifications': {
+        /*
+         * The app splits "shares" four ways (places, lists, event invitations,
+         * friend requests); this form still has the one switch. Writing the
+         * four boxes alone would drop the app's split keys, so the stored
+         * object is read first and kept. The site's switch then means "all of
+         * them": changing it sets the four together, and leaving it alone
+         * leaves whatever was chosen in the app.
+         */
+        const current = (await fetchMyPrivateProfile(supabase).catch(() => null))?.notification_preferences;
+        const shares = form.get('shares') !== null;
         const preferences: NotificationPreferences = {
+          ...current,
           reviews: form.get('reviews') !== null,
-          shares: form.get('shares') !== null,
+          shares,
           marketing: form.get('marketing') !== null,
           reminders: form.get('reminders') !== null,
         };
+        if (!current || current.shares !== shares) {
+          preferences.places_shared = shares;
+          preferences.lists_shared = shares;
+          preferences.event_invitations = shares;
+          preferences.friend_requests = shares;
+        }
         await updateProfile(supabase, user.id, { notification_preferences: preferences });
         break;
       }

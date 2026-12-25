@@ -368,6 +368,8 @@ export interface EditFormCopy {
   savedPhotosFailed: string;
   notAllowed: string;
   notAllowedBody: string;
+  windowClosed: string;
+  windowClosedBody: string;
   errSave: string;
   errCategorySave: string;
 }
@@ -398,6 +400,9 @@ export const EDIT_FORM: Record<'en' | 'sv', EditFormCopy> = {
     saved: 'Saved.',
     savedPinMoved: 'Saved, and the pin moved.',
     savedPhotosFailed: 'Saved, but the photos didn’t finish uploading. Try them again.',
+    windowClosed: 'You can’t edit this any more',
+    windowClosedBody:
+      'You could edit this for 48 hours after adding it. To change something now, claim the place or send a report.',
     notAllowed: 'This isn’t yours to edit',
     notAllowedBody:
       'Places are edited by whoever added them, by a verified owner, and by LocaStar. If something here is wrong, report it and we will look.',
@@ -429,6 +434,9 @@ export const EDIT_FORM: Record<'en' | 'sv', EditFormCopy> = {
     saved: 'Sparat.',
     savedPinMoved: 'Sparat, och nålen flyttades.',
     savedPhotosFailed: 'Sparat, men fotona hann inte laddas upp. Försök med dem igen.',
+    windowClosed: 'Du kan inte redigera den längre',
+    windowClosedBody:
+      'Du kunde redigera i 48 timmar efter att du lade till platsen. Vill du ändra något nu kan du ansöka om att sköta platsen eller skicka en rapport.',
     notAllowed: 'Den här är inte din att redigera',
     notAllowedBody:
       'Platser redigeras av den som lade till dem, av en verifierad ägare och av LocaStar. Är något fel här — anmäl det, så tittar vi på det.',
