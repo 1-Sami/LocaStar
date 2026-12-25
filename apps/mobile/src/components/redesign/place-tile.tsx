@@ -23,7 +23,7 @@ import { BookmarkIcon, StarIcon } from './icons';
 const FALLBACK_COLOR = '#33363B';
 export const TILE_WIDTH = 138;
 
-/** The lighter tint of a tile colour, for Top 10's big numbers on black (mockup's TINT). */
+/** The lighter tint of a tile colour, as the mockup gives it (Main's TINT, Search's CAT). */
 const RANK_TINT: Record<string, string> = {
   '#69316B': '#C980CB',
   '#723E5A': '#CD84AB',
@@ -35,14 +35,58 @@ const RANK_TINT: Record<string, string> = {
   '#214A5C': '#69ACC9',
   '#835C2A': '#CD9F65',
   '#623D21': '#CB9468',
+  // From the Search mockup's list.
+  '#496A35': '#9CC47F',
+  '#415A88': '#8FAEE6',
+  '#6B2D1B': '#DE8F74',
+  '#3F5A56': '#83B8B0',
+  '#33363B': '#A6ABB4',
+  '#5C4A2E': '#CBAE80',
 };
 
 export function tileColor(slug: string): string {
   return CategoryColors[slug] ?? FALLBACK_COLOR;
 }
 
-export function rankTint(slug: string, fallback: string): string {
-  return RANK_TINT[tileColor(slug)] ?? fallback;
+/*
+ * The lighter twin of a category colour: the outline of a result card and the
+ * dot in the filter list on dark, the big Top 10 numbers. The mockup gives a
+ * handful exactly (RANK_TINT); the rest follow the rule those share — same hue,
+ * at least 42 % saturation, lightness 64 % — so a category added later still
+ * gets one.
+ */
+export function categoryTint(slug: string): string {
+  const base = tileColor(slug);
+  const exact = RANK_TINT[base];
+  if (exact) return exact;
+  const n = parseInt(base.slice(1), 16);
+  const r = ((n >> 16) & 255) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+  const max = Math.max(r, g, b), min = Math.min(r, g, b);
+  const l = (max + min) / 2;
+  const d = max - min;
+  const s = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1));
+  let h = 0;
+  if (d !== 0) {
+    if (max === r) h = ((g - b) / d) % 6;
+    else if (max === g) h = (b - r) / d + 2;
+    else h = (r - g) / d + 4;
+  }
+  h = (h * 60 + 360) % 360;
+  return hsl(h, Math.max(s, 0.42), 0.64);
+}
+
+function hsl(h: number, s: number, l: number): string {
+  const c = (1 - Math.abs(2 * l - 1)) * s;
+  const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+  const m = l - c / 2;
+  const [r, g, b] =
+    h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
+  const hex = (v: number) => Math.round((v + m) * 255).toString(16).padStart(2, "0");
+  return "#" + hex(r) + hex(g) + hex(b);
+}
+
+export function rankTint(slug: string): string {
+  return categoryTint(slug);
 }
 
 type Props = {

@@ -1,5 +1,4 @@
 import { fetchCategories, fetchNearbyLocations, type Category, type NearbyLocation } from '@locastar/shared';
-import { Ionicons } from '@expo/vector-icons';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -21,11 +20,13 @@ import {
 } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { CategoryChip } from '@/components/category-chip';
+import { CalendarIcon, CheckIcon, CloseIcon, FilterIcon, PinIcon, SearchIcon, SortIcon } from '@/components/redesign/icons';
+import { categoryTint, tileColor } from '@/components/redesign/place-tile';
+import { SearchResultCard } from '@/components/redesign/search-result-card';
+import { Fonts, type PaletteColors } from '@/constants/design';
+import { usePalette } from '@/hooks/use-palette';
 import { categoryLabel } from '@/lib/categories';
-import { LocationCard } from '@/components/location-card';
-import { BottomTabInset, Fonts, MaxContentWidth, type SearchPaletteColors, Spacing, TabBarHeight } from '@/constants/theme';
-import { useSearchPalette } from '@/hooks/use-search-palette';
+import { useThemeMode } from '@/lib/theme-mode-context';
 import { useSaves } from '@/hooks/use-saves';
 import { useUserLocation } from '@/hooks/use-user-location';
 import { nearbyLocationToCard } from '@/lib/location-adapters';
@@ -75,7 +76,9 @@ export default function SearchScreen() {
     season: initialSeason,
     sort: initialSort,
     kind: initialKind,
-  } = useLocalSearchParams<{ season?: string; sort?: string; kind?: string }>();
+    price: initialPrice,
+    category: initialCategory,
+  } = useLocalSearchParams<{ season?: string; sort?: string; kind?: string; price?: string; category?: string }>();
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<NearbyLocation[]>([]);
   const [totalCount, setTotalCount] = useState(0);
@@ -106,24 +109,25 @@ export default function SearchScreen() {
   const { favoriteIds, bucketListIds, toggleFavorite, toggleBucketList } = useSaves();
   const insets = useSafeAreaInsets();
   /* Rebuilt only when the theme changes, not on every render. */
-  const palette = useSearchPalette();
+  const palette = usePalette();
+  const { resolvedScheme } = useThemeMode();
   const styles = useMemo(() => createStyles(palette), [palette]);
 
   const [categories, setCategories] = useState<Category[]>([]);
-  const [activeSlugs, setActiveSlugs] = useState<string[]>([]);
+  const [activeSlugs, setActiveSlugs] = useState<string[]>(initialCategory ? [initialCategory] : []);
   const [pickerVisible, setPickerVisible] = useState(false);
   const [categoryQuery, setCategoryQuery] = useState('');
   const [sortBy, setSortBy] = useState<'distance' | 'rating'>(initialSort === 'rating' ? 'rating' : 'distance');
-  const [sortMenuVisible, setSortMenuVisible] = useState(false);
   const [activeSeason, setActiveSeason] = useState<'summer' | 'winter' | null>(
     initialSeason === 'summer' || initialSeason === 'winter' ? initialSeason : null
   );
   const [activeKind, setActiveKind] = useState<'place' | 'activity' | null>(
     initialKind === 'activity' || initialKind === 'place' ? initialKind : null
   );
-  // Free or paid, or no preference. Nothing links here carrying one, so unlike
-  // season and kind it has no param to read.
-  const [activePrice, setActivePrice] = useState<'free' | 'paid' | null>(null);
+  // Free or paid, or no preference. Home's "Free" chip arrives with price=free.
+  const [activePrice, setActivePrice] = useState<'free' | 'paid' | null>(
+    initialPrice === 'free' || initialPrice === 'paid' ? initialPrice : null
+  );
   // Results used to load once and never again, so a location added since the
   // app started never showed up. Bumping this on focus re-runs the query.
   const [refreshKey, setRefreshKey] = useState(0);
@@ -146,13 +150,15 @@ export default function SearchScreen() {
    * every trip to another tab and back would silently wipe what the person had
    * chosen by hand.
    */
-  const paramSignature = `${initialSort ?? ''}|${initialSeason ?? ''}|${initialKind ?? ''}`;
+  const paramSignature = `${initialSort ?? ''}|${initialSeason ?? ''}|${initialKind ?? ''}|${initialPrice ?? ''}|${initialCategory ?? ''}`;
   const [appliedParams, setAppliedParams] = useState(paramSignature);
-  if (paramSignature !== '||' && paramSignature !== appliedParams) {
+  if (paramSignature !== '||||' && paramSignature !== appliedParams) {
     setAppliedParams(paramSignature);
     setSortBy(initialSort === 'rating' ? 'rating' : 'distance');
     setActiveSeason(initialSeason === 'summer' || initialSeason === 'winter' ? initialSeason : null);
     setActiveKind(initialKind === 'activity' || initialKind === 'place' ? initialKind : null);
+    setActivePrice(initialPrice === 'free' || initialPrice === 'paid' ? initialPrice : null);
+    setActiveSlugs(initialCategory ? [initialCategory] : []);
   }
 
   /*
@@ -311,7 +317,7 @@ export default function SearchScreen() {
   }, [coords, query, activeSlugs, sortBy, activeSeason, activeKind, activePrice, refreshKey]);
 
   const cards = results.map(nearbyLocationToCard);
-  const sortLabelKey = SORT_OPTIONS.find((o) => o.key === sortBy)?.labelKey ?? 'search.sortBy';
+  const sortLabelKey = SORT_OPTIONS.find((o) => o.key === sortBy)?.labelKey ?? 'search.sortDistance';
   const hasMore = results.length < totalCount;
 
   /*
@@ -411,110 +417,142 @@ export default function SearchScreen() {
     setCategoryQuery('');
   };
 
+  /*
+   * Every filter that is on, as a chip you can take off. Show, season and
+   * price are outlined in teal; categories in their own colour, as in the
+   * mockup, so the row says what kind of thing is being filtered.
+   */
+  const chips: { key: string; label: string; line: string; remove: () => void }[] = [
+    ...(activeKind
+      ? [{ key: 'kind', label: activeKind === 'activity' ? t('search.onlyActivities') : t('search.onlyPlaces'), line: palette.tealBright, remove: () => setActiveKind(null) }]
+      : []),
+    ...(activeSeason
+      ? [{ key: 'season', label: activeSeason === 'summer' ? t('search.summer') : t('search.winter'), line: palette.tealBright, remove: () => setActiveSeason(null) }]
+      : []),
+    ...(activePrice
+      ? [{ key: 'price', label: activePrice === 'free' ? t('search.free') : t('search.paid'), line: palette.tealBright, remove: () => setActivePrice(null) }]
+      : []),
+    ...activeSlugs.map((slug) => {
+      const found = categories.find((c) => c.slug === slug);
+      return {
+        key: `cat-${slug}`,
+        label: categoryLabel(t, slug, found?.name ?? slug),
+        line: resolvedScheme === 'dark' ? categoryTint(slug) : tileColor(slug),
+        remove: () => setActiveSlugs((current) => current.filter((s) => s !== slug)),
+      };
+    }),
+  ];
+
+  // Chosen categories first in the sheet, so what is on is found without scrolling.
+  const orderedCategories = [
+    ...visibleCategories.filter((c) => activeSlugs.includes(c.slug)),
+    ...visibleCategories.filter((c) => !activeSlugs.includes(c.slug)),
+  ];
+
+  const toggleRow = (on: boolean, label: string, onPress: () => void, icon?: 'calendar' | 'pin') => (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityState={{ selected: on }}
+      style={[
+        styles.pill,
+        { borderColor: on ? palette.teal : palette.border, backgroundColor: on ? palette.teal : 'transparent' },
+      ]}>
+      {icon === 'calendar' && <CalendarIcon color={on ? '#FFFFFF' : palette.text} />}
+      {icon === 'pin' && <PinIcon color={on ? '#FFFFFF' : palette.text} size={17} />}
+      <Text style={[styles.pillText, { color: on ? '#FFFFFF' : palette.text }]}>{label}</Text>
+    </Pressable>
+  );
+
+  const emptyHint = activeFilterCount > 0 ? t('redesign.tryRemovingFilter') : t('redesign.tryAnotherWord');
+
   return (
     <View style={styles.container}>
       <SafeAreaView style={styles.safeArea} edges={['top']}>
-        <View style={styles.searchBar}>
-          <Ionicons name="search-sharp" size={16} color={palette.textMuted} style={styles.searchIcon} />
-          <TextInput
-            value={query}
-            onChangeText={setQuery}
-            placeholder={t('search.placeholder')}
-            placeholderTextColor={palette.textMuted}
-            style={styles.searchInput}
-          />
-          {/* Only while there is something to clear — an X sitting over an
-              empty field reads as a way to close the search, which it is not. */}
-          {query.length > 0 && (
+        <View style={styles.header}>
+          <View style={styles.searchBar}>
+            <SearchIcon color={palette.textMuted} />
+            <TextInput
+              value={query}
+              onChangeText={setQuery}
+              placeholder={t('redesign.searchPlaces')}
+              accessibilityLabel={t('redesign.searchPlaces')}
+              placeholderTextColor={palette.textMuted}
+              style={styles.searchInput}
+              returnKeyType="search"
+            />
+            {query.length > 0 && (
+              <Pressable onPress={() => setQuery('')} hitSlop={10} accessibilityLabel={t('search.clear')} style={styles.searchClear}>
+                <CloseIcon color={palette.textMuted} size={16} />
+              </Pressable>
+            )}
             <Pressable
-              onPress={() => setQuery('')}
-              hitSlop={10}
-              accessibilityLabel={t('search.clear')}
-              style={styles.searchClear}>
-              <Ionicons name="close-circle" size={18} color={palette.textMuted} />
+              onPress={() => setPickerVisible(true)}
+              accessibilityRole="button"
+              accessibilityLabel={t('redesign.filter')}
+              style={styles.filterButton}>
+              <FilterIcon color={palette.text} />
+              {activeFilterCount > 0 && (
+                <View style={[styles.filterBadge, { backgroundColor: palette.teal }]}>
+                  <Text style={styles.filterBadgeText}>{activeFilterCount}</Text>
+                </View>
+              )}
             </Pressable>
-          )}
-
-          {/* Inside the field, behind a divider, rather than a pill of its own
-              below it: it belongs to the search the way the sort control
-              belongs to the results. The badge is what tells you filters are on
-              now that the word FILTER is gone. */}
-          <View style={styles.searchBarDivider} />
-          <Pressable
-            onPress={() => setPickerVisible(true)}
-            hitSlop={8}
-            accessibilityLabel={t('search.filter')}
-            style={styles.searchFilterButton}>
-            <Ionicons name="options-sharp" size={18} color={palette.text} />
-            {activeFilterCount > 0 && (
-              <View style={styles.filterBadge}>
-                <Text style={styles.filterBadgeText}>{activeFilterCount}</Text>
-              </View>
-            )}
-          </Pressable>
+          </View>
         </View>
 
-        {/* Only when there is something in it. The row used to be held open by
-            the FILTER button living in it; with that moved into the field
-            above, an empty row is 44px of nothing above the results. */}
-        {activeSlugs.length > 0 && (
-          <FlatList
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            style={styles.filterRow}
-            contentContainerStyle={styles.filterRowContent}
-            data={categories.filter((c) => activeSlugs.includes(c.slug))}
-            keyExtractor={(item) => item.slug}
-            renderItem={({ item }) => (
-              <CategoryChip
-                label={categoryLabel(t, item.slug, item.name)}
-                categorySlug={item.slug}
-                onRemove={() => setActiveSlugs((current) => current.filter((s) => s !== item.slug))}
-              />
-            )}
-          />
+        {chips.length > 0 && (
+          <>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipRow} contentContainerStyle={styles.chipRowContent}>
+              {chips.map((chip) => (
+                <Pressable
+                  key={chip.key}
+                  onPress={chip.remove}
+                  accessibilityRole="button"
+                  accessibilityLabel={t('redesign.removeFilter', { name: chip.label })}
+                  style={styles.chipHit}>
+                  <View style={[styles.chip, { borderColor: chip.line }]}>
+                    <Text style={[styles.chipText, { color: palette.text }]}>{chip.label}</Text>
+                    <CloseIcon color={palette.textMuted} size={14} strokeWidth={2.4} />
+                  </View>
+                </Pressable>
+              ))}
+            </ScrollView>
+            <View style={styles.clearRow}>
+              <Pressable
+                onPress={() => {
+                  setActiveSlugs([]);
+                  setActiveSeason(null);
+                  setActiveKind(null);
+                  setActivePrice(null);
+                }}
+                hitSlop={6}>
+                <Text style={[styles.clearText, { color: palette.dangerText }]}>{t('redesign.clearAllFilters')}</Text>
+              </Pressable>
+            </View>
+          </>
         )}
 
-        {/*
-          Typed text counts as something to clear, and clearing empties the box
-          along with the chips. It is the one control that says "start over", so
-          leaving the search term behind would have been a half-answer — and the
-          term is usually the narrower filter of the two.
-        */}
-        {(query.length > 0 || activeFilterCount > 0) && (
-          <Pressable
-            style={styles.resetFiltersButton}
-            hitSlop={8}
-            onPress={() => {
-              setQuery('');
-              setActiveSlugs([]);
-              setActiveSeason(null);
-              setActiveKind(null);
-              setActivePrice(null);
-            }}>
-            <Text style={styles.resetFiltersText}>{t('search.resetFilters')}</Text>
-          </Pressable>
+        {cards.length > 0 && (
+          <View style={styles.metaRow}>
+            {/* totalCount, not cards.length: the list holds one page, and printing
+                its length printed the page size. */}
+            <Text style={[styles.count, { color: palette.textMuted }]}>
+              {t('redesign.results', { count: totalCount, formatted: totalCount.toLocaleString('sv-SE') })}
+            </Text>
+            <Pressable
+              onPress={() => setSortBy((current) => (current === 'distance' ? 'rating' : 'distance'))}
+              accessibilityRole="button"
+              accessibilityLabel={t('redesign.sortedBy', { choice: t(sortLabelKey) })}
+              style={styles.sortButton}>
+              <Text style={[styles.sortText, { color: palette.text }]}>{t(sortLabelKey)}</Text>
+              <SortIcon color={palette.text} />
+            </Pressable>
+          </View>
         )}
 
-        <View style={styles.metaRow}>
-          {/* totalCount, not cards.length. The list holds one page; printing
-              its length meant printing the page size — "100 RESULTS" whether
-              there were a hundred or eight hundred. */}
-          <Text style={styles.resultsCountText}>
-            {loading ? t('search.searching') : t('search.results', { count: totalCount })}
-          </Text>
-          <Pressable style={styles.sortButton} onPress={() => setSortMenuVisible(true)}>
-            <Text style={styles.sortButtonText}>{t(sortLabelKey).toUpperCase()}</Text>
-            <Ionicons name="swap-vertical-sharp" size={14} color={palette.text} />
-          </Pressable>
-        </View>
-
-        {/*
-          Only take the list away for the very first load. Swapping it for a
-          spinner on every refresh unmounts it, which throws away how far the
-          person had scrolled — so coming back from a location started at the
-          top again.
-        */}
+        {/* The list is replaced by a spinner only for the very first load;
+            swapping it out on a refresh threw away the scroll position. */}
         {loading && cards.length === 0 ? (
           <ActivityIndicator style={styles.loadingIndicator} color={palette.accent} />
         ) : (
@@ -522,549 +560,287 @@ export default function SearchScreen() {
             ref={listRef}
             data={cards}
             keyExtractor={(item) => item.id}
-            contentContainerStyle={styles.listContent}
+            contentContainerStyle={[styles.listContent, cards.length === 0 && { flexGrow: 1 }]}
             onScroll={onListScroll}
             scrollEventThrottle={16}
+            keyboardShouldPersistTaps="handled"
             refreshControl={
               <RefreshControl
                 refreshing={refreshing}
                 onRefresh={onPullToRefresh}
-                // Both are needed: iOS draws the spinner in tintColor, Android
-                // in colors, and the default is a dark grey that disappears on
-                // the dark theme.
                 tintColor={palette.accent}
                 colors={[palette.accent]}
-                progressBackgroundColor={palette.card}
+                progressBackgroundColor={palette.surface}
               />
             }
             ListEmptyComponent={
-              <Text style={styles.emptyText}>
-                {searchFailed ? t('common.somethingWentWrong') : t('search.noMatches')}
-              </Text>
+              // A failed search has not made a statement about what exists.
+              searchFailed ? (
+                <Text style={[styles.failedText, { color: palette.textMuted }]}>{t('common.somethingWentWrong')}</Text>
+              ) : (
+                <View style={styles.empty}>
+                  <View style={[styles.emptyIcon, { backgroundColor: palette.surfaceRaised }]}>
+                    <SearchIcon color={palette.tealBright} size={38} strokeWidth={1.8} />
+                  </View>
+                  <Text style={[styles.emptyTitle, { color: palette.text }]}>{t('redesign.noPlacesFound')}</Text>
+                  <Text style={[styles.emptyText, { color: palette.textMuted }]}>{emptyHint}</Text>
+                </View>
+              )
             }
             onEndReached={loadMore}
-            // A screen and a half of runway. At 0.5 the fetch only started once
-            // the last card was nearly in view, so every fifty rows ended in a
-            // visible stall on a spinner; starting earlier means the next page
-            // is usually there before you reach it.
             onEndReachedThreshold={1.5}
             ListFooterComponent={
-              loadingMore ? (
-                <ActivityIndicator style={styles.footerLoader} color={palette.accent} />
-              ) : hasMore ? undefined : cards.length > PAGE_SIZE ? (
-                // Only worth saying once there was actually more than one page
-                // to get through; on a short list it is noise.
-                <Text style={styles.listEndText}>{t('search.thatsAll', { count: totalCount })}</Text>
-              ) : undefined
+              loadingMore ? <ActivityIndicator style={styles.footerLoader} color={palette.accent} /> : undefined
             }
             renderItem={({ item }) => (
-              <LocationCard
+              <SearchResultCard
                 location={item}
-                isFavorite={favoriteIds.has(item.id)}
-                isBucketListed={bucketListIds.has(item.id)}
-                onToggleFavorite={() => toggleFavorite(item.id)}
-                onToggleBucketList={() => toggleBucketList(item.id)}
+                liked={favoriteIds.has(item.id)}
+                bookmarked={bucketListIds.has(item.id)}
+                onToggleLike={() => toggleFavorite(item.id)}
+                onToggleBookmark={() => toggleBucketList(item.id)}
                 onPress={() => router.push({ pathname: '/location/[id]', params: { id: item.id } })}
               />
             )}
           />
         )}
 
-        {/*
-          Outside the list rather than in it, so it stays put while the cards
-          move under it. Last in the tree so it draws over them.
-        */}
         {showScrollTop && (
           <Pressable
-            /*
-             * Measured against the tab bar, not against what the list pads by.
-             *
-             * This used BottomTabInset, which is 80 on Android. That is the
-             * right number for padding under a scrolling list, where too much
-             * is invisible — but absolutely positioned it left the button
-             * floating 39pt clear of a bar nowhere near that tall.
-             *
-             * TabBarHeight is the 49 the vendored BottomTabBar actually
-             * returns, so this is the bar plus one Spacing.two gap on both
-             * platforms. The home indicator still has to be added here rather
-             * than baked into the style: insets.bottom is 0 on a phone that
-             * has none, and an iPhone 13 pinned 8pt too low sat inside the bar.
-             */
-            style={[styles.scrollTopButton, { bottom: TabBarHeight + insets.bottom + Spacing.two }]}
+            style={[styles.scrollTopButton, { backgroundColor: palette.surfaceMuted, borderColor: palette.border }]}
             accessibilityLabel={t('search.backToTop')}
             accessibilityRole="button"
             onPress={() => listRef.current?.scrollToOffset({ offset: 0, animated: true })}>
-            <Ionicons name="arrow-up" size={20} color={palette.text} />
+            <SortIcon color={palette.text} />
           </Pressable>
         )}
       </SafeAreaView>
 
-
       <Modal visible={pickerVisible} animationType="slide" transparent onRequestClose={closePicker}>
-        {/* The sheet is anchored to the bottom, so the keyboard opened straight
-            over the activity search box you were typing into. A Modal is its own
-            window on Android and does not inherit the activity's adjustResize,
-            so this has to be handled here rather than in app.json. */}
+        {/* A Modal is its own window on Android and does not inherit the
+            activity's adjustResize, so the keyboard is handled here. */}
         <KeyboardAvoidingView
-          style={[styles.modalBackdrop, { paddingBottom: insets.bottom }]}
+          style={[styles.backdrop, { paddingBottom: insets.bottom }]}
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-          {/* Backdrop as a sibling rather than a wrapper: wrapping the sheet in
-              a Pressable would make every tap inside it dismiss the sheet. */}
-          <Pressable style={StyleSheet.absoluteFill} onPress={closePicker} />
-          <Pressable style={styles.modalContent} onPress={() => {}}>
-            {/* No title: the sheet only ever opens from the filter button, so
-                the word "Filter" was a heading that said what the tap already
-                said. Three columns rather than three stacked rows — six chips
-                in pairs fit across a phone, and the sheet opens over a keyboard
-                often enough that the height saved is worth having.
+          <Pressable style={styles.backdropTap} onPress={closePicker} accessibilityLabel={t('redesign.closeFilter')} />
+          <View style={[styles.sheet, { backgroundColor: palette.surface }]} accessibilityViewIsModal>
+            <View style={[styles.grabber, { backgroundColor: palette.borderStrong }]} />
+            <View style={styles.sheetHeader}>
+              <Text accessibilityRole="header" style={[styles.sheetTitle, { color: palette.text }]}>
+                {t('redesign.filter')}
+              </Text>
+              <Pressable
+                onPress={closePicker}
+                accessibilityRole="button"
+                accessibilityLabel={t('redesign.close')}
+                style={[styles.sheetClose, { backgroundColor: palette.surfaceMuted }]}>
+                <CloseIcon color={palette.text} />
+              </Pressable>
+            </View>
 
-                Show first because it is the broadest cut, and shown at all so
-                that arriving here from Home's "Show more" is something you can
-                see and undo. The chips carry an icon each: the section below is
-                headed ACTIVITIES too, but means categories — a collision worth
-                not deepening with two bare words that look alike. */}
-            <View style={styles.modalFilterGroups}>
-              <View style={styles.modalFilterGroup}>
-                <Text style={styles.modalSectionLabel}>{t('search.show')}</Text>
-                <Pressable
-                  style={[styles.modalFilterChip, activeKind === 'activity' && styles.modalSeasonChipActive]}
-                  onPress={() => setActiveKind((current) => (current === 'activity' ? null : 'activity'))}>
-                  <Text
-                    style={[styles.modalSeasonChipText, activeKind === 'activity' && styles.modalSeasonChipTextActive]}>
-                    📅 {t('search.onlyActivities')}
-                  </Text>
-                </Pressable>
-                <Pressable
-                  style={[styles.modalFilterChip, activeKind === 'place' && styles.modalSeasonChipActive]}
-                  onPress={() => setActiveKind((current) => (current === 'place' ? null : 'place'))}>
-                  <Text
-                    style={[styles.modalSeasonChipText, activeKind === 'place' && styles.modalSeasonChipTextActive]}>
-                    📍 {t('search.onlyPlaces')}
-                  </Text>
-                </Pressable>
+            <View style={styles.groups}>
+              <View style={styles.group}>
+                <Text style={[styles.groupLabel, { color: palette.textMuted }]}>{t('redesign.show')}</Text>
+                {toggleRow(activeKind === 'activity', t('search.onlyActivities'), () => setActiveKind((c) => (c === 'activity' ? null : 'activity')), 'calendar')}
+                {toggleRow(activeKind === 'place', t('search.onlyPlaces'), () => setActiveKind((c) => (c === 'place' ? null : 'place')), 'pin')}
               </View>
-
-              <View style={styles.modalFilterGroup}>
-                <Text style={styles.modalSectionLabel}>{t('search.season')}</Text>
-                <Pressable
-                  style={[styles.modalFilterChip, activeSeason === 'summer' && styles.modalSeasonChipActive]}
-                  onPress={() => setActiveSeason((current) => (current === 'summer' ? null : 'summer'))}>
-                  <Text
-                    style={[styles.modalSeasonChipText, activeSeason === 'summer' && styles.modalSeasonChipTextActive]}>
-                    {t('search.summer')}
-                  </Text>
-                </Pressable>
-                <Pressable
-                  style={[styles.modalFilterChip, activeSeason === 'winter' && styles.modalSeasonChipActive]}
-                  onPress={() => setActiveSeason((current) => (current === 'winter' ? null : 'winter'))}>
-                  <Text
-                    style={[styles.modalSeasonChipText, activeSeason === 'winter' && styles.modalSeasonChipTextActive]}>
-                    {t('search.winter')}
-                  </Text>
-                </Pressable>
+              <View style={styles.group}>
+                <Text style={[styles.groupLabel, { color: palette.textMuted }]}>{t('redesign.season')}</Text>
+                {toggleRow(activeSeason === 'summer', t('search.summer'), () => setActiveSeason((c) => (c === 'summer' ? null : 'summer')))}
+                {toggleRow(activeSeason === 'winter', t('search.winter'), () => setActiveSeason((c) => (c === 'winter' ? null : 'winter')))}
               </View>
-
-              <View style={styles.modalFilterGroup}>
-                <Text style={styles.modalSectionLabel}>{t('search.type')}</Text>
-                <Pressable
-                  style={[styles.modalFilterChip, activePrice === 'free' && styles.modalSeasonChipActive]}
-                  onPress={() => setActivePrice((current) => (current === 'free' ? null : 'free'))}>
-                  <Text
-                    style={[styles.modalSeasonChipText, activePrice === 'free' && styles.modalSeasonChipTextActive]}>
-                    {t('search.free')}
-                  </Text>
-                </Pressable>
-                <Pressable
-                  style={[styles.modalFilterChip, activePrice === 'paid' && styles.modalSeasonChipActive]}
-                  onPress={() => setActivePrice((current) => (current === 'paid' ? null : 'paid'))}>
-                  <Text
-                    style={[styles.modalSeasonChipText, activePrice === 'paid' && styles.modalSeasonChipTextActive]}>
-                    {t('search.paid')}
-                  </Text>
-                </Pressable>
+              <View style={styles.group}>
+                <Text style={[styles.groupLabel, { color: palette.textMuted }]}>{t('redesign.price')}</Text>
+                {toggleRow(activePrice === 'free', t('search.free'), () => setActivePrice((c) => (c === 'free' ? null : 'free')))}
+                {toggleRow(activePrice === 'paid', t('search.paid'), () => setActivePrice((c) => (c === 'paid' ? null : 'paid')))}
               </View>
             </View>
 
-            <Text style={styles.modalSectionLabel}>{t('search.categories')}</Text>
-            <View style={styles.categorySearchBar}>
-              <Ionicons name="search-sharp" size={15} color={palette.textMuted} />
-              <TextInput
-                value={categoryQuery}
-                onChangeText={setCategoryQuery}
-                placeholder={t('search.searchCategories')}
-                placeholderTextColor={palette.textMuted}
-                style={styles.categorySearchInput}
-                autoCorrect={false}
-                autoCapitalize="none"
-              />
-              {categoryQuery.length > 0 && (
-                <Pressable onPress={() => setCategoryQuery('')} hitSlop={8}>
-                  <Ionicons name="close-circle" size={16} color={palette.textMuted} />
-                </Pressable>
-              )}
+            <View style={styles.catHeader}>
+              <Text style={[styles.groupLabel, { color: palette.textMuted }]}>{t('redesign.categories')}</Text>
+              <View style={[styles.catSearch, { borderColor: palette.border }]}>
+                <SearchIcon color={palette.textMuted} size={19} />
+                <TextInput
+                  value={categoryQuery}
+                  onChangeText={setCategoryQuery}
+                  placeholder={t('search.searchCategories')}
+                  accessibilityLabel={t('search.searchCategories')}
+                  placeholderTextColor={palette.textMuted}
+                  style={[styles.catSearchInput, { color: palette.text }]}
+                  autoCorrect={false}
+                  autoCapitalize="none"
+                />
+              </View>
             </View>
-            <ScrollView style={styles.modalScroll} keyboardShouldPersistTaps="handled">
-              {visibleCategories.length === 0 ? (
-                <Text style={styles.modalEmptyText}>{t('search.noCategoriesMatch')}</Text>
+            <ScrollView style={styles.catList} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 16 }} keyboardShouldPersistTaps="handled">
+              {orderedCategories.length === 0 ? (
+                <Text style={[styles.failedText, { color: palette.textMuted }]}>{t('search.noCategoriesMatch')}</Text>
               ) : (
-                visibleCategories.map((category) => {
-                  const active = activeSlugs.includes(category.slug);
+                orderedCategories.map((category) => {
+                  const on = activeSlugs.includes(category.slug);
                   return (
                     <Pressable
                       key={category.slug}
-                      style={[styles.modalRow, active && styles.modalRowActive]}
                       onPress={() =>
                         setActiveSlugs((current) =>
-                          active ? current.filter((s) => s !== category.slug) : [...current, category.slug]
+                          on ? current.filter((s) => s !== category.slug) : [...current, category.slug]
                         )
-                      }>
-                      <Text style={[styles.modalRowText, active && styles.modalRowTextActive]}>
+                      }
+                      accessibilityRole="button"
+                      accessibilityState={{ selected: on }}
+                      style={[
+                        styles.catRow,
+                        on
+                          ? { backgroundColor: resolvedScheme === 'dark' ? '#1D3033' : palette.tealMist, borderRadius: 12, marginBottom: 4, borderBottomColor: 'transparent' }
+                          : { borderBottomColor: palette.hairline },
+                      ]}>
+                      <View
+                        style={[
+                          styles.catDot,
+                          { backgroundColor: resolvedScheme === 'dark' ? categoryTint(category.slug) : tileColor(category.slug) },
+                        ]}
+                      />
+                      <Text style={[styles.catName, { color: palette.text, fontFamily: on ? Fonts.semibold : Fonts.regular }]}>
                         {categoryLabel(t, category.slug, category.name)}
                       </Text>
-                      {active && <Ionicons name="checkmark" size={18} color={palette.accent} />}
+                      {on && <CheckIcon color={palette.tealBright} />}
                     </Pressable>
                   );
                 })
               )}
             </ScrollView>
-          </Pressable>
-        </KeyboardAvoidingView>
-      </Modal>
-
-      <Modal visible={sortMenuVisible} animationType="slide" transparent onRequestClose={() => setSortMenuVisible(false)}>
-        <Pressable
-          style={[styles.modalBackdrop, { paddingBottom: insets.bottom }]}
-          onPress={() => setSortMenuVisible(false)}>
-          <View style={styles.modalContent}>
-            <Text style={styles.modalTitle}>{t('search.sortBy')}</Text>
-            {SORT_OPTIONS.map((option) => (
-              <Pressable
-                key={option.key}
-                style={styles.modalRow}
-                onPress={() => {
-                  setSortBy(option.key);
-                  setSortMenuVisible(false);
-                }}>
-                <Text style={styles.modalRowText}>{t(option.labelKey)}</Text>
-                {sortBy === option.key && <Ionicons name="checkmark" size={18} color={palette.accent} />}
-              </Pressable>
-            ))}
           </View>
-        </Pressable>
+        </KeyboardAvoidingView>
       </Modal>
     </View>
   );
 }
 
-const MONO_FONT = Fonts.mono;
-
-const createStyles = (c: SearchPaletteColors) =>
+const createStyles = (c: PaletteColors) =>
   StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: c.background,
-  },
-  safeArea: {
-    flex: 1,
-    width: '100%',
-    maxWidth: MaxContentWidth,
-    alignSelf: 'center',
-  },
-  // Plain text on the page background — no pill or panel behind the title.
-  searchBar: {
-    marginHorizontal: Spacing.three,
-    marginTop: Spacing.three,
-    flexDirection: 'row',
-    alignItems: 'center',
-    height: 46,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: c.inputBorder,
-    backgroundColor: c.card,
-    paddingHorizontal: Spacing.three,
-  },
-  searchIcon: {
-    marginRight: Spacing.two,
-  },
-  searchInput: {
-    flex: 1,
-    fontFamily: MONO_FONT,
-    fontSize: 13,
-    letterSpacing: 0.5,
-    color: c.text,
-  },
-  searchClear: {
-    marginLeft: Spacing.two,
-  },
-  filterRow: {
-    flexGrow: 0,
-    flexShrink: 0,
-    height: 44,
-    marginTop: Spacing.three,
-  },
-  filterRowContent: {
-    paddingHorizontal: Spacing.three,
-    gap: Spacing.two,
-    alignItems: 'center',
-  },
-  /* A hairline between the text and the button, so the field reads as a box
-     with a control at its end rather than an icon floating in the input. */
-  searchBarDivider: {
-    width: StyleSheet.hairlineWidth,
-    alignSelf: 'stretch',
-    marginVertical: Spacing.two,
-    marginLeft: Spacing.two,
-    backgroundColor: c.inputBorder,
-  },
-  searchFilterButton: {
-    paddingLeft: Spacing.two,
-    justifyContent: 'center',
-  },
-  /* Sits over the icon's top-right corner. Negative offsets rather than a
-     bigger button: the button is already a 44pt target with its hitSlop, and
-     growing it would push the text field in. */
-  filterBadge: {
-    position: 'absolute',
-    top: -6,
-    right: -7,
-    minWidth: 16,
-    height: 16,
-    borderRadius: 8,
-    paddingHorizontal: 3,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#4CD37A',
-  },
-  filterBadgeText: {
-    fontFamily: MONO_FONT,
-    fontSize: 10,
-    lineHeight: 12,
-    fontWeight: '700',
-    color: '#0A0A0A',
-    includeFontPadding: false,
-  },
-  /*
-   * Plain red text, the owner's call: as a bordered pill it was the loudest
-   * thing on the screen and looked like one more filter to add rather than the
-   * way to undo them. Red because it undoes, underlined because with no box
-   * around it nothing else says it can be tapped.
-   */
-  resetFiltersButton: {
-    alignSelf: 'flex-start',
-    marginHorizontal: Spacing.three,
-    marginTop: Spacing.two,
-  },
-  resetFiltersText: {
-    fontFamily: MONO_FONT,
-    fontSize: 11,
-    letterSpacing: 0.3,
-    color: '#E2564A',
-    textDecorationLine: 'underline',
-    includeFontPadding: false,
-  },
-  metaRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.one,
-    marginTop: Spacing.two,
-  },
-  resultsCountText: {
-    fontFamily: MONO_FONT,
-    fontSize: 12,
-    letterSpacing: 0.5,
-    color: c.textMuted,
-  },
-  sortButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.one,
-  },
-  sortButtonText: {
-    fontFamily: MONO_FONT,
-    fontSize: 13,
-    fontWeight: '700',
-    letterSpacing: 0.5,
-    color: c.text,
-  },
-  listContent: {
-    paddingHorizontal: Spacing.three,
-    paddingTop: Spacing.two,
-    paddingBottom: BottomTabInset + Spacing.four,
-    gap: Spacing.three,
-  },
-  loadingIndicator: {
-    marginTop: Spacing.six,
-  },
-  /*
-   * Clear of the tab bar, on the side the thumb is already on. 44 square is the
-   * smallest target both platforms call reliable, and it is round so it does
-   * not read as one more card.
-   */
-  scrollTopButton: {
-    position: 'absolute',
-    right: Spacing.three,
-    /* bottom is applied at the call site — it needs the safe-area inset. */
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: c.card,
-    /*
-     * c.text, not c.hairline. The hairline is meant to separate two surfaces
-     * of almost the same colour; on a button that floats over cards painted
-     * c.card it vanished. This is the one border on the screen that has to be
-     * seen rather than felt, and c.text is already the arrow's own colour —
-     * near-white on dark, near-black on light, which is what was asked for.
-     */
-    borderWidth: 1,
-    borderColor: c.text,
-    // It floats over cards painted the same colour it is, so without a shadow
-    // it reads as one of them that has come loose.
-    elevation: 4,
-    shadowColor: '#000',
-    shadowOpacity: 0.28,
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
-  },
-  emptyText: {
-    textAlign: 'center',
-    marginTop: Spacing.six,
-    color: c.textMuted,
-  },
-  footerLoader: {
-    marginVertical: Spacing.four,
-  },
-  listEndText: {
-    textAlign: 'center',
-    marginVertical: Spacing.four,
-    fontFamily: MONO_FONT,
-    fontSize: 11,
-    letterSpacing: 0.5,
-    color: c.textMuted,
-  },
-  modalBackdrop: {
-    flex: 1,
-    justifyContent: 'flex-end',
-    backgroundColor: 'rgba(0,0,0,0.6)',
-  },
-  modalContent: {
-    width: '100%',
-    maxWidth: MaxContentWidth,
-    alignSelf: 'center',
-    maxHeight: '70%',
-    borderTopLeftRadius: Spacing.four,
-    borderTopRightRadius: Spacing.four,
-    padding: Spacing.four,
-    gap: Spacing.two,
-    backgroundColor: c.card,
-  },
-  modalTitle: {
-    fontFamily: MONO_FONT,
-    fontSize: 20,
-    lineHeight: 26,
-    fontWeight: '700',
-    color: c.text,
-    marginBottom: Spacing.two,
-  },
-  modalSectionLabel: {
-    fontFamily: MONO_FONT,
-    fontSize: 12,
-    letterSpacing: 0.5,
-    color: c.textMuted,
-  },
-  modalFilterGroups: {
-    flexDirection: 'row',
-    gap: Spacing.two,
-    marginBottom: Spacing.two,
-  },
-  modalFilterGroup: {
-    flex: 1,
-    gap: Spacing.two,
-  },
-  /* Fills its column rather than hugging its label: three columns of pills that
-     each sized themselves to their own word left the sheet looking ragged, and
-     the shorter labels ("Free") gave a smaller target than the longer ones. */
-  modalFilterChip: {
-    borderWidth: 1,
-    borderColor: c.inputBorder,
-    borderRadius: Spacing.five,
-    paddingHorizontal: Spacing.two,
-    paddingVertical: Spacing.two,
-    alignItems: 'center',
-  },
-  modalSeasonChipActive: {
-    backgroundColor: c.accent,
-    borderColor: c.accent,
-  },
-  /* 13, not the default 14: three columns across a phone leave about 96px of
-     text per chip, and Swedish "📅 Evenemang" is the longest label there is.
-     Centred because the chips fill their column. */
-  modalSeasonChipText: {
-    fontSize: 13,
-    textAlign: 'center',
-    color: c.text,
-  },
-  modalSeasonChipTextActive: {
-    color: '#0A0A0A',
-    fontWeight: '700',
-  },
-  categorySearchBar: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.two,
-    height: 40,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: c.inputBorder,
-    backgroundColor: c.background,
-    paddingHorizontal: Spacing.three,
-    marginBottom: Spacing.one,
-  },
-  categorySearchInput: {
-    flex: 1,
-    fontSize: 15,
-    color: c.text,
-  },
-  modalScroll: {
-    flexGrow: 0,
-  },
-  modalEmptyText: {
-    color: c.textMuted,
-    paddingVertical: Spacing.three,
-  },
-  modalRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: Spacing.two,
-    paddingHorizontal: Spacing.two,
-    borderRadius: Spacing.one,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: c.hairline,
-  },
-  /*
-   * A selected row is the whole row, not a tick.
-   *
-   * The checkmark sat at the right edge, which is exactly where the thumb is
-   * when you tap — so you could not see what you had just selected without
-   * moving your hand. The tick stays, but the row now carries the state on its
-   * own: tinted background, accent left edge, brighter bolder label.
-   */
-  modalRowActive: {
-    backgroundColor: 'rgba(76,211,122,0.14)',
-    borderLeftWidth: 3,
-    borderLeftColor: c.accent,
-    borderBottomColor: 'transparent',
-  },
-  modalRowTextActive: {
-    color: c.accent,
-    fontWeight: '700',
-  },
-  modalRowText: {
-    color: c.text,
-    fontSize: 16,
-  },
-});
+    container: { flex: 1, backgroundColor: c.background },
+    safeArea: { flex: 1 },
+    header: { paddingTop: 16, paddingHorizontal: 16 },
+    searchBar: {
+      height: 52,
+      borderRadius: 15,
+      borderWidth: 1,
+      borderColor: c.hairline,
+      backgroundColor: c.surfaceRaised,
+      flexDirection: 'row',
+      alignItems: 'center',
+      paddingLeft: 15,
+      gap: 11,
+    },
+    searchInput: { flex: 1, minWidth: 0, height: 48, padding: 0, color: c.text, fontSize: 16, fontFamily: Fonts.regular },
+    searchClear: { paddingHorizontal: 4 },
+    filterButton: {
+      width: 56,
+      height: 50,
+      borderLeftWidth: 1,
+      borderLeftColor: c.border,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    filterBadge: {
+      position: 'absolute',
+      right: 7,
+      top: 5,
+      minWidth: 18,
+      height: 18,
+      paddingHorizontal: 4,
+      borderRadius: 9,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    filterBadgeText: { color: '#FFFFFF', fontSize: 11, lineHeight: 14, fontFamily: Fonts.bold },
+    // Must not shrink: the results list below takes the rest of the column, and
+    // a horizontal ScrollView allowed to shrink was squeezed to a sliver.
+    chipRow: { flexGrow: 0, flexShrink: 0 },
+    chipRowContent: { gap: 8, paddingTop: 8, paddingHorizontal: 16 },
+    chipHit: { height: 44, justifyContent: 'center' },
+    chip: {
+      height: 36,
+      paddingLeft: 13,
+      paddingRight: 11,
+      borderRadius: 18,
+      borderWidth: 1.5,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 8,
+    },
+    chipText: { fontSize: 14, fontFamily: Fonts.semibold },
+    clearRow: { paddingHorizontal: 16, height: 40, justifyContent: 'center', alignItems: 'flex-start' },
+    clearText: { fontSize: 14, fontFamily: Fonts.semibold },
+    metaRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16 },
+    count: { fontSize: 14, lineHeight: 20, fontFamily: Fonts.regular },
+    sortButton: { height: 44, flexDirection: 'row', alignItems: 'center', gap: 6 },
+    sortText: { fontSize: 14, fontFamily: Fonts.semibold },
+    loadingIndicator: { marginTop: 40 },
+    listContent: { gap: 10, paddingHorizontal: 16, paddingBottom: 20 },
+    failedText: { paddingVertical: 24, textAlign: 'center', fontSize: 15, lineHeight: 22, fontFamily: Fonts.regular },
+    empty: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 20, paddingBottom: 30 },
+    emptyIcon: { width: 84, height: 84, borderRadius: 26, alignItems: 'center', justifyContent: 'center' },
+    emptyTitle: { marginTop: 20, fontSize: 21, lineHeight: 28, fontFamily: Fonts.bold, letterSpacing: -0.21 },
+    emptyText: { marginTop: 6, fontSize: 15, lineHeight: 22, fontFamily: Fonts.regular, textAlign: 'center' },
+    footerLoader: { marginVertical: 16 },
+    scrollTopButton: {
+      position: 'absolute',
+      right: 16,
+      bottom: 16,
+      width: 44,
+      height: 44,
+      borderRadius: 22,
+      borderWidth: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+    },
+    backdrop: { flex: 1, backgroundColor: 'rgba(4,4,6,0.62)' },
+    backdropTap: { height: 56 },
+    sheet: { flex: 1, borderTopLeftRadius: 26, borderTopRightRadius: 26, paddingTop: 10 },
+    grabber: { alignSelf: 'center', width: 40, height: 4, borderRadius: 2 },
+    sheetHeader: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingTop: 6,
+      paddingHorizontal: 16,
+    },
+    sheetTitle: { fontSize: 20, lineHeight: 26, fontFamily: Fonts.bold, letterSpacing: -0.2 },
+    sheetClose: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+    groups: { flexDirection: 'row', gap: 9, paddingTop: 8, paddingHorizontal: 16 },
+    group: { flex: 1, gap: 8 },
+    groupLabel: { fontSize: 13, lineHeight: 18, fontFamily: Fonts.medium },
+    pill: {
+      height: 44,
+      borderRadius: 22,
+      borderWidth: 1.5,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 7,
+    },
+    pillText: { fontSize: 15, fontFamily: Fonts.semibold },
+    catHeader: { paddingTop: 16, paddingHorizontal: 16, paddingBottom: 6, gap: 8 },
+    catSearch: {
+      height: 46,
+      borderRadius: 13,
+      borderWidth: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      paddingHorizontal: 13,
+    },
+    catSearchInput: { flex: 1, minWidth: 0, height: 44, padding: 0, fontSize: 16, fontFamily: Fonts.regular },
+    catList: { flex: 1 },
+    catRow: {
+      height: 48,
+      paddingHorizontal: 12,
+      borderBottomWidth: 1,
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 12,
+    },
+    catDot: { width: 14, height: 14, borderRadius: 7 },
+    catName: { flex: 1, fontSize: 16 },
+  });

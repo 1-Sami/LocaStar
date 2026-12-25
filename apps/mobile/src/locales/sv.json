@@ -217,7 +217,7 @@
     "noCategoriesMatch": "Inga kategorier matchar sökningen.",
     "sortBy": "Sortera efter",
     "sortDistance": "Avstånd",
-    "sortRating": "Högst betyg"
+    "sortRating": "Betyg"
   },
   "home": {
     "tagline": "UTFORSKA. KARTLÄGG. DELA.",
@@ -1002,6 +1002,25 @@
     "popularNearYou": "Populärt nära dig",
     "communityLists": "Listor från Community",
     "winterPicks": "Våra vintertips",
-    "summerPicks": "Våra sommartips"
+    "summerPicks": "Våra sommartips",
+    "searchPlaces": "Sök platser",
+    "filter": "Filter",
+    "removeFilter": "Ta bort {{name}}",
+    "clearAllFilters": "Rensa alla filter",
+    "results_one": "1 resultat",
+    "results_other": "{{formatted}} resultat",
+    "sortedBy": "Sorterat efter {{choice}}, tryck för att ändra",
+    "noPlacesFound": "Inga platser hittades",
+    "tryRemovingFilter": "Prova att ta bort ett filter.",
+    "tryAnotherWord": "Prova ett annat ord.",
+    "closeFilter": "Stäng filter",
+    "close": "Stäng",
+    "show": "Visa",
+    "season": "Säsong",
+    "price": "Pris",
+    "categories": "Kategorier",
+    "notRatedYet": "Inget betyg än",
+    "directionsTo": "Vägbeskrivning till {{place}}",
+    "like": "Gilla"
   }
 }

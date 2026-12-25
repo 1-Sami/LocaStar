@@ -217,7 +217,7 @@
     "noCategoriesMatch": "No categories match that search.",
     "sortBy": "Sort by",
     "sortDistance": "Distance",
-    "sortRating": "Highest rated"
+    "sortRating": "Rating"
   },
   "home": {
     "tagline": "EXPLORE. MAP. SHARE.",
@@ -1002,6 +1002,25 @@
     "popularNearYou": "Popular near you",
     "communityLists": "Community shared lists",
     "winterPicks": "Winter picks",
-    "summerPicks": "Summer picks"
+    "summerPicks": "Summer picks",
+    "searchPlaces": "Search places",
+    "filter": "Filter",
+    "removeFilter": "Remove {{name}}",
+    "clearAllFilters": "Clear all filters",
+    "results_one": "1 result",
+    "results_other": "{{formatted}} results",
+    "sortedBy": "Sorted by {{choice}}, tap to change",
+    "noPlacesFound": "No places found",
+    "tryRemovingFilter": "Try removing one of your filters.",
+    "tryAnotherWord": "Try another word.",
+    "closeFilter": "Close filter",
+    "close": "Close",
+    "show": "Show",
+    "season": "Season",
+    "price": "Price",
+    "categories": "Categories",
+    "notRatedYet": "Not rated yet",
+    "directionsTo": "Directions to {{place}}",
+    "like": "Like"
   }
 }

@@ -59,3 +59,73 @@ export function PinIcon({ color, size = 18 }: IconProps) {
     </Svg>
   );
 }
+
+export function SearchIcon({ color, size = 21, strokeWidth = 2 }: IconProps & { strokeWidth?: number }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
+      <Circle cx={10.5} cy={10.5} r={6.5} />
+      <Path d="M15.5 15.5L21 21" />
+    </Svg>
+  );
+}
+
+/** The sliders on Search's filter button. */
+export function FilterIcon({ color, size = 23 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+      <Path d="M3 7h10M17 7h4M3 12h3M10 12h11M3 17h9M16 17h5" />
+      <Circle cx={15} cy={7} r={2} />
+      <Circle cx={8} cy={12} r={2} />
+      <Circle cx={14} cy={17} r={2} />
+    </Svg>
+  );
+}
+
+export function CloseIcon({ color, size = 20, strokeWidth = 2.2 }: IconProps & { strokeWidth?: number }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
+      <Path d="M6 6l12 12M18 6L6 18" />
+    </Svg>
+  );
+}
+
+export function SortIcon({ color, size = 17 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+      <Path d="M8 4v16M8 20l-3.5-3.5M16 20V4M16 4l3.5 3.5" />
+    </Svg>
+  );
+}
+
+/** The outlined star beside "Not rated yet". */
+export function StarOutlineIcon({ color, size = 14 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+      <Path d="M12 3l2.7 6 6.3.7-4.7 4.3 1.3 6.5L12 17.2 6.4 20.5l1.3-6.5L3 9.7 9.3 9z" />
+    </Svg>
+  );
+}
+
+export function DirectionsIcon({ color, size = 15 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+      <Path d="M21 3L3 10.5l7.5 3L13.5 21z" />
+    </Svg>
+  );
+}
+
+export function CalendarIcon({ color, size = 17 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+      <Path d="M4 6h16v14H4zM4 10.5h16M8.5 3.5v4M15.5 3.5v4" />
+    </Svg>
+  );
+}
+
+export function CheckIcon({ color, size = 21, strokeWidth = 2.6 }: IconProps & { strokeWidth?: number }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round">
+      <Path d="M5 12.5l4.5 4.5L19.5 7" />
+    </Svg>
+  );
+}
