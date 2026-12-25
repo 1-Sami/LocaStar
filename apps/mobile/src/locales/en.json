@@ -136,15 +136,15 @@
     "profile": "Profile"
   },
   "add": {
-    "title": "Add to the map",
-    "intro": "LocaStar is only as good as what people put in it. If you know somewhere worth going, add it — the next person looking will be glad you did.",
+    "title": "Add to Locastar",
+    "intro": "Locastar is only as good as what people add. Do you know a place worth visiting? The next person looking for one will thank you.",
     "signedOut": "You need an account to add to the map.",
     "placeTitle": "A place",
-    "placeBody": "A court, a trail, a gym, a swimming spot — somewhere that is always there.",
-    "activityTitle": "An event",
-    "activityBody": "A festival, a match, a meet-up — something on a date that anyone can find.",
+    "placeBody": "A basketball court, a skatepark, a gym, a swimming spot. Something that is always there.",
+    "activityTitle": "A public event",
+    "activityBody": "A festival, a match, a meetup. Something on a date that anyone can find.",
     "privateTitle": "A private event",
-    "privateBody": "A birthday, a party, a picnic with friends — only the people you invite can see it."
+    "privateBody": "A birthday, a party, a picnic with friends. Only the people you invite can see it."
   },
   "menu": {
     "myLists": "My lists",
@@ -1201,6 +1201,8 @@
     "leaveEvent": "Leave event",
     "leaveEventQ": "Leave this event?",
     "leaveEventBody": "It disappears from your list, and you cannot open it anymore. If you just can’t come, press “I can’t come” instead.",
-    "reportPrivateNote": "An admin can see the event when you report it."
+    "reportPrivateNote": "An admin can see the event when you report it.",
+    "youCantAdd": "You can’t add anything",
+    "seeWhy": "See why"
   }
 }

@@ -136,15 +136,15 @@
     "profile": "Profil"
   },
   "add": {
-    "title": "Lägg till på kartan",
-    "intro": "LocaStar är bara så bra som det folk lägger in. Känner du till ett ställe värt att besöka — lägg till det. Nästa person som letar kommer uppskatta det.",
+    "title": "Lägg till i Locastar",
+    "intro": "Locastar blir aldrig bättre än det folk lägger till. Vet du en plats som är värd ett besök? Nästa person som letar kommer att tacka dig.",
     "signedOut": "Du behöver ett konto för att lägga till på kartan.",
     "placeTitle": "En plats",
-    "placeBody": "En basketplan, en skatepark, ett gym, ett badställe — något som alltid finns där.",
-    "activityTitle": "Ett evenemang",
-    "activityBody": "En festival, en match, en träff — något på ett datum som vem som helst kan hitta.",
+    "placeBody": "En basketplan, en skatepark, ett gym, en badplats. Något som alltid finns där.",
+    "activityTitle": "Ett offentligt evenemang",
+    "activityBody": "En festival, en match, en träff. Något som händer ett visst datum och som alla kan hitta.",
     "privateTitle": "Ett privat evenemang",
-    "privateBody": "En födelsedag, en fest, en picknick med vänner — bara de du bjuder in kan se det."
+    "privateBody": "En födelsedag, en fest, en picknick med vänner. Bara de du bjuder in kan se det."
   },
   "menu": {
     "myLists": "Mina listor",
@@ -1201,6 +1201,8 @@
     "leaveEvent": "Lämna evenemanget",
     "leaveEventQ": "Vill du lämna evenemanget?",
     "leaveEventBody": "Det försvinner från din lista och du kan inte öppna det längre. Om du bara inte kan komma, tryck på ”Jag kan inte” i stället.",
-    "reportPrivateNote": "En admin kan se evenemanget när du rapporterar det."
+    "reportPrivateNote": "En admin kan se evenemanget när du rapporterar det.",
+    "youCantAdd": "Du kan inte lägga till något",
+    "seeWhy": "Se varför"
   }
 }

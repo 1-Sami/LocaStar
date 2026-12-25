@@ -196,6 +196,9 @@ export const MoreIcon = ({ color, size = 24 }: IconProps) => (
     <Circle cx={19} cy={12} r={1.6} />
   </Svg>
 );
+export const ChevronRightIcon = ({ color, size = 19 }: IconProps) => (
+  <Stroke color={color} size={size} strokeWidth={2.2}><Path d="M9 5l7 7-7 7" /></Stroke>
+);
 export const ChevronDownIcon = ({ color, size = 18 }: IconProps) => (
   <Stroke color={color} size={size} strokeWidth={2.2}><Path d="M5 9l7 7 7-7" /></Stroke>
 );
