@@ -860,7 +860,8 @@
     "reportOtherNeedsWords": "Beskriv vad som är fel med minst {{count}} ord.",
     "reportPlaceholderOther": "Vad är det som är fel?",
     "moreDays": "Visa övriga dagar",
-    "fewerDays": "Dölj övriga dagar"
+    "fewerDays": "Dölj övriga dagar",
+    "unnamedUser": "Namnlös användare"
   },
   "validation": {
     "passwordTooShort": "Använd minst {{count}} tecken.",

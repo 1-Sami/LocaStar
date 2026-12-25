@@ -860,7 +860,8 @@
     "reportOtherNeedsWords": "Say what is wrong in at least {{count}} words.",
     "reportPlaceholderOther": "What is wrong with it?",
     "moreDays": "Show the other days",
-    "fewerDays": "Hide the other days"
+    "fewerDays": "Hide the other days",
+    "unnamedUser": "Unnamed user"
   },
   "validation": {
     "passwordTooShort": "Use at least {{count}} characters.",

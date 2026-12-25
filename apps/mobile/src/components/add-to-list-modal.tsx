@@ -6,16 +6,14 @@ import {
   removeLocationFromList,
   type LocationList,
 } from '@locastar/shared';
-import { Ionicons } from '@expo/vector-icons';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Modal, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { SheetRoot } from '@/components/sheet-root';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { MaxContentWidth, Spacing } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
+import { CheckIcon } from '@/components/redesign/icons';
+import { Sheet, SheetButton } from '@/components/redesign/sheet';
+import { Fonts } from '@/constants/design';
+import { usePalette } from '@/hooks/use-palette';
 import { supabase } from '@/lib/supabase';
 
 export function AddToListModal({
@@ -30,7 +28,7 @@ export function AddToListModal({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const theme = useTheme();
+  const palette = usePalette();
   const [lists, setLists] = useState<LocationList[]>([]);
   const [memberListIds, setMemberListIds] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState(true);
@@ -109,151 +107,119 @@ export function AddToListModal({
   };
 
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <SheetRoot>
-        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
-        <ThemedView type="backgroundElement" style={styles.modalContent}>
-          <ThemedText type="subtitle" style={styles.modalTitle}>
-            {t('components.addToList')}
-          </ThemedText>
+    <Sheet visible={visible} onClose={onClose} title={t('components.addToList')} form>
+      <View style={styles.stack}>
+        {loading && <ActivityIndicator color={palette.textMuted} style={{ marginVertical: 12 }} />}
 
-          {!loading && lists.length === 0 && (
-            <ThemedText type="small" themeColor="textSecondary">
-              {t('components.noListsYet')}
-            </ThemedText>
-          )}
+        {!loading && lists.length === 0 && (
+          <Text style={[styles.body, { color: palette.textMuted }]}>{t('components.noListsYet')}</Text>
+        )}
 
-          {lists.map((list) => {
-            const chosen = memberListIds.has(list.id);
-            return (
-              <Pressable
-                key={list.id}
-                style={[
-                  styles.listRow,
-                  { borderColor: chosen ? theme.primary : theme.backgroundSelected },
-                  chosen && { backgroundColor: theme.backgroundSelected },
-                ]}
-                disabled={busyListId === list.id}
-                /* checkbox, not button: a place belongs to as many lists as you
-                   like, and the row says so to a screen reader too. */
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked: chosen }}
-                onPress={() => handleToggle(list.id)}>
-                <ThemedText type="default" style={styles.listName} numberOfLines={2}>
-                  {list.name}
-                </ThemedText>
-                {busyListId === list.id ? (
-                  <ActivityIndicator size="small" />
-                ) : (
-                  /* An empty circle rather than nothing: a blank space on the
-                     right said "this row does not do anything", which is the
-                     opposite of true. */
-                  <Ionicons
-                    name={chosen ? 'checkmark-circle' : 'ellipse-outline'}
-                    size={22}
-                    color={chosen ? theme.primary : theme.textSecondary}
-                  />
-                )}
-              </Pressable>
-            );
-          })}
-
-          <View style={styles.newListRow}>
-            <TextInput
-              value={newListName}
-              onChangeText={setNewListName}
-              placeholder={t('components.newListName')}
-              placeholderTextColor={theme.textSecondary}
-              style={[styles.input, { color: theme.text, borderColor: theme.fieldBorder }]}
-            />
+        {lists.map((list) => {
+          const chosen = memberListIds.has(list.id);
+          return (
             <Pressable
-              style={[styles.createButton, (!newListName.trim() || creating) && styles.createButtonDisabled]}
-              disabled={!newListName.trim() || creating}
-              onPress={handleCreateAndAdd}>
-              <ThemedText type="smallBold" style={styles.createButtonText}>
-                {creating ? '…' : t('components.addAction')}
-              </ThemedText>
+              key={list.id}
+              style={[
+                styles.listRow,
+                { borderColor: chosen ? palette.teal : palette.border, backgroundColor: palette.surfaceRaised },
+              ]}
+              disabled={busyListId === list.id}
+              /* checkbox, not button: a place belongs to as many lists as you
+                 like, and the row says so to a screen reader too. */
+              accessibilityRole="checkbox"
+              accessibilityState={{ checked: chosen }}
+              onPress={() => handleToggle(list.id)}>
+              <Text style={[styles.listName, { color: palette.text }]} numberOfLines={2}>
+                {list.name}
+              </Text>
+              {busyListId === list.id ? (
+                <ActivityIndicator size="small" color={palette.textMuted} />
+              ) : (
+                /* An empty circle rather than nothing: a blank space on the
+                   right said "this row does not do anything", which is the
+                   opposite of true. */
+                <View
+                  style={[
+                    styles.tick,
+                    chosen ? { backgroundColor: palette.teal, borderColor: palette.teal } : { borderColor: palette.borderStrong },
+                  ]}>
+                  {chosen && <CheckIcon color="#FFFFFF" size={15} strokeWidth={3} />}
+                </View>
+              )}
             </Pressable>
-          </View>
+          );
+        })}
 
-          {/*
-            Done always closes the sheet — the add already happened on the tap
-            — so a permanent grey slab was describing a disabled control that
-            was not disabled. It fills once at least one list is ticked, which
-            is the confirmation the sheet never gave.
-          */}
+        <View style={styles.newListRow}>
+          <TextInput
+            value={newListName}
+            onChangeText={setNewListName}
+            placeholder={t('components.newListName')}
+            accessibilityLabel={t('components.newListName')}
+            placeholderTextColor={palette.textMuted}
+            style={[styles.input, { borderColor: palette.border, backgroundColor: palette.surfaceRaised, color: palette.text }]}
+          />
           <Pressable
-            style={[styles.doneButton, chosenCount > 0 && { backgroundColor: theme.primary }]}
-            onPress={onClose}>
-            <ThemedText type="smallBold" style={chosenCount > 0 ? styles.doneTextOn : undefined}>
-              {t('form.done')}
-            </ThemedText>
+            style={[styles.createButton, { backgroundColor: newListName.trim() && !creating ? palette.teal : palette.surfaceMuted }]}
+            disabled={!newListName.trim() || creating}
+            accessibilityRole="button"
+            accessibilityState={{ disabled: !newListName.trim() || creating }}
+            onPress={handleCreateAndAdd}>
+            <Text style={[styles.createText, { color: newListName.trim() && !creating ? '#FFFFFF' : palette.textMuted }]}>
+              {creating ? '…' : t('components.addAction')}
+            </Text>
           </Pressable>
-        </ThemedView>
-      </SheetRoot>
-    </Modal>
+        </View>
+
+        {/*
+          Done always closes the sheet — the add already happened on the tap.
+          It only looks pressable once a list is ticked, which is the
+          confirmation the sheet never gave; enabled either way.
+        */}
+        <View style={{ marginTop: 5 }}>
+          {chosenCount > 0 ? (
+            <SheetButton label={t('form.done')} onPress={onClose} />
+          ) : (
+            <Pressable
+              onPress={onClose}
+              accessibilityRole="button"
+              style={[styles.quietDone, { backgroundColor: palette.surfaceMuted }]}>
+              <Text style={[styles.createText, { color: palette.text }]}>{t('form.done')}</Text>
+            </Pressable>
+          )}
+        </View>
+      </View>
+    </Sheet>
   );
 }
 
 const styles = StyleSheet.create({
-  modalContent: {
-    width: '100%',
-    maxWidth: MaxContentWidth,
-    alignSelf: 'center',
-    borderTopLeftRadius: Spacing.four,
-    borderTopRightRadius: Spacing.four,
-    padding: Spacing.four,
-    gap: Spacing.two,
-  },
-  modalTitle: {
-    fontSize: 20,
-    lineHeight: 26,
-    marginBottom: Spacing.two,
-  },
+  stack: { gap: 9 },
+  body: { fontSize: 15, lineHeight: 22, fontFamily: Fonts.regular },
   listRow: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: Spacing.two,
-    paddingVertical: Spacing.two + 2,
-    paddingHorizontal: Spacing.three,
+    gap: 12,
+    paddingVertical: 14,
+    paddingHorizontal: 15,
     borderWidth: 1,
-    borderRadius: Spacing.two,
+    borderRadius: 13,
   },
-  listName: { flex: 1 },
-  newListRow: {
-    flexDirection: 'row',
-    gap: Spacing.two,
-    marginTop: Spacing.two,
-  },
+  listName: { flex: 1, fontSize: 16, fontFamily: Fonts.semibold },
+  tick: { width: 24, height: 24, borderRadius: 12, borderWidth: 2, alignItems: 'center', justifyContent: 'center' },
+  newListRow: { flexDirection: 'row', gap: 9, marginTop: 5 },
   input: {
     flex: 1,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: Spacing.two,
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.two,
+    paddingVertical: 13,
+    paddingHorizontal: 14,
+    borderWidth: 1,
+    borderRadius: 13,
     fontSize: 16,
+    fontFamily: Fonts.regular,
   },
-  createButton: {
-    paddingHorizontal: Spacing.four,
-    borderRadius: Spacing.two,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: '#14747A',
-  },
-  createButtonDisabled: {
-    opacity: 0.5,
-  },
-  createButtonText: {
-    color: '#ffffff',
-  },
-  doneButton: {
-    height: 44,
-    borderRadius: Spacing.five,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: 'rgba(128,128,128,0.25)',
-    marginTop: Spacing.two,
-  },
-  doneTextOn: { color: '#ffffff' },
+  createButton: { paddingHorizontal: 18, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
+  createText: { fontSize: 16, fontFamily: Fonts.semibold },
+  quietDone: { height: 52, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
 });
