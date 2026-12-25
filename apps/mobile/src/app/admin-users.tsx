@@ -42,7 +42,7 @@ import { supabase } from '@/lib/supabase';
  * Each row opens a sheet of what can be done to that person. An admin's ban
  * starts at once; an ambassador's is a suggestion that waits on the Bans tab
  * for an admin. Appeals sit there too, for admins — the mockup has no screen
- * for them, and without one an appeal could only be answered on the website.
+ * for them, and without one an appeal could not be answered anywhere.
  */
 
 type Tab = 'people' | 'bans';
