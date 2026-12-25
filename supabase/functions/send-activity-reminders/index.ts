@@ -8,7 +8,8 @@
 //
 // Two reminders exist: the day before something starts, and the final morning
 // of something that runs for several days. The claim says which, and the only
-// difference here is one line of text.
+// difference here is one line of text. With the redesign flag on (0194) there
+// are two more: the same day, and the day before for a guest yet to answer.
 //
 // It is invoked on a schedule, not by a user, so it runs with the service role
 // and there is no JWT to read. claim_activity_reminders() is granted to
@@ -19,13 +20,18 @@ const EXPO_PUSH_ENDPOINT = 'https://exp.host/--/api/v2/push/send';
 // Expo accepts up to 100 messages per request and asks that senders batch.
 const BATCH_SIZE = 100;
 
+// 'same_day' and 'start_ask' arrive only once the redesign flag is on (0194):
+// a reminder about three hours before, and the day-before reminder for a guest
+// who has not answered yet.
+type ReminderKind = 'start' | 'start_ask' | 'same_day' | 'last_day';
+
 type Claim = {
   push_token: string;
   platform: string;
   location_id: string;
   activity_name: string;
   starts_at: string;
-  kind: 'start' | 'last_day';
+  kind: ReminderKind;
   locale: string;
 };
 
@@ -41,10 +47,19 @@ type Claim = {
  * function. Anything other than 'sv' falls back to English, which is also what
  * happens for a profile that has never recorded a language.
  */
-const BODIES: Record<'start' | 'last_day', Record<string, string>> = {
+// {time} is the start in Stockholm time, 24-hour, as the app writes times.
+const BODIES: Record<ReminderKind, Record<string, string>> = {
   start: {
     en: 'Starts tomorrow — you saved this.',
     sv: 'Börjar imorgon — du har sparat den här.',
+  },
+  start_ask: {
+    en: 'Tomorrow at {time}. Are you coming?',
+    sv: 'Imorgon kl. {time}. Kommer du?',
+  },
+  same_day: {
+    en: 'Today at {time}.',
+    sv: 'Idag kl. {time}.',
   },
   last_day: {
     en: 'Last day today — you saved this.',
@@ -52,9 +67,16 @@ const BODIES: Record<'start' | 'last_day', Record<string, string>> = {
   },
 };
 
-function reminderBody(kind: 'start' | 'last_day', locale: string): string {
+const TIME = new Intl.DateTimeFormat('sv-SE', {
+  hour: '2-digit',
+  minute: '2-digit',
+  timeZone: 'Europe/Stockholm',
+});
+
+function reminderBody(kind: ReminderKind, locale: string, startsAt: string): string {
   const forKind = BODIES[kind] ?? BODIES.start;
-  return forKind[locale] ?? forKind.en;
+  const text = forKind[locale] ?? forKind.en;
+  return text.replace('{time}', TIME.format(new Date(startsAt)));
 }
 
 type ExpoTicket = {
@@ -106,7 +128,7 @@ Deno.serve(async (req) => {
   const messages = claims.map((c) => ({
     to: c.push_token,
     title: c.activity_name,
-    body: reminderBody(c.kind, c.locale),
+    body: reminderBody(c.kind, c.locale, c.starts_at),
     sound: 'default',
     // Enough for the app to open the right screen when tapped. Nothing
     // sensitive: a push payload passes through Apple's and Google's servers.
