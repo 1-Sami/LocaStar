@@ -760,7 +760,7 @@ export default function AdminReportsScreen() {
                 accessibilityState={{ selected: on }}
                 style={[styles.tab, on && { backgroundColor: palette.border }]}>
                 <Text style={[styles.tabCount, { color: on ? palette.text : palette.textMuted }]}>{tb.count}</Text>
-                <Text style={[styles.tabLabel, { color: on ? palette.text : palette.textMuted }]} numberOfLines={1}>
+                <Text style={[styles.tabLabel, { color: on ? palette.text : palette.textMuted }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
                   {tb.label}
                 </Text>
               </Pressable>

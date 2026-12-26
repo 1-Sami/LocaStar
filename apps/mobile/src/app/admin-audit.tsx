@@ -287,7 +287,7 @@ export default function AdminAuditScreen() {
                   accessibilityRole="tab"
                   accessibilityState={{ selected: on }}
                   style={[styles.segmentItem, on && { backgroundColor: palette.border }]}>
-                  <Text style={[styles.segmentText, { color: on ? palette.text : palette.textMuted }]} numberOfLines={1}>
+                  <Text style={[styles.segmentText, { color: on ? palette.text : palette.textMuted }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
                     {f.label}
                   </Text>
                 </Pressable>
