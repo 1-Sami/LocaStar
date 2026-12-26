@@ -36,7 +36,8 @@ export function SquareAvatar({
   letter?: string;
 }) {
   const palette = usePalette();
-  const pad = size >= 120 ? 6 : 5;
+  // The inset only makes room for the staff ring; without one the picture fills the square (mockup: ProfileNew).
+  const pad = mark ? (size >= 120 ? 6 : 5) : 0;
   const inner = size - pad * 2;
   return (
     <View style={{ width: size, height: size }}>

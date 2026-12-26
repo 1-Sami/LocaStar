@@ -384,7 +384,7 @@ export default function ProfileScreen() {
             <EmptyTab
               title={t('redesign.likeFirst')}
               body={t('redesign.likeFirstBody')}
-              image={placeholderImageUrl('beach')}
+              image={placeholderImageUrl('beaches')}
               action={{ label: t('redesign.searchPlaces'), onPress: () => router.push('/(tabs)/search') }}
             />
           );
@@ -597,7 +597,7 @@ export default function ProfileScreen() {
                 ))}
               </View>
             )}
-            <SquareAvatar url={avatarUrl} size={94} mark={markForRole(myRole)} />
+            <SquareAvatar url={avatarUrl} size={94} mark={markForRole(myRole)} letter={username?.[0]} />
             <View style={styles.headerText}>
               {/* Name and the chevron that says the menu opens (mockup: Profile). */}
               <View style={styles.nameRow}>

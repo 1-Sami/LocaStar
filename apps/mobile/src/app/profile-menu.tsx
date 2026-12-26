@@ -163,7 +163,7 @@ export default function ProfileMenuScreen() {
                 </View>
               )}
               <Pressable onPress={() => go('/settings/account')} accessibilityRole="button" accessibilityLabel={t('redesign.changePhoto')}>
-                <SquareAvatar url={avatarUrl} size={108} mark={markForRole(role)} />
+                <SquareAvatar url={avatarUrl} size={108} mark={markForRole(role)} letter={username?.[0]} />
               </Pressable>
               <View style={styles.whoText}>
                 <View style={styles.nameRow}>
