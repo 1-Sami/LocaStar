@@ -289,8 +289,35 @@ export function Chips<T extends string>({
 }
 
 /** What an empty tab says, with one thing to do about it. */
-export function EmptyTab({ title, body, action }: { title: string; body: string; action?: { label: string; onPress: () => void } }) {
+export function EmptyTab({
+  title,
+  body,
+  action,
+  image,
+}: {
+  title: string;
+  body: string;
+  action?: { label: string; onPress: () => void };
+  /** A first-time invitation as a teal card with a picture (mockup: ProfileNew, ProfileLikedNew). */
+  image?: string | null;
+}) {
   const palette = usePalette();
+  if (image !== undefined) {
+    return (
+      <View style={styles.invite}>
+        {image ? <Image source={{ uri: image }} style={styles.inviteImage} contentFit="cover" contentPosition={{ top: '60%' }} /> : null}
+        <View style={styles.inviteBody}>
+          <Text style={styles.inviteTitle}>{title}</Text>
+          <Text style={styles.inviteText}>{body}</Text>
+          {action ? (
+            <Pressable onPress={action.onPress} accessibilityRole="button" style={styles.inviteButton}>
+              <Text style={styles.inviteButtonText}>{action.label}</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      </View>
+    );
+  }
   return (
     <View style={styles.empty}>
       <Text style={[styles.emptyTitle, { color: palette.text }]}>{title}</Text>
@@ -349,4 +376,11 @@ const styles = StyleSheet.create({
   emptyBody: { fontSize: 15, lineHeight: 22, fontFamily: Fonts.regular, textAlign: 'center' },
   emptyButton: { marginTop: 8, height: 48, paddingHorizontal: 22, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   emptyButtonText: { color: '#FFFFFF', fontSize: 15, fontFamily: Fonts.semibold },
+  invite: { marginHorizontal: 16, borderRadius: 18, overflow: 'hidden', backgroundColor: '#22494F' },
+  inviteImage: { width: '100%', height: 220 },
+  inviteBody: { padding: 20, gap: 8 },
+  inviteTitle: { color: '#FFFFFF', fontSize: 22, lineHeight: 28, fontFamily: Fonts.bold, letterSpacing: -0.4 },
+  inviteText: { color: '#E2EDEE', fontSize: 15, lineHeight: 23, fontFamily: Fonts.regular },
+  inviteButton: { marginTop: 10, height: 48, borderRadius: 12, backgroundColor: '#E8A93B', alignItems: 'center', justifyContent: 'center' },
+  inviteButtonText: { color: '#1C1405', fontSize: 15, fontFamily: Fonts.bold },
 });

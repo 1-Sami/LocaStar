@@ -1,6 +1,7 @@
 import {
   deleteShare,
   featuredV2,
+  placeholderImageUrl,
   fetchLists,
   fetchMyAchievementCountsV2,
   fetchMyActiveBan,
@@ -383,6 +384,7 @@ export default function ProfileScreen() {
             <EmptyTab
               title={t('redesign.likeFirst')}
               body={t('redesign.likeFirstBody')}
+              image={placeholderImageUrl('beach')}
               action={{ label: t('redesign.searchPlaces'), onPress: () => router.push('/(tabs)/search') }}
             />
           );
@@ -410,6 +412,7 @@ export default function ProfileScreen() {
           <EmptyTab
             title={t('redesign.saveFirst')}
             body={t('redesign.saveFirstBody')}
+            image={placeholderImageUrl('hiking')}
             action={{ label: t('redesign.searchPlaces'), onPress: () => router.push('/(tabs)/search') }}
           />
         ) : (
