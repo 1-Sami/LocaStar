@@ -1067,6 +1067,21 @@ export async function fetchWarningsForUser(client: SupabaseClient, userId: strin
   return ((data ?? []) as unknown as UserWarningRow[]).map(mapWarning);
 }
 
+/**
+ * Warnings not yet marked seen. They are not notification rows, so the bell
+ * adds this to its count — without it a warning shown only on the
+ * Notifications screen (mockup: NotificationsWarning) could go unnoticed.
+ */
+export async function countUnseenWarnings(client: SupabaseClient, userId: string): Promise<number> {
+  const { count, error } = await client
+    .from("user_warnings")
+    .select("id", { count: "exact", head: true })
+    .eq("user_id", userId)
+    .is("acknowledged_at", null);
+  if (error) throw error;
+  return count ?? 0;
+}
+
 /** Recipients can only mark a warning as seen — the rest of the row is pinned by a trigger. */
 export async function acknowledgeWarning(client: SupabaseClient, warningId: string): Promise<void> {
   const { error } = await client

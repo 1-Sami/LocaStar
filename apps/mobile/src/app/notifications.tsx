@@ -325,7 +325,9 @@ export default function NotificationsScreen() {
                   <Pressable
                     onPress={() => {
                       setWarnings((cur) => cur.filter((x) => x.id !== w.id));
-                      acknowledgeWarning(supabase, w.id).catch(() => reload());
+                      acknowledgeWarning(supabase, w.id)
+                        .then(refreshUnreadCount)
+                        .catch(() => reload());
                     }}
                     accessibilityRole="button"
                     accessibilityLabel={t('common.delete')}

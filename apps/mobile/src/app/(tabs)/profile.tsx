@@ -1,5 +1,4 @@
 import {
-  acknowledgeWarning,
   deleteShare,
   featuredV2,
   fetchLists,
@@ -14,7 +13,6 @@ import {
   fetchProfile,
   fetchSavedLists,
   fetchSavedLocations,
-  fetchWarningsForUser,
   hasAchievements,
   markForRole,
   shareLocation,
@@ -31,7 +29,6 @@ import {
   type SharedList,
   type UserBan,
   type UserRole,
-  type UserWarning,
 } from '@locastar/shared';
 import { Image } from 'expo-image';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
@@ -154,7 +151,6 @@ export default function ProfileScreen() {
   const [pictureBadges, setPictureBadges] = useState<BadgeStateV2[]>([]);
   const [myBan, setMyBan] = useState<UserBan | null>(null);
   const [appealPending, setAppealPending] = useState(false);
-  const [myWarnings, setMyWarnings] = useState<UserWarning[]>([]);
   const [appealOpen, setAppealOpen] = useState(false);
   const [appealText, setAppealText] = useState('');
   const [appealFailed, setAppealFailed] = useState(false);
@@ -205,11 +201,6 @@ export default function ProfileScreen() {
         if (!cancelled) setAppealPending(appeals.some((a) => a.banId === ban.id && a.status === 'pending'));
       })
       .catch((err) => console.error('Failed to load your ban status', err));
-    fetchWarningsForUser(supabase, me)
-      .then((warnings) => {
-        if (!cancelled) setMyWarnings(warnings.filter((w) => !w.acknowledgedAt));
-      })
-      .catch(() => {});
     fetchProfile(supabase, me)
       .then(async (profile) => {
         if (cancelled) return;
@@ -669,27 +660,8 @@ export default function ProfileScreen() {
           </View>
         )}
 
-        {myWarnings.map((warning) => (
-          <View key={warning.id} style={styles.pad}>
-            <View style={[styles.banCard, { borderColor: palette.warnBorder, backgroundColor: palette.warnBg }]}>
-              <Text style={[styles.banTitle, { color: palette.accentText }]}>{t('profile.warningTitle')}</Text>
-              <Text style={[styles.body, { color: palette.text }]}>{warning.reason}</Text>
-              <Pressable
-                onPress={() => {
-                  setMyWarnings((current) => current.filter((w) => w.id !== warning.id));
-                  acknowledgeWarning(supabase, warning.id).catch((err) => {
-                    // Put it back: what is on screen must match what was saved.
-                    console.error('Could not acknowledge warning', err);
-                    setMyWarnings((current) => (current.some((w) => w.id === warning.id) ? current : [...current, warning]));
-                  });
-                }}
-                accessibilityRole="button"
-                style={styles.appealLink}>
-                <Text style={[styles.linkText, { color: palette.tealBright }]}>{t('profile.warningDismiss')}</Text>
-              </Pressable>
-            </View>
-          </View>
-        ))}
+        {/* Warnings live in Notifications, where the mockup has them, and
+            count on the bell until seen (countUnseenWarnings). */}
 
         <ScrollView
           horizontal

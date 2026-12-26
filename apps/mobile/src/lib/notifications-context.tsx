@@ -1,4 +1,5 @@
 import {
+  countUnseenWarnings,
   summariseV2,
   fetchMyAchievementCountsV2,
   fetchMyOrganisations,
@@ -94,8 +95,8 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
         return;
       }
       const userId = session.user.id;
-      fetchUnreadNotificationCount(supabase, userId)
-        .then(setUnreadCount)
+      Promise.all([fetchUnreadNotificationCount(supabase, userId), countUnseenWarnings(supabase, userId).catch(() => 0)])
+        .then(([unread, warnings]) => setUnreadCount(unread + warnings))
         .catch(() => {});
       fetchPendingFriendRequestCount(supabase, userId)
         .then(setFriendRequests)
