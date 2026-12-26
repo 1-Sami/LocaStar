@@ -335,12 +335,15 @@ export default function ListScreen() {
                     <Text style={styles.statText}>{t('redesign.placesCount', { count: items.length })}</Text>
                   </View>
                   {isOwner && recipients.length > 0 && (
-                    <Pressable onPress={() => setPeopleOpen(true)} accessibilityRole="button" style={styles.stat}>
+                    <Pressable onPress={() => setPeopleOpen(true)} accessibilityRole="button" style={[styles.stat, { flexShrink: 1 }]}>
                       <Svg width={17} height={17} viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
                         <Circle cx={9} cy={8} r={3.5} />
                         <Path d="M2.5 20c0-3.8 2.7-6 6.5-6s6.5 2.2 6.5 6M16 5a3.2 3.2 0 0 1 0 6.2M18 14.5c2.2.7 3.5 2.6 3.5 5.5" />
                       </Svg>
-                      <Text style={styles.statText}>{t('redesign.sharedWithN', { count: recipients.length })}</Text>
+                      {/* In Swedish the three stats are wider than the screen; this one gives way so the likes pill stays inside. */}
+                      <Text style={[styles.statText, { flexShrink: 1 }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.75}>
+                        {t('redesign.sharedWithN', { count: recipients.length })}
+                      </Text>
                     </Pressable>
                   )}
                   <Pressable
@@ -626,9 +629,9 @@ const styles = StyleSheet.create({
   ownerName: { color: '#FFFFFF', fontSize: 15, lineHeight: 20, fontFamily: Fonts.semibold, flexShrink: 1 },
   dates: { color: 'rgba(255,255,255,0.84)', fontSize: 12, lineHeight: 16, fontFamily: Fonts.regular, flexShrink: 1, textAlign: 'right' },
   statsRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  stat: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 36 },
+  stat: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 36, flexShrink: 0 },
   statText: { color: '#FFFFFF', fontSize: 14, lineHeight: 20, fontFamily: Fonts.semibold },
-  likePill: { height: 36, paddingLeft: 12, paddingRight: 15, borderRadius: 18, flexDirection: 'row', alignItems: 'center', gap: 7 },
+  likePill: { flexShrink: 0, height: 36, paddingLeft: 12, paddingRight: 15, borderRadius: 18, flexDirection: 'row', alignItems: 'center', gap: 7 },
   editHead: { paddingHorizontal: 16, paddingBottom: 18, borderBottomLeftRadius: 24, borderBottomRightRadius: 24, gap: 6 },
   donePill: { height: 40, paddingHorizontal: 18, borderRadius: 20, backgroundColor: '#FFFFFF', justifyContent: 'center' },
   donePillText: { color: '#14161A', fontSize: 15, fontFamily: Fonts.bold },
