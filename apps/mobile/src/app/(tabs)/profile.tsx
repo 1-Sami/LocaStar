@@ -39,7 +39,7 @@ import { useCallback, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Svg, { Path, SvgXml } from 'react-native-svg';
+import Svg, { Circle, Path, SvgXml } from 'react-native-svg';
 
 import { BadgeArt, LevelShield } from '@/components/redesign/badge-parts';
 import { Input } from '@/components/redesign/form';
@@ -58,6 +58,7 @@ import {
   StarIcon,
   StarRow,
 } from '@/components/redesign/icons';
+import { LocaStarLogo } from '@/components/locastar-logo';
 import { Chips, EmptyTab, GridCard, NewListTile, RowCard, SquareAvatar, StackListCard } from '@/components/redesign/profile-parts';
 import { tileColor } from '@/components/redesign/place-tile';
 import { NORTH_STAR_MARK } from '@/components/redesign/title-art';
@@ -246,18 +247,38 @@ export default function ProfileScreen() {
           <Text accessibilityRole="header" style={[styles.pageTitle, { color: palette.text }]}>
             {t('tabs.profile')}
           </Text>
-          <View style={[styles.outCard, { backgroundColor: palette.surface }]}>
+          {/* Centred on the page (mockup: ProfileOut): the logo, the invitation, Log in and Create account. */}
+          <View style={styles.outHero}>
+            <LocaStarLogo size={84} />
             <Text style={[styles.outTitle, { color: palette.text }]}>{t('redesign.makeItYours')}</Text>
-            <Text style={[styles.body, { color: palette.textMuted, textAlign: 'center' }]}>{t('redesign.makeItYoursBody')}</Text>
-            <View style={{ alignSelf: 'stretch', gap: 9, marginTop: 6 }}>
+            <Text style={[styles.outBody, { color: palette.textMuted }]}>{t('redesign.makeItYoursBody')}</Text>
+            <View style={{ alignSelf: 'stretch', gap: 9 }}>
               <SheetButton label={t('common.logIn')} onPress={() => router.push('/sign-in')} />
               <SheetButton tone="quiet" label={t('common.createAccount')} onPress={() => router.push('/sign-up')} />
             </View>
           </View>
           {/* Both work signed out: Settings holds language and theme, About the Terms. */}
           <View style={[styles.menuCard, { backgroundColor: palette.surface }]}>
-            <MenuLink label={t('menu.settings')} onPress={() => router.push('/settings' as never)} />
-            <MenuLink label={t('redesign.aboutLocastar')} onPress={() => router.push('/about')} last />
+            {[
+              { label: t('menu.settings'), go: () => router.push('/settings' as never), d: ['M4 7h9M17 7h3M4 17h3M11 17h9'], c: [[15, 7], [9, 17]] as [number, number][] },
+              { label: t('redesign.aboutLocastar'), go: () => router.push('/about'), d: ['M12 11v5M12 7.7v.1'], c: [] as [number, number][], ring: true },
+            ].map((row, i) => (
+              <Pressable key={row.label} onPress={row.go} accessibilityRole="button" style={[styles.outRow, { borderTopColor: i ? palette.hairline : 'transparent' }]}>
+                <View style={[styles.outIcon, { backgroundColor: palette.surfaceMuted }]}>
+                  <Svg width={21} height={21} viewBox="0 0 24 24" fill="none" stroke={palette.textMuted} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
+                    {row.ring && <Circle cx={12} cy={12} r={9} />}
+                    {row.c.map(([cx, cy]) => (
+                      <Circle key={`${cx}${cy}`} cx={cx} cy={cy} r={2.3} />
+                    ))}
+                    {row.d.map((d) => (
+                      <Path key={d} d={d} />
+                    ))}
+                  </Svg>
+                </View>
+                <Text style={[styles.outRowText, { color: palette.text }]}>{row.label}</Text>
+                <ChevronRightIcon color={palette.textMuted} size={16} />
+              </Pressable>
+            ))}
           </View>
         </ScrollView>
       </SafeAreaView>
@@ -839,25 +860,16 @@ export default function ProfileScreen() {
   );
 }
 
-function MenuLink({ label, onPress, last }: { label: string; onPress: () => void; last?: boolean }) {
-  const palette = usePalette();
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      style={[styles.menuRow, { borderBottomColor: last ? 'transparent' : palette.hairline }]}>
-      <Text style={[styles.menuText, { color: palette.text }]}>{label}</Text>
-      <ChevronRightIcon color={palette.textMuted} size={17} />
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  outContent: { paddingTop: 24, paddingHorizontal: 16, paddingBottom: BottomTabInset + 20, gap: 18 },
-  pageTitle: { fontSize: 26, lineHeight: 32, fontFamily: Fonts.bold, letterSpacing: -0.5 },
-  outCard: { borderRadius: 20, padding: 22, alignItems: 'center', gap: 8 },
-  outTitle: { fontSize: 20, lineHeight: 26, fontFamily: Fonts.bold, textAlign: 'center' },
+  outContent: { flexGrow: 1, paddingTop: 14, paddingHorizontal: 16, paddingBottom: BottomTabInset + 24, gap: 24 },
+  pageTitle: { fontSize: 24, lineHeight: 30, fontFamily: Fonts.bold, letterSpacing: -0.5 },
+  outHero: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 6 },
+  outTitle: { marginTop: 20, fontSize: 22, lineHeight: 29, fontFamily: Fonts.bold, textAlign: 'center', letterSpacing: -0.2 },
+  outBody: { marginTop: 8, marginBottom: 26, fontSize: 16, lineHeight: 24, fontFamily: Fonts.regular, textAlign: 'center' },
+  outRow: { minHeight: 60, paddingLeft: 12, paddingRight: 14, borderTopWidth: 1, flexDirection: 'row', alignItems: 'center', gap: 13 },
+  outIcon: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  outRowText: { flex: 1, fontSize: 16, fontFamily: Fonts.medium },
   menuCard: { borderRadius: 18, overflow: 'hidden' },
   menuRow: { minHeight: 56, paddingHorizontal: 16, borderBottomWidth: 1, flexDirection: 'row', alignItems: 'center' },
   menuText: { flex: 1, fontSize: 16, fontFamily: Fonts.semibold },
