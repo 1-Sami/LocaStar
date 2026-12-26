@@ -1911,7 +1911,8 @@
     "warnAboutPlace": "It is about {{place}}.",
     "warnAboutList": "It is about your list {{place}}.",
     "readMore": "Read more",
-    "readLess": "Read less"
+    "readLess": "Read less",
+    "writeToUs": "Write to us"
   },
   "badges": {
     "firstOnTheMap": {

@@ -1911,7 +1911,8 @@
     "warnAboutPlace": "Det gäller {{place}}.",
     "warnAboutList": "Det gäller din lista {{place}}.",
     "readMore": "Läs mer",
-    "readLess": "Visa mindre"
+    "readLess": "Visa mindre",
+    "writeToUs": "Skriv till oss"
   },
   "badges": {
     "firstOnTheMap": {

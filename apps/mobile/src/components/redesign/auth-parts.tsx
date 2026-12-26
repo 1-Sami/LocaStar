@@ -83,14 +83,14 @@ export function AuthSwitch({ question, link, onPress }: { question: string; link
 
 export const authStyles = StyleSheet.create({
   body: { fontSize: 15, lineHeight: 21, fontFamily: Fonts.regular },
-  small: { fontSize: 13, lineHeight: 19, fontFamily: Fonts.regular },
+  small: { fontSize: 14, lineHeight: 20, fontFamily: Fonts.regular },
   link: { fontSize: 15, fontFamily: Fonts.semibold },
   inlineLink: { fontFamily: Fonts.semibold },
 });
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  content: { padding: 20, gap: 20, paddingBottom: 40, width: '100%', maxWidth: 520, alignSelf: 'center' },
+  content: { paddingTop: 12, paddingHorizontal: 16, gap: 20, paddingBottom: 40, width: '100%', maxWidth: 520, alignSelf: 'center' },
   body: authStyles.body,
   link: authStyles.link,
   center: { textAlign: 'center' },
