@@ -246,6 +246,21 @@ export function markForRole(role: UserRole | null | undefined): PublicMark | nul
   return null;
 }
 
+/** A person's picture and seal, for lists that only carry their id (a private event's guests). */
+export type Face = { avatarUrl: string | null; mark: PublicMark | null };
+
+export async function fetchFaces(client: SupabaseClient, userIds: string[]): Promise<Map<string, Face>> {
+  if (userIds.length === 0) return new Map();
+  const { data, error } = await client.from("profiles").select("id, avatar_url, role").in("id", userIds);
+  if (error) throw error;
+  return new Map(
+    ((data ?? []) as { id: string; avatar_url: string | null; role: UserRole | null }[]).map((row) => [
+      row.id,
+      { avatarUrl: row.avatar_url, mark: markForRole(row.role) },
+    ])
+  );
+}
+
 /** Roles allowed to handle reports and moderate content. */
 export function isModeratorRole(role: UserRole): boolean {
   return role === "superuser" || role === "admin";

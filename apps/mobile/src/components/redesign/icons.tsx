@@ -260,6 +260,13 @@ export const PersonIcon = ({ color, size = 23 }: IconProps) => (
     <Path d="M4.5 20c0-4 3.3-6.3 7.5-6.3s7.5 2.3 7.5 6.3" />
   </Stroke>
 );
+/** A person with a plus: invite (mockup: Private's Invite button). */
+export const InvitePersonIcon = ({ color, size = 20 }: IconProps) => (
+  <Stroke color={color} size={size} strokeWidth={1.9}>
+    <Circle cx={10} cy={8} r={3.7} />
+    <Path d="M3 20c0-4 3-6.3 7-6.3 1.6 0 3 .4 4.2 1M18.5 14v6M15.5 17h6" />
+  </Stroke>
+);
 export const PencilIcon = ({ color, size = 23 }: IconProps) => (
   <Stroke color={color} size={size} strokeWidth={1.8}><Path d="M4 20l1-4.5L16.5 4l3.5 3.5L8.5 19z" /></Stroke>
 );

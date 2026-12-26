@@ -237,6 +237,8 @@ export {
   canEditAnyLocation,
   isModeratorRole,
   markForRole,
+  fetchFaces,
+  type Face,
   type PublicMark,
   DELETED_ACCOUNT_NAME,
   DEFAULT_NOTIFICATION_PREFERENCES,

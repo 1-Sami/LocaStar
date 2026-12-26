@@ -1,6 +1,7 @@
 import {
   deleteShare,
   fetchEventGuests,
+  fetchFaces,
   fetchFriendships,
   inviteCohost,
   removeCohost,
@@ -8,6 +9,7 @@ import {
   searchShareCandidates,
   type EventGuest,
   type EventGuests,
+  type Face,
   type Rsvp,
 } from '@locastar/shared';
 import { useCallback, useEffect, useState } from 'react';
@@ -18,7 +20,8 @@ import { Fonts } from '@/constants/design';
 import { usePalette } from '@/hooks/use-palette';
 import { supabase } from '@/lib/supabase';
 
-import { CheckIcon, CloseIcon, MoreIcon, PencilIcon, VerifiedIcon } from './icons';
+import { CheckIcon, CloseIcon, InvitePersonIcon, MoreIcon, PencilIcon, VerifiedIcon } from './icons';
+import { PersonTile, tileColour } from './person-tile';
 import { ConfirmDialog, Sheet, SheetButton, SheetRow, useSheetHandoff } from './sheet';
 
 /*
@@ -73,14 +76,8 @@ export function useEventGuests(locationId: string | undefined, enabled: boolean,
 
 /* ---------------------------------------------------------------- avatar -- */
 
-// The mockup's letter tiles. Picked by id so a person keeps their colour.
-const TILE_COLOURS = ['#14747A', '#415A88', '#69316B', '#723E1C', '#723E5A', '#7A5518', '#34507F', '#3F6B3A'];
-
-export function tileColour(id: string): string {
-  let hash = 0;
-  for (let i = 0; i < id.length; i++) hash = (hash * 31 + id.charCodeAt(i)) | 0;
-  return TILE_COLOURS[Math.abs(hash) % TILE_COLOURS.length];
-}
+// Lives with PersonTile now; re-exported for the screens that import it from here.
+export { tileColour };
 
 export function LetterTile({ name, id, size = 46 }: { name: string; id: string; size?: number }) {
   return (
@@ -218,6 +215,19 @@ export function GuestSection({
   const [removing, setRemoving] = useState<Entry | null>(null);
   const [busy, setBusy] = useState(false);
   const [actionFailed, setActionFailed] = useState(false);
+  // Pictures and the Ambassador ring (mockup: Private). The guest list itself
+  // carries only names, so they are looked up once per set of guests.
+  const [faces, setFaces] = useState<Map<string, Face>>(new Map());
+  const guestIds = (data?.guests ?? []).map((g) => g.userId).join(',');
+  useEffect(() => {
+    let live = true;
+    fetchFaces(supabase, guestIds ? guestIds.split(',') : [])
+      .then((found) => live && setFaces(found))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [guestIds]);
 
   if (failed) {
     return (
@@ -319,6 +329,7 @@ export function GuestSection({
         <Text accessibilityRole="header" style={[styles.title, { color: palette.text }]}>{t('redesign.guests')}</Text>
         {canInvite && (manages || data.guestsCanInvite) && (
           <Pressable onPress={onInvite} accessibilityRole="button" style={[styles.invite, { backgroundColor: palette.teal }]}>
+            <InvitePersonIcon color="#FFFFFF" />
             <Text style={styles.inviteText}>{t('redesign.invite')}</Text>
           </Pressable>
         )}
@@ -389,7 +400,7 @@ export function GuestSection({
           <View style={[styles.list, { backgroundColor: palette.surface }]}>
             {visible.map((entry, i) => (
               <View key={entry.id} style={[styles.row, { borderTopColor: i ? palette.hairline : 'transparent' }]}>
-                <LetterTile name={entry.name} id={entry.id} />
+                <PersonTile name={entry.name} id={entry.id} avatarUrl={faces.get(entry.id)?.avatarUrl} mark={faces.get(entry.id)?.mark ?? null} />
                 <View style={{ flex: 1, gap: 1 }}>
                   <Text style={[styles.name, { color: palette.text }]} numberOfLines={1}>
                     {entry.name}
@@ -654,7 +665,7 @@ const styles = StyleSheet.create({
   title: { fontSize: 21, lineHeight: 28, fontFamily: Fonts.bold },
   body: { fontSize: 15, lineHeight: 21, fontFamily: Fonts.regular },
   hint: { fontSize: 14, lineHeight: 19, fontFamily: Fonts.regular, textAlign: 'center' },
-  invite: { height: 42, paddingHorizontal: 17, borderRadius: 21, alignItems: 'center', justifyContent: 'center' },
+  invite: { height: 42, paddingLeft: 14, paddingRight: 17, borderRadius: 21, flexDirection: 'row', alignItems: 'center', gap: 8 },
   inviteText: { color: '#FFFFFF', fontSize: 15, fontFamily: Fonts.semibold },
   card: { borderRadius: 18, paddingTop: 15, paddingHorizontal: 14, paddingBottom: 14, gap: 13 },
   inviteHead: { flexDirection: 'row', alignItems: 'center', gap: 13 },

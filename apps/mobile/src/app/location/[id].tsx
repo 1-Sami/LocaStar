@@ -113,6 +113,7 @@ import { Toast } from '@/components/redesign/toast';
 import { ConfirmDialog, RadioRow, Sheet, SheetButton, SheetRow, SheetSection, useSheetHandoff } from '@/components/redesign/sheet';
 import { Fonts } from '@/constants/design';
 import { usePalette } from '@/hooks/use-palette';
+import { useThemeMode } from '@/lib/theme-mode-context';
 import { useMyRestriction } from '@/lib/restriction';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useSaves } from '@/hooks/use-saves';
@@ -394,6 +395,7 @@ export default function LocationDetailScreen() {
   const [reviewSort, setReviewSort] = useState<ReviewSort>('newest');
   // The redesign's sheets (components/redesign/sheet.tsx).
   const palette = usePalette();
+  const { resolvedScheme } = useThemeMode();
   const handoff = useSheetHandoff();
   const restriction = useMyRestriction(session?.user.id);
   const [reviewMenu, setReviewMenu] = useState<Review | null>(null);
@@ -1194,8 +1196,10 @@ export default function LocationDetailScreen() {
                   </View>
                 ) : null}
                 {isPrivateEvent && (
-                  <View style={[s.categoryChip, { backgroundColor: palette.surfaceMuted }]}>
-                    <Text style={[s.categoryChipText, { color: palette.text }]}>{t('common.private')}</Text>
+                  // Blue with a lock, the private event's colour throughout (mockup: Private).
+                  <View style={[s.categoryChip, s.privateChip, { backgroundColor: resolvedScheme === 'dark' ? '#162032' : '#E8EEF8' }]}>
+                    <LockIcon color={resolvedScheme === 'dark' ? '#8FAEE6' : '#34507F'} size={16} />
+                    <Text style={[s.categoryChipText, { color: resolvedScheme === 'dark' ? '#8FAEE6' : '#34507F' }]}>{t('common.private')}</Text>
                   </View>
                 )}
               </View>
@@ -3004,6 +3008,7 @@ const s = StyleSheet.create({
   chipRow: { minHeight: 38, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   chipLeft: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 1 },
   categoryChip: { paddingHorizontal: 12, borderRadius: 14 },
+  privateChip: { paddingLeft: 9, flexDirection: 'row', alignItems: 'center', gap: 6 },
   categoryChipText: { fontSize: 14, lineHeight: 28, fontFamily: Fonts.semibold },
   editWrap: { flexDirection: 'row', alignItems: 'center', gap: 9 },
   editUntil: { fontSize: 13, fontFamily: Fonts.regular },
