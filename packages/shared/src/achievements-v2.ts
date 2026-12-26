@@ -128,6 +128,8 @@ export type LevelV2 = {
   pointsToNext: number;
   /** Progress through this level, 0 to 1; full at level 10. */
   fraction: number;
+  /** Set by fetchLevelsForV2: whether this person holds all 37 (the North Star mark beside their name). */
+  northStar?: boolean;
 };
 
 /** Points needed for each level, 1 to 10 (mockup: Levels). */
@@ -226,7 +228,10 @@ export async function fetchLevelsForV2(client: SupabaseClient, userIds: string[]
   const { data, error } = await client.rpc("achievement_counts_v2_for", { p_user_ids: unique });
   if (error) throw error;
   for (const row of (data ?? []) as { user_id: string; counts: AchievementCountsV2 | null }[]) {
-    if (row?.user_id && row.counts) levels.set(row.user_id, summariseV2(row.counts, now).level);
+    if (row?.user_id && row.counts) {
+      const summary = summariseV2(row.counts, now);
+      levels.set(row.user_id, { ...summary.level, northStar: summary.northStar });
+    }
   }
   return levels;
 }

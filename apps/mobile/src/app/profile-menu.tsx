@@ -18,12 +18,13 @@ import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Svg, { Circle, Path } from 'react-native-svg';
+import Svg, { Circle, Path, SvgXml } from 'react-native-svg';
 
 import { SquareAvatar } from '@/components/redesign/profile-parts';
 import { BadgeArt, LevelShield } from '@/components/redesign/badge-parts';
 import { ChevronRightIcon, CloseIcon, PencilIcon } from '@/components/redesign/icons';
 import { ConfirmDialog } from '@/components/redesign/sheet';
+import { NORTH_STAR_MARK } from '@/components/redesign/title-art';
 import { Seal } from '@/components/seal';
 import { Fonts } from '@/constants/design';
 import { usePalette } from '@/hooks/use-palette';
@@ -68,6 +69,7 @@ export default function ProfileMenuScreen() {
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [role, setRole] = useState<UserRole>('user');
   const [level, setLevel] = useState<LevelV2 | null>(null);
+  const [northStar, setNorthStar] = useState(false);
   const [points, setPoints] = useState(0);
   const [badges, setBadges] = useState<BadgeStateV2[]>([]);
   const [totalCount, setTotalCount] = useState(0);
@@ -101,6 +103,7 @@ export default function ProfileMenuScreen() {
           setShowBadges(true);
           setPoints(summary.points);
           setLevel(summary.level);
+          setNorthStar(summary.northStar);
           // As on Profile: three earned ones until you have chosen your own.
           const chosen = featuredV2(summary, profile.featured_badges);
           setBadges(chosen.length > 0 ? chosen : summary.badges.filter((b) => b.earned).slice(0, 3));
@@ -163,9 +166,12 @@ export default function ProfileMenuScreen() {
                 <SquareAvatar url={avatarUrl} size={108} mark={markForRole(role)} />
               </Pressable>
               <View style={styles.whoText}>
-                <Text style={[styles.name, { color: palette.text }]} numberOfLines={1}>
-                  {username ?? ''}
-                </Text>
+                <View style={styles.nameRow}>
+                  <Text style={[styles.name, { color: palette.text }]} numberOfLines={1}>
+                    {username ?? ''}
+                  </Text>
+                  {northStar && <SvgXml xml={NORTH_STAR_MARK} width={28} height={28} accessibilityLabel={t('redesign.northStar')} />}
+                </View>
                 {role !== 'user' && (
                   <View style={[styles.rolePill, { backgroundColor: palette.accent }]}>
                     <Seal mark={role === 'admin' ? 'staff' : 'ambassador'} size={20} />
@@ -314,7 +320,8 @@ const styles = StyleSheet.create({
   who: { flexDirection: 'row', alignItems: 'flex-start', gap: 18 },
   badgeColumn: { width: 40, height: 108, marginRight: -8, borderRadius: 20, alignItems: 'center', justifyContent: 'center', gap: 5 },
   whoText: { flex: 1, minWidth: 0, alignItems: 'flex-start', gap: 10, paddingTop: 14 },
-  name: { fontSize: 23, lineHeight: 28, fontFamily: Fonts.bold, letterSpacing: -0.4 },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 7, maxWidth: '100%' },
+  name: { flexShrink: 1, fontSize: 23, lineHeight: 28, fontFamily: Fonts.bold, letterSpacing: -0.4 },
   rolePill: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 4, paddingLeft: 5, paddingRight: 11, borderRadius: 14 },
   rolePillText: { color: '#1C1405', fontSize: 13, lineHeight: 20, fontFamily: Fonts.semibold },
   edit: { position: 'absolute', right: -8, top: -12, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },

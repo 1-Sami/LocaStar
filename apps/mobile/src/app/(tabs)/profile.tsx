@@ -39,7 +39,7 @@ import { useCallback, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Svg, { Path } from 'react-native-svg';
+import Svg, { Path, SvgXml } from 'react-native-svg';
 
 import { BadgeArt, LevelShield } from '@/components/redesign/badge-parts';
 import { Input } from '@/components/redesign/form';
@@ -60,6 +60,7 @@ import {
 } from '@/components/redesign/icons';
 import { Chips, EmptyTab, GridCard, NewListTile, RowCard, SquareAvatar, StackListCard } from '@/components/redesign/profile-parts';
 import { tileColor } from '@/components/redesign/place-tile';
+import { NORTH_STAR_MARK } from '@/components/redesign/title-art';
 import { timeAgo } from '@/lib/time-ago';
 import { ConfirmDialog, Sheet, SheetButton } from '@/components/redesign/sheet';
 import { Toast } from '@/components/redesign/toast';
@@ -143,6 +144,7 @@ export default function ProfileScreen() {
   const [data, setData] = useState<Data>(EMPTY);
   // When the tabs were loaded, for "2 weeks ago" (read once, not during render).
   const [now, setNow] = useState(0);
+  const [myNorthStar, setMyNorthStar] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [username, setUsername] = useState<string | null>(null);
@@ -222,6 +224,7 @@ export default function ProfileScreen() {
         if (cancelled) return;
         const summary = summariseV2(counts, Date.now());
         setMyLevel(summary.level);
+        setMyNorthStar(summary.northStar);
         // Nothing chosen yet — including choices made in the old app, whose
         // badge names no longer exist — shows three you have earned, so the
         // column the mockup draws is there from the first badge on.
@@ -586,6 +589,7 @@ export default function ProfileScreen() {
                 <Text style={[styles.name, { color: palette.text }]} numberOfLines={1}>
                   {username ?? ''}
                 </Text>
+                {myNorthStar && <SvgXml xml={NORTH_STAR_MARK} width={26} height={26} accessibilityLabel={t('redesign.northStar')} />}
                 <ChevronDownIcon color={palette.text} size={18} />
               </View>
               {myLevel && (

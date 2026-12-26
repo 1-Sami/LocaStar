@@ -7,7 +7,10 @@ import { WithSeal } from '@/components/seal';
 import { Fonts } from '@/constants/design';
 import { usePalette } from '@/hooks/use-palette';
 
+import { SvgXml } from 'react-native-svg';
+
 import { BADGE_ART } from './badge-art';
+import { NORTH_STAR_MARK } from './title-art';
 import { BadgeArt, LevelShield } from './badge-parts';
 import { HeartIcon, MoreIcon, StarRow } from './icons';
 
@@ -72,8 +75,13 @@ export function ReviewArticle({ review, reply, organisationName, level, onToggle
               </View>
             )}
           </View>
-          {badges.length > 0 && (
-            <View style={styles.badges} accessible accessibilityLabel={badges.map((b) => t(`badges.${b}.name`)).join(', ')}>
+          {(badges.length > 0 || level?.northStar) && (
+            <View style={styles.badges} accessible accessibilityLabel={[level?.northStar ? t('redesign.northStar') : null, ...badges.map((b) => t(`badges.${b}.name`))].filter(Boolean).join(', ')}>
+              {level?.northStar && (
+                <View style={{ marginRight: 6 }}>
+                  <SvgXml xml={NORTH_STAR_MARK} width={24} height={24} />
+                </View>
+              )}
               {badges.map((b, i) => (
                 <View key={b} style={[styles.badgeRing, { borderColor: palette.surfaceSubtle, marginLeft: i ? -5 : 0 }]}>
                   <BadgeArt id={b} size={20} />
