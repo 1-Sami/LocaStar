@@ -15,6 +15,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, 
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Circle, Path, SvgXml } from 'react-native-svg';
 
+import { fitTitle } from '@/components/redesign/fit-title';
 import { BlockIcon, CloseIcon, LockIcon, MoreIcon, SearchIcon } from '@/components/redesign/icons';
 import { ConfirmDialog, Sheet, SheetRow, useSheetHandoff } from '@/components/redesign/sheet';
 import { Toast } from '@/components/redesign/toast';
@@ -183,7 +184,7 @@ export default function FriendsScreen() {
 
   return (
     <View style={[styles.screen, { backgroundColor: palette.background }]}>
-      <Stack.Screen options={{ headerTitle: t('menu.friends') }} />
+      <Stack.Screen options={{ headerTitle: fitTitle(t('menu.friends')) }} />
       <SafeAreaView edges={['bottom']} style={styles.screen}>
         {loading ? (
           <ActivityIndicator color={palette.textMuted} style={{ marginTop: 40 }} />

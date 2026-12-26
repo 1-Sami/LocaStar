@@ -12,6 +12,7 @@ import { useTranslation } from 'react-i18next';
 import { Linking, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { fitTitle } from '@/components/redesign/fit-title';
 import { Field, Input } from '@/components/redesign/form';
 import { CheckIcon, LockIcon } from '@/components/redesign/icons';
 import { RadioRow, SheetButton } from '@/components/redesign/sheet';
@@ -94,7 +95,7 @@ export default function SendFeedbackScreen() {
   if (submitted) {
     return (
       <View style={[styles.screen, { backgroundColor: palette.background }]}>
-        <Stack.Screen options={{ headerTitle: t('menu.sendFeedback') }} />
+        <Stack.Screen options={{ headerTitle: fitTitle(t('menu.sendFeedback')) }} />
         <SafeAreaView style={styles.screen} edges={['bottom']}>
           <View style={styles.done}>
             <View style={[styles.doneMark, { backgroundColor: palette.teal }]}>
@@ -115,7 +116,7 @@ export default function SendFeedbackScreen() {
 
   return (
     <View style={[styles.screen, { backgroundColor: palette.background }]}>
-      <Stack.Screen options={{ headerTitle: t('menu.sendFeedback') }} />
+      <Stack.Screen options={{ headerTitle: fitTitle(t('menu.sendFeedback')) }} />
       <SafeAreaView style={styles.screen} edges={['bottom']}>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           {/* The thing that stops this becoming a second support queue nobody

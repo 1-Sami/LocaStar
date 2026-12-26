@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { fitTitle } from '@/components/redesign/fit-title';
 import { CheckIcon, ChevronRightIcon } from '@/components/redesign/icons';
 import { Sheet } from '@/components/redesign/sheet';
 import { Fonts } from '@/constants/design';
@@ -74,7 +75,7 @@ export default function SettingsScreen() {
 
   return (
     <View style={[styles.screen, { backgroundColor: palette.background }]}>
-      <Stack.Screen options={{ headerTitle: t('menu.settings') }} />
+      <Stack.Screen options={{ headerTitle: fitTitle(t('menu.settings')) }} />
       <SafeAreaView edges={['bottom']} style={styles.screen}>
         <ScrollView contentContainerStyle={styles.content}>
           {session && (

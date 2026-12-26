@@ -12,6 +12,7 @@ import { Trans, useTranslation } from 'react-i18next';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { fitTitle } from '@/components/redesign/fit-title';
 import { ClockIcon, FlagIcon, PencilIcon, PersonIcon, SearchIcon, TrashIcon } from '@/components/redesign/icons';
 import { Fonts } from '@/constants/design';
 import { usePalette } from '@/hooks/use-palette';
@@ -195,7 +196,7 @@ export default function AdminAuditScreen() {
   if (!session || (!loading && !loadFailed && myRole !== 'admin')) {
     return (
       <View style={[styles.screen, { backgroundColor: palette.background }]}>
-        <Stack.Screen options={{ headerTitle: t('redesign.moderationLog') }} />
+        <Stack.Screen options={{ headerTitle: fitTitle(t('redesign.moderationLog')) }} />
         <Text style={[styles.body, styles.center, { color: palette.textMuted, marginTop: 40 }]}>{t('admin.noAccess')}</Text>
       </View>
     );
@@ -259,7 +260,7 @@ export default function AdminAuditScreen() {
 
   return (
     <View style={[styles.screen, { backgroundColor: palette.background }]}>
-      <Stack.Screen options={{ headerTitle: t('redesign.moderationLog') }} />
+      <Stack.Screen options={{ headerTitle: fitTitle(t('redesign.moderationLog')) }} />
       <SafeAreaView edges={['bottom']} style={styles.screen}>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <Text style={[styles.body, { color: palette.textMuted }]}>{t('redesign.logIntro')}</Text>

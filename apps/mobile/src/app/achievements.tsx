@@ -18,6 +18,7 @@ import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { fitTitle } from '@/components/redesign/fit-title';
 import { Confetti } from '@/components/confetti';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Path, SvgXml } from 'react-native-svg';
@@ -173,7 +174,7 @@ export default function AchievementsScreen() {
   if (failed || !data) {
     return (
       <View style={[styles.screen, { backgroundColor: palette.background }]}>
-        <Stack.Screen options={{ headerTitle: t('redesign.badges') }} />
+        <Stack.Screen options={{ headerTitle: fitTitle(t('redesign.badges')) }} />
         {failed ? (
           <Text style={[styles.body, styles.center, { color: palette.textMuted, marginTop: 40 }]}>{t('common.somethingWentWrong')}</Text>
         ) : (
@@ -213,7 +214,7 @@ export default function AchievementsScreen() {
 
   return (
     <View style={[styles.screen, { backgroundColor: palette.background }]}>
-      <Stack.Screen options={{ headerTitle: t('redesign.badges') }} />
+      <Stack.Screen options={{ headerTitle: fitTitle(t('redesign.badges')) }} />
       <SafeAreaView edges={['bottom']} style={styles.screen}>
         <ScrollView contentContainerStyle={styles.content}>
           <View accessibilityRole="tablist" style={[styles.segment, { backgroundColor: palette.surfaceMuted }]}>

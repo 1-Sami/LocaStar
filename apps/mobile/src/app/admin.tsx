@@ -6,6 +6,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
+import { fitTitle } from '@/components/redesign/fit-title';
 import { ChevronRightIcon } from '@/components/redesign/icons';
 import { Fonts } from '@/constants/design';
 import { usePalette } from '@/hooks/use-palette';
@@ -80,7 +81,7 @@ export default function AdminMenuScreen() {
 
   return (
     <View style={[styles.screen, { backgroundColor: palette.background }]}>
-      <Stack.Screen options={{ headerTitle: t('menu.admin') }} />
+      <Stack.Screen options={{ headerTitle: fitTitle(t('menu.admin')) }} />
       <SafeAreaView edges={['bottom']} style={styles.screen}>
         <ScrollView contentContainerStyle={styles.content}>
           <View style={styles.section}>

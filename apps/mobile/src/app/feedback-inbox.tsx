@@ -20,6 +20,7 @@ import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { fitTitle } from '@/components/redesign/fit-title';
 import { Field, Input } from '@/components/redesign/form';
 import { CheckIcon, MoreIcon } from '@/components/redesign/icons';
 import { LetterTile } from '@/components/redesign/private-event';
@@ -137,7 +138,7 @@ export default function FeedbackInboxScreen() {
   if (!session || (!loading && role !== 'admin' && role !== 'superuser')) {
     return (
       <View style={[styles.screen, { backgroundColor: palette.background }]}>
-        <Stack.Screen options={{ headerTitle: t('redesign.feedback') }} />
+        <Stack.Screen options={{ headerTitle: fitTitle(t('redesign.feedback')) }} />
         <Text style={[styles.body, styles.center, { color: palette.textMuted, marginTop: 40 }]}>{t('admin.noAccess')}</Text>
       </View>
     );
@@ -351,7 +352,7 @@ export default function FeedbackInboxScreen() {
 
   return (
     <View style={[styles.screen, { backgroundColor: palette.background }]}>
-      <Stack.Screen options={{ headerTitle: t('redesign.feedback') }} />
+      <Stack.Screen options={{ headerTitle: fitTitle(t('redesign.feedback')) }} />
       <SafeAreaView edges={['bottom']} style={styles.screen}>
         <View style={[styles.tabs, { backgroundColor: palette.surfaceMuted }]}>
           {(['open', 'done'] as const).map((key) => {

@@ -8,6 +8,7 @@ import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-na
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
+import { fitTitle } from '@/components/redesign/fit-title';
 import { LocaStarLogo } from '@/components/locastar-logo';
 import { BookmarkIcon, ChevronRightIcon, LockIcon, SearchIcon } from '@/components/redesign/icons';
 import { Fonts } from '@/constants/design';
@@ -85,7 +86,7 @@ export default function AboutScreen() {
 
   return (
     <View style={[styles.screen, { backgroundColor: palette.background }]}>
-      <Stack.Screen options={{ headerTitle: t('menu.about') }} />
+      <Stack.Screen options={{ headerTitle: fitTitle(t('menu.about')) }} />
       <SafeAreaView style={styles.screen} edges={['bottom']}>
         <ScrollView contentContainerStyle={styles.content}>
           <View style={styles.header}>

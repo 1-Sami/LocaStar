@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { fitTitle } from '@/components/redesign/fit-title';
 import { Field, Input, SwitchRow } from '@/components/redesign/form';
 import { NewListTile, StackListCard } from '@/components/redesign/profile-parts';
 import { Sheet, SheetButton } from '@/components/redesign/sheet';
@@ -84,7 +85,7 @@ export default function MyListsScreen() {
 
   return (
     <View style={[styles.screen, { backgroundColor: palette.background }]}>
-      <Stack.Screen options={{ headerTitle: t('redesign.tabMyLists') }} />
+      <Stack.Screen options={{ headerTitle: fitTitle(t('redesign.tabMyLists')) }} />
       <SafeAreaView edges={['bottom']} style={styles.screen}>
         {loading ? (
           <ActivityIndicator color={palette.textMuted} style={{ marginTop: 40 }} />

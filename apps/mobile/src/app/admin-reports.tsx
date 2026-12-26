@@ -38,6 +38,7 @@ import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { fitTitle } from '@/components/redesign/fit-title';
 import { Field, Input } from '@/components/redesign/form';
 import { ChevronDownIcon, ChevronRightIcon, ChevronUpIcon, LockIcon } from '@/components/redesign/icons';
 import { RadioRow, Sheet, SheetButton, SheetRow, useSheetHandoff } from '@/components/redesign/sheet';
@@ -743,7 +744,7 @@ export default function AdminReportsScreen() {
 
   return (
     <View style={[styles.screen, { backgroundColor: palette.background }]}>
-      <Stack.Screen options={{ headerTitle: t('redesign.reports') }} />
+      <Stack.Screen options={{ headerTitle: fitTitle(t('redesign.reports')) }} />
       <SafeAreaView edges={['bottom']} style={styles.screen}>
         <View style={[styles.tabs, { backgroundColor: palette.surfaceMuted }]}>
           {tabs.map((tb) => {
@@ -820,11 +821,11 @@ export default function AdminReportsScreen() {
                 {handledExpanded &&
                   done.map((h) => (
                     <View key={h.id} style={[styles.doneRow, { backgroundColor: palette.surface }]}>
-                      <View style={{ flex: 1, gap: 2 }}>
+                      <View style={{ flex: 1, gap: 3 }}>
                         <Text style={[styles.doneName, { color: palette.text }]}>{h.name}</Text>
-                        <Text style={[styles.small, { color: palette.text }]}>{h.did}</Text>
-                        <Text style={[styles.small, { color: palette.textMuted }]}>{h.info}</Text>
-                        {h.until && <Text style={[styles.small, { color: palette.dangerText }]}>{h.until}</Text>}
+                        <Text style={[styles.doneDid, { color: palette.text }]}>{h.did}</Text>
+                        <Text style={[styles.doneInfo, { color: palette.textMuted }]}>{h.info}</Text>
+                        {h.until && <Text style={[styles.doneInfo, { color: palette.dangerText }]}>{h.until}</Text>}
                       </View>
                       {h.restore && (
                         <Pressable onPress={h.restore} accessibilityRole="button" disabled={busyId === h.id} style={styles.restore}>
@@ -956,7 +957,9 @@ const styles = StyleSheet.create({
   hiddenRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 },
   foldHead: { flexDirection: 'row', alignItems: 'center', height: 56, paddingHorizontal: 4, borderTopWidth: 1 },
   doneRow: { flexDirection: 'row', gap: 10, borderRadius: 18, paddingVertical: 14, paddingHorizontal: 16 },
-  doneName: { fontSize: 15, fontFamily: Fonts.semibold },
+  doneName: { fontSize: 16, lineHeight: 22, fontFamily: Fonts.bold },
+  doneDid: { fontSize: 15, lineHeight: 21, fontFamily: Fonts.regular },
+  doneInfo: { fontSize: 14, lineHeight: 20, fontFamily: Fonts.regular },
   restore: { minHeight: 44, justifyContent: 'center' },
   link: { fontSize: 14, fontFamily: Fonts.semibold },
   detailHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },

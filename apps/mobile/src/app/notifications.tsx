@@ -21,6 +21,7 @@ import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path, SvgXml } from 'react-native-svg';
 
+import { fitTitle } from '@/components/redesign/fit-title';
 import { BellIcon, ChevronRightIcon, CloseIcon } from '@/components/redesign/icons';
 import { AMBASSADOR_BANNER } from '@/components/redesign/title-art';
 import { ConfirmDialog } from '@/components/redesign/sheet';
@@ -279,7 +280,7 @@ export default function NotificationsScreen() {
     <View style={[styles.screen, { backgroundColor: palette.background }]}>
       <Stack.Screen
         options={{
-          headerTitle: t('menu.notifications'),
+          headerTitle: fitTitle(t('menu.notifications')),
           headerRight: () =>
             notifications.length > 0 ? (
               <Pressable onPress={() => setDeleteAllAsk(true)} accessibilityRole="button" hitSlop={8}>

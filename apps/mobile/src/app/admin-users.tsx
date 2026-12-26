@@ -24,6 +24,7 @@ import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { fitTitle } from '@/components/redesign/fit-title';
 import { Field, Input, Pill } from '@/components/redesign/form';
 import { MoreIcon, SearchIcon } from '@/components/redesign/icons';
 import { PersonTile } from '@/components/redesign/person-tile';
@@ -287,7 +288,7 @@ export default function AdminUsersScreen() {
   if (!session || (!loading && !isModeratorRole(myRole))) {
     return (
       <View style={[styles.screen, { backgroundColor: palette.background }]}>
-        <Stack.Screen options={{ headerTitle: t('redesign.peopleAndBans') }} />
+        <Stack.Screen options={{ headerTitle: fitTitle(t('redesign.peopleAndBans')) }} />
         <Text style={[styles.body, styles.center, { color: palette.textMuted, marginTop: 40 }]}>{t('admin.noAccess')}</Text>
       </View>
     );
@@ -402,7 +403,7 @@ export default function AdminUsersScreen() {
 
   return (
     <View style={[styles.screen, { backgroundColor: palette.background }]}>
-      <Stack.Screen options={{ headerTitle: t('redesign.peopleAndBans') }} />
+      <Stack.Screen options={{ headerTitle: fitTitle(t('redesign.peopleAndBans')) }} />
       <SafeAreaView edges={['bottom']} style={styles.screen}>
         <View style={[styles.tabs, { backgroundColor: palette.surfaceMuted }]}>
           {tabs.map((tb) => {

@@ -13,6 +13,7 @@ import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { fitTitle } from '@/components/redesign/fit-title';
 import { PhotoPicker } from '@/components/photo-picker';
 import { Field, Input } from '@/components/redesign/form';
 import { StarIcon, StarOutlineIcon } from '@/components/redesign/icons';
@@ -141,7 +142,7 @@ export default function WriteReviewScreen() {
 
   return (
     <View style={[styles.screen, { backgroundColor: palette.background }]}>
-      <Stack.Screen options={{ headerTitle: reviewId ? t('redesign.editYourReview') : t('redesign.writeReview') }} />
+      <Stack.Screen options={{ headerTitle: fitTitle(reviewId ? t('redesign.editYourReview') : t('redesign.writeReview')) }} />
       <SafeAreaView style={styles.screen} edges={['bottom']}>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           {locationName ? (

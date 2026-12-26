@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { fitTitle } from '@/components/redesign/fit-title';
 import { Fonts } from '@/constants/design';
 import { APP_RELEASE } from '@/constants/release';
 import { usePalette } from '@/hooks/use-palette';
@@ -121,7 +122,7 @@ export default function CrashReportsScreen() {
   if (!session || (!loading && role !== 'admin')) {
     return (
       <View style={[styles.screen, { backgroundColor: palette.background }]}>
-        <Stack.Screen options={{ headerTitle: t('redesign.crashReports') }} />
+        <Stack.Screen options={{ headerTitle: fitTitle(t('redesign.crashReports')) }} />
         <Text style={[styles.body, styles.center, { color: palette.textMuted, marginTop: 40 }]}>{t('admin.noAccess')}</Text>
       </View>
     );
@@ -140,7 +141,7 @@ export default function CrashReportsScreen() {
 
   return (
     <View style={[styles.screen, { backgroundColor: palette.background }]}>
-      <Stack.Screen options={{ headerTitle: t('redesign.crashReports') }} />
+      <Stack.Screen options={{ headerTitle: fitTitle(t('redesign.crashReports')) }} />
       <SafeAreaView edges={['bottom']} style={styles.screen}>
         {loading && rows.length === 0 ? (
           <ActivityIndicator color={palette.textMuted} style={{ marginTop: 40 }} />
