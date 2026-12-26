@@ -28,9 +28,10 @@ import { OpeningHoursEditor } from '@/components/opening-hours-editor';
 import { PhotoPicker } from '@/components/photo-picker';
 import { CancelEventSheet } from '@/components/redesign/cancel-event-sheet';
 import { DateOnlyField, DateTimeField, Field, Fold, Input, PickButton, Pill, SwitchRow, timeOf } from '@/components/redesign/form';
-import { CheckIcon, ChevronDownIcon, ChevronUpIcon } from '@/components/redesign/icons';
+import { ChevronDownIcon, ChevronUpIcon } from '@/components/redesign/icons';
+import { CategoryPicker } from '@/components/redesign/category-picker';
 import { categoryTint } from '@/components/redesign/place-tile';
-import { Sheet, SheetButton } from '@/components/redesign/sheet';
+import { SheetButton } from '@/components/redesign/sheet';
 import { Fonts } from '@/constants/design';
 import { usePalette } from '@/hooks/use-palette';
 import { startOfLocalDay } from '@/lib/activity-dates';
@@ -258,16 +259,11 @@ export default function EditLocationScreen() {
     }, [id])
   );
 
+  const pickedSlug = categories.find((c) => c.id === categoryIds[0])?.slug ?? null;
   const selectedCategoryLabel = categories
     .filter((c) => categoryIds.includes(c.id))
     .map((c) => categoryLabel(t, c.slug, c.name))
     .join(', ');
-
-  const toggleCategory = (categoryId: string) => {
-    setCategoryIds((current) =>
-      current.includes(categoryId) ? current.filter((c) => c !== categoryId) : [...current, categoryId]
-    );
-  };
 
   /**
    * Moves the pin, and rewrites the address to match where it landed.
@@ -650,6 +646,7 @@ export default function EditLocationScreen() {
                 value={selectedCategoryLabel || null}
                 placeholder={t('redesign.chooseCategory')}
                 onPress={() => setPickerVisible(true)}
+                leading={pickedSlug ? <View style={[s.catDot, { backgroundColor: categoryTint(pickedSlug) }]} /> : undefined}
                 trailing={<ChevronDownIcon color={palette.textMuted} />}
                 accessibilityLabel={t('redesign.category')}
               />
@@ -882,31 +879,16 @@ export default function EditLocationScreen() {
         </ScrollView>
       </SafeAreaView>
 
-      <Sheet visible={pickerVisible} onClose={() => setPickerVisible(false)} title={t('redesign.category')} form>
-        <View style={{ gap: 10 }}>
-          {categories.map((category) => {
-            const picked = categoryIds.includes(category.id);
-            return (
-              <Pressable
-                key={category.id}
-                onPress={() => {
-                  toggleCategory(category.id);
-                  clearSaved();
-                }}
-                accessibilityRole="checkbox"
-                accessibilityState={{ checked: picked }}
-                style={[s.catRow, { borderTopColor: palette.hairline }]}>
-                <View style={[s.catDot, { backgroundColor: categoryTint(category.slug) }]} />
-                <Text style={[s.catName, { color: palette.text, fontFamily: picked ? Fonts.semibold : Fonts.regular }]}>
-                  {categoryLabel(t, category.slug, category.name)}
-                </Text>
-                {picked ? <CheckIcon color={palette.tealBright} size={20} /> : null}
-              </Pressable>
-            );
-          })}
-          <SheetButton label={t('form.done')} onPress={() => setPickerVisible(false)} />
-        </View>
-      </Sheet>
+      <CategoryPicker
+        visible={pickerVisible}
+        onClose={() => setPickerVisible(false)}
+        categories={categories}
+        selectedId={categoryIds[0] ?? null}
+        onPick={(categoryId) => {
+          setCategoryIds([categoryId]);
+          clearSaved();
+        }}
+      />
 
       <CancelEventSheet
         visible={cancelVisible}

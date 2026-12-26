@@ -24,10 +24,11 @@ import { MapPinPicker, type MapCoords } from '@/components/map-pin-picker';
 import { OpeningHoursEditor } from '@/components/opening-hours-editor';
 import { PhotoPicker } from '@/components/photo-picker';
 import { DateOnlyField, DateTimeField, Field, Fold, Input, PickButton, Pill, RadioCard, SwitchRow, YesNo } from '@/components/redesign/form';
-import { CheckIcon, ChevronDownIcon, ChevronRightIcon, ChevronUpIcon, VerifiedIcon } from '@/components/redesign/icons';
-import { categoryTint } from '@/components/redesign/place-tile';
+import { ChevronDownIcon, ChevronRightIcon, ChevronUpIcon, VerifiedIcon } from '@/components/redesign/icons';
 import { LetterTile } from '@/components/redesign/private-event';
-import { Sheet, SheetButton } from '@/components/redesign/sheet';
+import { CategoryPicker } from '@/components/redesign/category-picker';
+import { categoryTint } from '@/components/redesign/place-tile';
+import { SheetButton } from '@/components/redesign/sheet';
 import { Fonts } from '@/constants/design';
 import { useDiscardWarning } from '@/hooks/use-discard-warning';
 import { usePalette } from '@/hooks/use-palette';
@@ -102,7 +103,6 @@ export default function AddLocationScreen() {
   const [description, setDescription] = useState('');
   const [hours, setHours] = useState<OpeningHours>({});
   const [otherCategoryDetail, setOtherCategoryDetail] = useState('');
-  const [categoryQuery, setCategoryQuery] = useState('');
   const [website, setWebsite] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
@@ -351,6 +351,7 @@ export default function AddLocationScreen() {
     }
   };
 
+  const pickedSlug = categories.find((c) => c.id === categoryIds[0])?.slug ?? null;
   const selectedCategoryLabel = categories
     .filter((c) => categoryIds.includes(c.id))
     .map((c) => categoryLabel(t, c.slug, c.name))
@@ -359,21 +360,6 @@ export default function AddLocationScreen() {
 
   // Already-picked categories stay visible while searching, so a narrow query
   // can't hide a selection and make it look like it was lost.
-  const trimmedCategoryQuery = categoryQuery.trim().toLowerCase();
-  const visibleCategories = trimmedCategoryQuery
-    ? categories.filter(
-        (c) =>
-          categoryLabel(t, c.slug, c.name).toLowerCase().includes(trimmedCategoryQuery) ||
-          categoryIds.includes(c.id)
-      )
-    : categories;
-
-  const toggleCategory = (categoryId: string) => {
-    setCategoryIds((current) =>
-      current.includes(categoryId) ? current.filter((id) => id !== categoryId) : [...current, categoryId]
-    );
-  };
-
   const hasPhoto = photoUris.length > 0;
   // Optional, but has to be an address if given: a contact nobody can reach is
   // worse than no contact at all.
@@ -656,6 +642,7 @@ export default function AddLocationScreen() {
                 value={selectedCategoryLabel || null}
                 placeholder={t('redesign.chooseCategory')}
                 onPress={() => setPickerVisible(true)}
+                leading={pickedSlug ? <View style={[s.catDot, { backgroundColor: categoryTint(pickedSlug) }]} /> : undefined}
                 trailing={<ChevronDownIcon color={palette.textMuted} />}
                 accessibilityLabel={t('redesign.category')}
               />
@@ -919,42 +906,16 @@ export default function AddLocationScreen() {
         </ScrollView>
       </SafeAreaView>
 
-      <Sheet visible={pickerVisible} onClose={() => setPickerVisible(false)} title={t('redesign.category')} form>
-        <View style={{ gap: 10 }}>
-          <Input
-            value={categoryQuery}
-            onChangeText={setCategoryQuery}
-            placeholder={t('form.searchCategories')}
-            accessibilityLabel={t('form.searchCategories')}
-            autoCorrect={false}
-            autoCapitalize="none"
-          />
-          {categoriesFailed && categories.length === 0 ? (
-            <Text style={[s.body, { color: palette.textMuted }]}>{t('common.somethingWentWrong')}</Text>
-          ) : visibleCategories.length === 0 ? (
-            <Text style={[s.body, { color: palette.textMuted }]}>{t('form.noCategoriesMatch')}</Text>
-          ) : (
-            visibleCategories.map((category) => {
-              const picked = categoryIds.includes(category.id);
-              return (
-                <Pressable
-                  key={category.id}
-                  onPress={() => toggleCategory(category.id)}
-                  accessibilityRole="checkbox"
-                  accessibilityState={{ checked: picked }}
-                  style={[s.catRow, { borderTopColor: palette.hairline }]}>
-                  <View style={[s.catDot, { backgroundColor: categoryTint(category.slug) }]} />
-                  <Text style={[s.catName, { color: palette.text, fontFamily: picked ? Fonts.semibold : Fonts.regular }]}>
-                    {categoryLabel(t, category.slug, category.name)}
-                  </Text>
-                  {picked ? <CheckIcon color={palette.tealBright} size={20} /> : null}
-                </Pressable>
-              );
-            })
-          )}
-          <SheetButton label={t('form.done')} onPress={() => setPickerVisible(false)} />
-        </View>
-      </Sheet>
+      <CategoryPicker
+        visible={pickerVisible}
+        onClose={() => setPickerVisible(false)}
+        categories={categories}
+        selectedId={categoryIds[0] ?? null}
+        onPick={(categoryId) => {
+          setCategoryIds([categoryId]);
+        }}
+        failed={categoriesFailed}
+      />
     </View>
   );
 }
@@ -962,7 +923,7 @@ export default function AddLocationScreen() {
 const s = StyleSheet.create({
   screen: { flex: 1 },
   content: { paddingTop: 10, paddingHorizontal: 16, paddingBottom: 32, gap: 24 },
-  headerTitle: { fontSize: 20, fontFamily: Fonts.bold, letterSpacing: -0.3 },
+  headerTitle: { fontSize: 24, lineHeight: 30, fontFamily: Fonts.bold, letterSpacing: -0.5 },
   kindBox: { minHeight: 52, borderRadius: 15, borderWidth: 1.5, paddingVertical: 13, paddingHorizontal: 14, justifyContent: 'center' },
   kindText: { fontSize: 15, lineHeight: 21, fontFamily: Fonts.bold },
   group: { gap: 14 },
