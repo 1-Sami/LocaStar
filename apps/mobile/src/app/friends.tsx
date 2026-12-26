@@ -1,4 +1,5 @@
 import {
+  fetchSharedListCounts,
   acceptFriendRequest,
   fetchFriendships,
   removeFriendship,
@@ -12,14 +13,17 @@ import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import Svg, { Circle, Path } from 'react-native-svg';
+import { Image } from 'expo-image';
+import Svg, { Circle, Path, SvgXml } from 'react-native-svg';
 
 import { Avatar } from '@/components/avatar';
 import { Input } from '@/components/redesign/form';
 import { BlockIcon, CloseIcon, LockIcon, MoreIcon } from '@/components/redesign/icons';
 import { ConfirmDialog, Sheet, SheetRow, useSheetHandoff } from '@/components/redesign/sheet';
 import { Toast } from '@/components/redesign/toast';
-import { WithSeal } from '@/components/seal';
+import { FRIENDS_EMPTY_ART } from '@/components/redesign/friends-art';
+import { tileColour } from '@/components/redesign/private-event';
+import { Seal } from '@/components/seal';
 import { Fonts } from '@/constants/design';
 import { usePalette } from '@/hooks/use-palette';
 import { useAuth } from '@/lib/auth-context';
@@ -53,6 +57,7 @@ export default function FriendsScreen() {
   const [lockOpen, setLockOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
   const [query, setQuery] = useState('');
+  const [sharedCounts, setSharedCounts] = useState<Map<string, number>>(new Map());
   const [results, setResults] = useState<{ query: string; rows: ShareCandidate[] }>({ query: '', rows: [] });
 
   const reload = useCallback(() => {
@@ -68,6 +73,9 @@ export default function FriendsScreen() {
         setLoadFailed(true);
       })
       .finally(() => setLoading(false));
+    fetchSharedListCounts(supabase, session.user.id)
+      .then(setSharedCounts)
+      .catch(() => {});
   }, [session]);
 
   useFocusEffect(
@@ -130,14 +138,45 @@ export default function FriendsScreen() {
     setAddOpen(true);
   };
 
-  const person = (f: { avatarUrl: string | null; mark?: Friend['mark'] }, size = 46) => (
-    <WithSeal mark={f.mark ?? null} size={size}>
-      <Avatar url={f.avatarUrl} size={size} />
-    </WithSeal>
+  /*
+   * A rounded-square picture (mockup: Friends): a gold ring and a small seal
+   * for staff, the initial on a colour when there is no photo.
+   */
+  const person = (f: { avatarUrl: string | null; mark?: Friend['mark']; userId?: string; username?: string | null; displayName?: string | null }) => (
+    <View style={[styles.pic, { borderColor: f.mark ? palette.accent : 'transparent' }]}>
+      {f.avatarUrl ? (
+        <Image source={{ uri: f.avatarUrl }} style={styles.picInner} contentFit="cover" />
+      ) : (
+        <View style={[styles.picInner, { backgroundColor: tileColour(f.userId ?? f.username ?? '') }]}>
+          <Text style={styles.picLetter}>{((f.username ?? f.displayName ?? '?')[0] ?? '?').toUpperCase()}</Text>
+        </View>
+      )}
+      {f.mark && (
+        <View style={styles.picSeal}>
+          <Seal mark={f.mark} size={22} />
+        </View>
+      )}
+    </View>
+  );
+  const subOf = (f: Friend) =>
+    f.mark === 'staff'
+      ? t('redesign.admin')
+      : sharedCounts.get(f.userId)
+        ? t('redesign.sharedListsN', { count: sharedCounts.get(f.userId) })
+        : f.mark === 'ambassador'
+          ? t('redesign.ambassador')
+          : null;
+  const who = (f: Friend, sub = subOf(f)) => (
+    <View style={styles.who}>
+      <Text style={[styles.name, { color: palette.text }]} numberOfLines={1}>
+        {nameOf(f)}
+      </Text>
+      {sub ? <Text style={[styles.sub, { color: palette.textMuted }]}>{sub}</Text> : null}
+    </View>
   );
 
   const addButton = (
-    <Pressable onPress={openAdd} accessibilityRole="button" style={[styles.addButton, { backgroundColor: palette.teal }]}>
+    <Pressable onPress={openAdd} accessibilityRole="button" style={[styles.addButton, friendships.length === 0 && styles.addButtonBig, { backgroundColor: palette.teal }]}>
       {restriction.restricted ? (
         <LockIcon color="#FFFFFF" size={16} />
       ) : (
@@ -173,26 +212,25 @@ export default function FriendsScreen() {
           <Text style={[styles.body, styles.center, { color: palette.textMuted, marginTop: 40 }]}>{t('common.somethingWentWrong')}</Text>
         ) : friendships.length === 0 ? (
           <View style={styles.empty}>
+            <SvgXml xml={FRIENDS_EMPTY_ART} width={240} height={156} />
             <Text style={[styles.emptyTitle, { color: palette.text }]}>{t('redesign.betterTogether')}</Text>
-            <Text style={[styles.body, styles.center, { color: palette.textMuted }]}>{t('redesign.betterTogetherBody')}</Text>
-            <View style={{ marginTop: 10 }}>{addButton}</View>
+            <Text style={[styles.emptyBody, { color: palette.textMuted }]}>{t('redesign.betterTogetherBody')}</Text>
+            <View style={{ alignSelf: 'stretch' }}>{addButton}</View>
           </View>
         ) : (
           <ScrollView contentContainerStyle={styles.content}>
-            <View style={{ alignSelf: 'flex-start' }}>{addButton}</View>
+            {addButton}
             {failed && <Text style={[styles.body, { color: palette.dangerText }]}>{t('common.somethingWentWrong')}</Text>}
 
             {incoming.length > 0 && (
               <View style={styles.group}>
-                <Text style={[styles.groupTitle, { color: palette.text }]}>{t('redesign.friendRequests')}</Text>
+                <Text style={[styles.groupTitle, { color: palette.textMuted }]}>{t('redesign.friendRequests')}</Text>
                 <View style={[styles.card, { backgroundColor: palette.surface }]}>
                   {incoming.map((f, i) => (
                     <View key={f.friendshipId} style={[styles.requestRow, { borderTopColor: i ? palette.hairline : 'transparent' }]}>
                       <View style={styles.rowTop}>
                         {person(f)}
-                        <Text style={[styles.name, { color: palette.text }]} numberOfLines={1}>
-                          {nameOf(f)}
-                        </Text>
+                        {who(f)}
                       </View>
                       <View style={styles.pair}>
                         <Pressable
@@ -215,7 +253,7 @@ export default function FriendsScreen() {
             )}
 
             <View style={styles.group}>
-              <Text style={[styles.groupTitle, { color: palette.text }]}>{t('redesign.friendsN', { count: friends.length })}</Text>
+              <Text style={[styles.groupTitle, { color: palette.textMuted }]}>{t('redesign.friendsN', { count: friends.length })}</Text>
               {friends.length === 0 ? (
                 <Text style={[styles.body, { color: palette.textMuted }]}>{t('redesign.noFriendsYet')}</Text>
               ) : (
@@ -223,9 +261,7 @@ export default function FriendsScreen() {
                   {friends.map((f, i) => (
                     <View key={f.friendshipId} style={[styles.row, { borderTopColor: i ? palette.hairline : 'transparent' }]}>
                       {person(f)}
-                      <Text style={[styles.name, { color: palette.text }]} numberOfLines={1}>
-                        {nameOf(f)}
-                      </Text>
+                      {who(f)}
                       <Pressable
                         onPress={() => setMenuFor(f)}
                         accessibilityRole="button"
@@ -241,14 +277,12 @@ export default function FriendsScreen() {
 
             {outgoing.length > 0 && (
               <View style={styles.group}>
-                <Text style={[styles.groupTitle, { color: palette.text }]}>{t('redesign.sentRequests')}</Text>
+                <Text style={[styles.groupTitle, { color: palette.textMuted }]}>{t('redesign.sentRequests')}</Text>
                 <View style={[styles.card, { backgroundColor: palette.surface }]}>
                   {outgoing.map((f, i) => (
                     <View key={f.friendshipId} style={[styles.row, { borderTopColor: i ? palette.hairline : 'transparent' }]}>
                       {person(f)}
-                      <Text style={[styles.name, { color: palette.text }]} numberOfLines={1}>
-                        {nameOf(f)}
-                      </Text>
+                      {who(f)}
                       <Pressable
                         onPress={() => void act(() => removeFriendship(supabase, f.friendshipId), t('redesign.requestCancelled'))}
                         accessibilityRole="button"
@@ -380,21 +414,29 @@ export default function FriendsScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  content: { padding: 16, gap: 20 },
-  empty: { alignItems: 'center', paddingHorizontal: 32, paddingTop: 64, gap: 10 },
-  emptyTitle: { fontSize: 20, lineHeight: 26, fontFamily: Fonts.bold, textAlign: 'center' },
+  content: { paddingTop: 12, paddingHorizontal: 16, paddingBottom: 24, gap: 24 },
+  empty: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 28, paddingBottom: 60 },
+  emptyTitle: { marginTop: 24, fontSize: 22, lineHeight: 29, fontFamily: Fonts.bold, textAlign: 'center', letterSpacing: -0.2 },
+  emptyBody: { marginTop: 8, marginBottom: 26, fontSize: 16, lineHeight: 24, fontFamily: Fonts.regular, textAlign: 'center' },
   body: { fontSize: 15, lineHeight: 21, fontFamily: Fonts.regular },
   bodyStrong: { fontSize: 15, lineHeight: 21, fontFamily: Fonts.semibold },
   center: { textAlign: 'center' },
-  addButton: { height: 44, paddingLeft: 14, paddingRight: 17, borderRadius: 22, flexDirection: 'row', alignItems: 'center', gap: 8 },
-  addText: { color: '#FFFFFF', fontSize: 15, fontFamily: Fonts.semibold },
-  group: { gap: 10 },
-  groupTitle: { fontSize: 17, lineHeight: 24, fontFamily: Fonts.bold },
-  card: { borderRadius: 18, paddingHorizontal: 14 },
-  row: { minHeight: 66, borderTopWidth: 1, flexDirection: 'row', alignItems: 'center', gap: 13 },
-  requestRow: { borderTopWidth: 1, paddingVertical: 12, gap: 10 },
-  rowTop: { flexDirection: 'row', alignItems: 'center', gap: 13 },
-  name: { flex: 1, fontSize: 16, fontFamily: Fonts.semibold },
+  addButton: { height: 48, borderRadius: 13, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  addButtonBig: { height: 52 },
+  addText: { color: '#FFFFFF', fontSize: 16, fontFamily: Fonts.semibold },
+  group: { gap: 9 },
+  groupTitle: { fontSize: 14, lineHeight: 19, fontFamily: Fonts.semibold },
+  card: { borderRadius: 18, paddingLeft: 14, paddingRight: 6 },
+  row: { minHeight: 70, borderTopWidth: 1, flexDirection: 'row', alignItems: 'center', gap: 14 },
+  requestRow: { borderTopWidth: 1, paddingTop: 13, paddingBottom: 14, gap: 12 },
+  rowTop: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  who: { flex: 1, minWidth: 0, gap: 1 },
+  name: { fontSize: 16, lineHeight: 21, fontFamily: Fonts.semibold },
+  sub: { fontSize: 13, lineHeight: 18, fontFamily: Fonts.regular },
+  pic: { width: 46, height: 46, borderRadius: 13, borderWidth: 2, padding: 0 },
+  picInner: { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, borderRadius: 9.5, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  picLetter: { color: '#FFFFFF', fontSize: 17, fontFamily: Fonts.bold },
+  picSeal: { position: 'absolute', right: -7, bottom: -6 },
   more: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   pair: { flexDirection: 'row', gap: 9 },
   pairButton: { flex: 1, height: 44, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },

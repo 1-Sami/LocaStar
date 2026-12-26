@@ -735,3 +735,23 @@ export async function fetchListLikes(
   const rows = (data ?? []) as { user_id: string }[];
   return { count: rows.length, likedByMe: viewerId !== null && rows.some((r) => r.user_id === viewerId) };
 }
+
+/**
+ * How many lists each friend and you have shared with each other, either way
+ * (mockup: Friends, "3 shared lists" under a name). Keyed by the other
+ * person's id; RLS already limits the rows to shares you sent or received.
+ */
+export async function fetchSharedListCounts(client: SupabaseClient, userId: string): Promise<Map<string, number>> {
+  const { data, error } = await client
+    .from("list_shares")
+    .select("list_id, sender_id, recipient_id")
+    .or(`sender_id.eq.${userId},recipient_id.eq.${userId}`);
+  if (error) throw error;
+  const lists = new Map<string, Set<string>>();
+  for (const row of (data ?? []) as { list_id: string; sender_id: string; recipient_id: string }[]) {
+    const other = row.sender_id === userId ? row.recipient_id : row.sender_id;
+    if (!lists.has(other)) lists.set(other, new Set());
+    lists.get(other)!.add(row.list_id);
+  }
+  return new Map([...lists].map(([id, set]) => [id, set.size]));
+}

@@ -1903,7 +1903,9 @@
     "takesItsPlaceLine": "takes its place on your picture.",
     "inviteQShort": "Do you want to be an ambassador?",
     "inviteByTeam": "The Locastar team invites you.",
-    "ambassadorInvitation": "Ambassador invitation"
+    "ambassadorInvitation": "Ambassador invitation",
+    "sharedListsN_one": "{{count}} shared list",
+    "sharedListsN_other": "{{count}} shared lists"
   },
   "badges": {
     "firstOnTheMap": {

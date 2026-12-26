@@ -1903,7 +1903,9 @@
     "takesItsPlaceLine": "tar platsen på din bild.",
     "inviteQShort": "Vill du bli ambassadör?",
     "inviteByTeam": "Locastar-teamet bjuder in dig.",
-    "ambassadorInvitation": "Inbjudan till ambassadör"
+    "ambassadorInvitation": "Inbjudan till ambassadör",
+    "sharedListsN_one": "{{count}} delad lista",
+    "sharedListsN_other": "{{count}} delade listor"
   },
   "badges": {
     "firstOnTheMap": {

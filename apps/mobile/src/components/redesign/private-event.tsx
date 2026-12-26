@@ -76,7 +76,7 @@ export function useEventGuests(locationId: string | undefined, enabled: boolean,
 // The mockup's letter tiles. Picked by id so a person keeps their colour.
 const TILE_COLOURS = ['#14747A', '#415A88', '#69316B', '#723E1C', '#723E5A', '#7A5518', '#34507F', '#3F6B3A'];
 
-function tileColour(id: string): string {
+export function tileColour(id: string): string {
   let hash = 0;
   for (let i = 0; i < id.length; i++) hash = (hash * 31 + id.charCodeAt(i)) | 0;
   return TILE_COLOURS[Math.abs(hash) % TILE_COLOURS.length];

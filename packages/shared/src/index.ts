@@ -329,6 +329,7 @@ export {
   removeLocationFromList,
   fetchListMembershipForLocation,
   shareList,
+  fetchSharedListCounts,
   fetchMyListShares,
   fetchListShareRecipients,
   deleteListShare,
