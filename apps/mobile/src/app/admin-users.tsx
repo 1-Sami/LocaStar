@@ -26,7 +26,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Field, Input, Pill } from '@/components/redesign/form';
 import { MoreIcon, SearchIcon } from '@/components/redesign/icons';
-import { LetterTile } from '@/components/redesign/private-event';
+import { PersonTile } from '@/components/redesign/person-tile';
 import { ConfirmDialog, Sheet, SheetButton, SheetRow, useSheetHandoff } from '@/components/redesign/sheet';
 import { Toast } from '@/components/redesign/toast';
 import { Fonts } from '@/constants/design';
@@ -366,9 +366,7 @@ export default function AdminUsersScreen() {
         accessibilityRole="button"
         accessibilityLabel={can ? t('redesign.moreAbout', { name: u.name }) : u.name}
         style={[styles.row, { borderTopColor: i ? palette.hairline : 'transparent' }]}>
-        <View style={[styles.ring, { borderColor: u.role === 'admin' ? palette.accent : 'transparent' }]}>
-          <LetterTile name={u.name} id={u.id} size={40} />
-        </View>
+        <PersonTile name={u.name} id={u.id} mark={u.role === 'admin' ? 'staff' : u.role === 'superuser' ? 'ambassador' : null} />
         <View style={{ flex: 1 }}>
           <Text style={[styles.name, { color: palette.text }]} numberOfLines={1}>
             {u.name}
@@ -383,7 +381,7 @@ export default function AdminUsersScreen() {
   const banCard = (b: UserBan, sub: string, actions?: React.ReactNode) => (
     <View key={b.id} style={[styles.card, { backgroundColor: palette.surface }]}>
       <View style={styles.cardHead}>
-        <LetterTile name={b.userName} id={b.userId} size={40} />
+        <PersonTile name={b.userName} id={b.userId} />
         <View style={{ flex: 1 }}>
           <Text style={[styles.name, { color: palette.text }]}>{b.userName}</Text>
           <Text style={[styles.small, { color: palette.textMuted }]}>{sub}</Text>
@@ -504,7 +502,7 @@ export default function AdminUsersScreen() {
                   return (
                     <View key={a.id} style={[styles.card, { backgroundColor: palette.surface }]}>
                       <View style={styles.cardHead}>
-                        <LetterTile name={name} id={a.userId} size={40} />
+                        <PersonTile name={name} id={a.userId} />
                         <View style={{ flex: 1 }}>
                           <Text style={[styles.name, { color: palette.text }]}>{name}</Text>
                           <Text style={[styles.small, { color: palette.textMuted }]}>
@@ -700,9 +698,9 @@ export default function AdminUsersScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  tabs: { flexDirection: 'row', gap: 4, padding: 4, borderRadius: 16, marginHorizontal: 16, marginTop: 12 },
+  tabs: { flexDirection: 'row', gap: 3, padding: 4, borderRadius: 16, marginHorizontal: 16, marginTop: 10 },
   tab: { flex: 1, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  tabLabel: { fontSize: 15, fontFamily: Fonts.semibold },
+  tabLabel: { fontSize: 14, lineHeight: 17, fontFamily: Fonts.semibold },
   content: { padding: 16, gap: 18, paddingBottom: 32 },
   body: { fontSize: 15, lineHeight: 21, fontFamily: Fonts.regular },
   small: { fontSize: 13, lineHeight: 18, fontFamily: Fonts.regular },
@@ -712,7 +710,7 @@ const styles = StyleSheet.create({
   groupTitle: { fontSize: 13, fontFamily: Fonts.semibold, marginLeft: 4 },
   card: { borderRadius: 18, padding: 15, gap: 8 },
   listCard: { paddingVertical: 4 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 60, paddingVertical: 8, borderTopWidth: 1 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 68, paddingVertical: 8, borderTopWidth: 1 },
   ring: { borderWidth: 2, borderRadius: 14, padding: 1 },
   name: { fontSize: 16, lineHeight: 21, fontFamily: Fonts.semibold },
   cardHead: { flexDirection: 'row', alignItems: 'center', gap: 12 },

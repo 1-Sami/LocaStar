@@ -13,15 +13,13 @@ import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Image } from 'expo-image';
 import Svg, { Circle, Path, SvgXml } from 'react-native-svg';
 
 import { BlockIcon, CloseIcon, LockIcon, MoreIcon, SearchIcon } from '@/components/redesign/icons';
 import { ConfirmDialog, Sheet, SheetRow, useSheetHandoff } from '@/components/redesign/sheet';
 import { Toast } from '@/components/redesign/toast';
 import { FRIENDS_EMPTY_ART } from '@/components/redesign/friends-art';
-import { tileColour } from '@/components/redesign/private-event';
-import { Seal } from '@/components/seal';
+import { PersonTile } from '@/components/redesign/person-tile';
 import { Fonts } from '@/constants/design';
 import { usePalette } from '@/hooks/use-palette';
 import { useAuth } from '@/lib/auth-context';
@@ -136,25 +134,8 @@ export default function FriendsScreen() {
     setAddOpen(true);
   };
 
-  /*
-   * A rounded-square picture (mockup: Friends): a gold ring and a small seal
-   * for staff, the initial on a colour when there is no photo.
-   */
   const person = (f: { avatarUrl: string | null; mark?: Friend['mark']; userId?: string; username?: string | null; displayName?: string | null }) => (
-    <View style={[styles.pic, { borderColor: f.mark ? palette.accent : 'transparent' }]}>
-      {f.avatarUrl ? (
-        <Image source={{ uri: f.avatarUrl }} style={styles.picInner} contentFit="cover" />
-      ) : (
-        <View style={[styles.picInner, { backgroundColor: tileColour(f.userId ?? f.username ?? '') }]}>
-          <Text style={styles.picLetter}>{((f.username ?? f.displayName ?? '?')[0] ?? '?').toUpperCase()}</Text>
-        </View>
-      )}
-      {f.mark && (
-        <View style={styles.picSeal}>
-          <Seal mark={f.mark} size={22} />
-        </View>
-      )}
-    </View>
+    <PersonTile name={f.username ?? f.displayName ?? '?'} id={f.userId ?? f.username ?? ''} avatarUrl={f.avatarUrl} mark={f.mark ?? null} />
   );
   const subOf = (f: Friend) =>
     f.mark === 'staff'
@@ -440,10 +421,6 @@ const styles = StyleSheet.create({
   who: { flex: 1, minWidth: 0, gap: 1 },
   name: { fontSize: 16, lineHeight: 21, fontFamily: Fonts.semibold },
   sub: { fontSize: 13, lineHeight: 18, fontFamily: Fonts.regular },
-  pic: { width: 46, height: 46, borderRadius: 13, borderWidth: 2, padding: 0 },
-  picInner: { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, borderRadius: 9.5, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  picLetter: { color: '#FFFFFF', fontSize: 17, fontFamily: Fonts.bold },
-  picSeal: { position: 'absolute', right: -7, bottom: -6 },
   more: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   pair: { flexDirection: 'row', gap: 9 },
   pairButton: { flex: 1, height: 44, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
