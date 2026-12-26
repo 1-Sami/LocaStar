@@ -21,6 +21,7 @@ import { View } from 'react-native';
 
 import { AnimatedSplashOverlay } from '@/components/animated-icon';
 import { NudgeCard } from '@/components/nudge-card';
+import { fitTitle } from '@/components/redesign/fit-title';
 import { ScreenTitle } from '@/components/screen-title';
 import { Fonts } from '@/constants/design';
 import { usePalette } from '@/hooks/use-palette';
@@ -125,7 +126,7 @@ function ThemedNavigation() {
           <Stack.Screen name="my-locations" options={{ headerTitle: () => <ScreenTitle titleKey="myContributions" /> }} />
           <Stack.Screen name="add-location" options={{ presentation: 'modal' }} />
           <Stack.Screen name="edit-location" options={{ presentation: 'modal', title: t('nav.editLocation') }} />
-          <Stack.Screen name="settings/index" options={{ headerTitle: () => <ScreenTitle titleKey="settings" /> }} />
+          <Stack.Screen name="settings/index" options={{ headerTitle: fitTitle(t('menu.settings')) }} />
           <Stack.Screen name="settings/profile-picture" options={{ title: t('nav.profilePicture') }} />
           <Stack.Screen name="settings/password" options={{ title: t('nav.changePassword') }} />
           <Stack.Screen name="settings/account" options={{ title: t('nav.accountInfo') }} />
@@ -134,26 +135,26 @@ function ThemedNavigation() {
           <Stack.Screen name="settings/notifications" options={{ title: t('nav.notifications') }} />
           <Stack.Screen name="settings/blocked" options={{ title: t('nav.blockedUsers') }} />
           <Stack.Screen name="settings/delete-account" options={{ title: t('nav.deleteAccount') }} />
-          <Stack.Screen name="about" options={{ headerTitle: () => <ScreenTitle titleKey="about" /> }} />
+          <Stack.Screen name="about" options={{ headerTitle: fitTitle(t('menu.about')) }} />
           <Stack.Screen name="legal/privacy" options={{ title: t('nav.privacyPolicy') }} />
           <Stack.Screen name="legal/terms" options={{ title: t('nav.termsOfService') }} />
           {/* Reachable in the app, but its real job is being a public URL: Google
               Play requires one on the Data safety form and shows it on the listing. */}
           <Stack.Screen name="legal/delete-account" options={{ title: t('nav.deleteAccount') }} />
-          <Stack.Screen name="admin" options={{ headerTitle: () => <ScreenTitle titleKey="admin" /> }} />
-          <Stack.Screen name="admin-reports" options={{ headerTitle: () => <ScreenTitle titleKey="reports" /> }} />
-          <Stack.Screen name="admin-users" options={{ headerTitle: () => <ScreenTitle titleKey="peopleAndBans" /> }} />
-          <Stack.Screen name="admin-audit" options={{ headerTitle: () => <ScreenTitle titleKey="moderationLog" /> }} />
-          <Stack.Screen name="crash-reports" options={{ headerTitle: () => <ScreenTitle titleKey="crashes" /> }} />
-          <Stack.Screen name="send-feedback" options={{ headerTitle: () => <ScreenTitle titleKey="sendFeedback" /> }} />
-          <Stack.Screen name="feedback-inbox" options={{ headerTitle: () => <ScreenTitle titleKey="feedbackInbox" /> }} />
-          <Stack.Screen name="lists/index" options={{ headerTitle: () => <ScreenTitle titleKey="myLists" /> }} />
+          <Stack.Screen name="admin" options={{ headerTitle: fitTitle(t('menu.admin')) }} />
+          <Stack.Screen name="admin-reports" options={{ headerTitle: fitTitle(t('redesign.reports')) }} />
+          <Stack.Screen name="admin-users" options={{ headerTitle: fitTitle(t('redesign.peopleAndBans')) }} />
+          <Stack.Screen name="admin-audit" options={{ headerTitle: fitTitle(t('redesign.moderationLog')) }} />
+          <Stack.Screen name="crash-reports" options={{ headerTitle: fitTitle(t('redesign.crashReports')) }} />
+          <Stack.Screen name="send-feedback" options={{ headerTitle: fitTitle(t('menu.sendFeedback')) }} />
+          <Stack.Screen name="feedback-inbox" options={{ headerTitle: fitTitle(t('redesign.feedback')) }} />
+          <Stack.Screen name="lists/index" options={{ headerTitle: fitTitle(t('redesign.tabMyLists')) }} />
           <Stack.Screen name="lists/[id]" options={{ title: t('nav.list') }} />
-          <Stack.Screen name="friends" options={{ headerTitle: () => <ScreenTitle titleKey="friends" /> }} />
+          <Stack.Screen name="friends" options={{ headerTitle: fitTitle(t('menu.friends')) }} />
           {/* A sheet over Profile (mockup: ProfileMenu); profile-menu.tsx draws the scrim and sheet. */}
           <Stack.Screen name="profile-menu" options={{ presentation: 'transparentModal', animation: 'slide_from_bottom', headerShown: false }} />
-          <Stack.Screen name="achievements" options={{ headerTitle: () => <ScreenTitle titleKey="achievements" /> }} />
-          <Stack.Screen name="notifications" options={{ headerTitle: () => <ScreenTitle titleKey="notifications" /> }} />
+          <Stack.Screen name="achievements" options={{ headerTitle: fitTitle(t('redesign.badges')) }} />
+          <Stack.Screen name="notifications" options={{ headerTitle: fitTitle(t('menu.notifications')) }} />
         </Stack>
         <UpdateBanner />
         {/* Last inside the same View, so it covers the navigator and the
