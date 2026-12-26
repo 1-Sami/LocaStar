@@ -6,7 +6,6 @@ import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { ChevronDownIcon, ChevronUpIcon } from '@/components/redesign/icons';
 import { Fonts } from '@/constants/design';
 import { APP_RELEASE } from '@/constants/release';
 import { usePalette } from '@/hooks/use-palette';
@@ -160,7 +159,7 @@ export default function CrashReportsScreen() {
               return (
                 <View key={g.message} style={[styles.card, { backgroundColor: palette.surface }]}>
                   <Text style={[styles.title, { color: palette.text }]}>{crashTitle(g.latest.route, t)}</Text>
-                  <Text style={[styles.count, { color: palette.dangerText }]}>{t('redesign.crashTimes', { count: g.count })}</Text>
+                  <Text style={[styles.count, { color: palette.text }]}>{t('redesign.crashTimes', { count: g.count })}</Text>
                   <Text style={[styles.small, { color: palette.textMuted }]}>
                     {t('redesign.crashVersion', { version: g.releases.join(', '), platform: g.platforms.map(platformName).join(', ') })}
                   </Text>
@@ -176,7 +175,6 @@ export default function CrashReportsScreen() {
                     <Text style={[styles.link, { color: palette.tealBright }]}>
                       {open ? t('redesign.hideTechnical') : t('redesign.technicalDetails')}
                     </Text>
-                    {open ? <ChevronUpIcon color={palette.tealBright} size={18} /> : <ChevronDownIcon color={palette.tealBright} size={18} />}
                   </Pressable>
                   {open && (
                     <View style={[styles.code, { backgroundColor: palette.surfaceMuted }]}>
@@ -207,15 +205,15 @@ const styles = StyleSheet.create({
   screen: { flex: 1 },
   content: { padding: 16, gap: 12, paddingBottom: 32 },
   body: { fontSize: 15, lineHeight: 21, fontFamily: Fonts.regular },
-  small: { fontSize: 13, lineHeight: 18, fontFamily: Fonts.regular },
+  small: { fontSize: 14, lineHeight: 20, fontFamily: Fonts.regular },
   center: { textAlign: 'center' },
   empty: { alignItems: 'center', paddingVertical: 48, gap: 6 },
   emptyTitle: { fontSize: 18, lineHeight: 25, fontFamily: Fonts.bold },
-  card: { borderRadius: 18, padding: 15, gap: 4 },
-  title: { fontSize: 16, lineHeight: 21, fontFamily: Fonts.bold },
-  count: { fontSize: 14, fontFamily: Fonts.semibold },
-  techToggle: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 40, alignSelf: 'flex-start' },
+  card: { borderRadius: 18, paddingVertical: 15, paddingHorizontal: 16, gap: 4 },
+  title: { fontSize: 16, lineHeight: 23, fontFamily: Fonts.bold },
+  count: { fontSize: 15, lineHeight: 21, fontFamily: Fonts.regular },
+  techToggle: { height: 40, marginTop: -2, marginBottom: -8, justifyContent: 'center', alignSelf: 'flex-start' },
   link: { fontSize: 14, fontFamily: Fonts.semibold },
-  code: { borderRadius: 10, padding: 10, gap: 6 },
+  code: { marginTop: 8, borderRadius: 12, paddingVertical: 12, paddingHorizontal: 14, gap: 6 },
   mono: { fontSize: 12, lineHeight: 16, fontFamily: Platform.select({ ios: 'Menlo', default: 'monospace' }) },
 });
