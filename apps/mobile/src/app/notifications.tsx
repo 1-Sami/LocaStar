@@ -270,7 +270,7 @@ export default function NotificationsScreen() {
       <LinearGradient colors={['#17545B', '#0B2E33']} style={StyleSheet.absoluteFill} />
       {children}
       <Pressable onPress={onDrop} accessibilityRole="button" accessibilityLabel={t('common.delete')} style={styles.drop}>
-        <CloseIcon color="#D5E0E1" size={20} />
+        <CloseIcon color="#D5E0E1" size={17} />
       </Pressable>
     </View>
   );
@@ -410,7 +410,7 @@ export default function NotificationsScreen() {
                     </View>
                   </Pressable>
                   <Pressable onPress={() => drop(n)} accessibilityRole="button" accessibilityLabel={t('common.delete')} style={styles.drop}>
-                    <CloseIcon color={palette.textMuted} size={18} />
+                    <CloseIcon color={palette.textMuted} size={17} />
                   </Pressable>
                 </View>
               );
