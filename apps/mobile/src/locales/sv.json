@@ -1906,7 +1906,10 @@
     "ambassadorInvitation": "Inbjudan till ambassadör",
     "sharedListsN_one": "{{count}} delad lista",
     "sharedListsN_other": "{{count}} delade listor",
-    "seeOnProfile": "Se det på min profil"
+    "seeOnProfile": "Se det på min profil",
+    "warnAboutReview": "Det gäller din recension av {{place}}.",
+    "warnAboutPlace": "Det gäller {{place}}.",
+    "warnAboutList": "Det gäller din lista {{place}}."
   },
   "badges": {
     "firstOnTheMap": {

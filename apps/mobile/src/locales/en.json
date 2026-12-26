@@ -1906,7 +1906,10 @@
     "ambassadorInvitation": "Ambassador invitation",
     "sharedListsN_one": "{{count}} shared list",
     "sharedListsN_other": "{{count}} shared lists",
-    "seeOnProfile": "See it on my profile"
+    "seeOnProfile": "See it on my profile",
+    "warnAboutReview": "It is about your review of {{place}}.",
+    "warnAboutPlace": "It is about {{place}}.",
+    "warnAboutList": "It is about your list {{place}}."
   },
   "badges": {
     "firstOnTheMap": {

@@ -281,6 +281,7 @@ export {
   fetchModerationActions,
   issueWarning,
   fetchWarningsForUser,
+  fetchWarningSubject,
   acknowledgeWarning,
 } from "./api/moderation";
 export type {

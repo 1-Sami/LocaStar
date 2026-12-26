@@ -5,6 +5,7 @@ import {
   fetchLocationsByIds,
   fetchNotifications,
   fetchWarningsForUser,
+  fetchWarningSubject,
   markNotificationRead,
   respondToRoleInvitation,
   type Notification,
@@ -48,6 +49,8 @@ export default function NotificationsScreen() {
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [places, setPlaces] = useState<Map<string, SavedLocation>>(new Map());
   const [warnings, setWarnings] = useState<UserWarning[]>([]);
+  // "your review of Flottsbro": looked up after the cards are shown, so a slow name never holds a warning back.
+  const [subjects, setSubjects] = useState<Map<string, string>>(new Map());
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
   const [answering, setAnswering] = useState<string | null>(null);
@@ -79,7 +82,12 @@ export default function NotificationsScreen() {
       })
       .finally(() => setLoading(false));
     fetchWarningsForUser(supabase, session.user.id)
-      .then((rows) => setWarnings(rows.filter((w) => !w.acknowledgedAt)))
+      .then(async (rows) => {
+        const open = rows.filter((w) => !w.acknowledgedAt);
+        setWarnings(open);
+        const names = await Promise.all(open.map((w) => fetchWarningSubject(supabase, w).catch(() => null)));
+        setSubjects(new Map(open.flatMap((w, i) => (names[i] ? [[w.id, names[i] as string]] : []))));
+      })
       .catch(() => {});
   }, [session]);
 
@@ -293,28 +301,40 @@ export default function NotificationsScreen() {
         ) : (
           <ScrollView contentContainerStyle={styles.content}>
             {/* A warning from the team: said once, plainly, with the rules one tap away. */}
-            {warnings.map((w) => (
-              <View key={w.id} style={[styles.warning, { borderColor: palette.warnBorder, backgroundColor: palette.warnBg }]}>
-                <Text style={[styles.teamLabel, { color: palette.accentText }]}>{t('redesign.fromTeam')}</Text>
-                <Text style={[styles.warnTitle, { color: palette.text }]}>{t('redesign.gotWarning')}</Text>
-                <Text style={[styles.body, { color: palette.text }]}>{w.reason}</Text>
-                <Text style={[styles.body, { color: palette.textMuted }]}>{t('redesign.warningNothingElse')}</Text>
-                <View style={styles.warnActions}>
+            {warnings.map((w) => {
+              const subject = subjects.get(w.id);
+              const aboutKey =
+                w.targetType === 'review' ? 'redesign.warnAboutReview' : w.targetType === 'list' ? 'redesign.warnAboutList' : 'redesign.warnAboutPlace';
+              return (
+                <View key={w.id} style={[styles.warning, { borderColor: palette.warnBorder, backgroundColor: palette.warnBg }]}>
+                  <View style={styles.teamRow}>
+                    <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke={palette.accentText} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round">
+                      <Path d="M12 4l9 15.5H3zM12 10v4.5M12 17.2v.1" />
+                    </Svg>
+                    <Text style={[styles.teamLabel, { color: palette.accentText }]}>{t('redesign.fromTeam')}</Text>
+                  </View>
+                  <Text style={[styles.warnTitle, { color: palette.text }]}>{t('redesign.gotWarning')}</Text>
+                  {subject ? <Text style={[styles.warnAbout, { color: palette.textMuted }]}>{t(aboutKey, { place: subject })}</Text> : null}
+                  <Text style={[styles.warnQuote, { color: palette.text, borderLeftColor: palette.warnBorder }]}>“{w.reason}”</Text>
+                  <Text style={[styles.warnBody, { color: palette.text }]}>{t('redesign.warningNothingElse')}</Text>
                   <Pressable onPress={() => router.push('/legal/terms' as never)} accessibilityRole="link" style={styles.warnLink}>
-                    <Text style={[styles.link, { color: palette.tealBright }]}>{t('redesign.readRules')}</Text>
+                    <Text style={[styles.link, { color: palette.chipTealText }]}>{t('redesign.readRules')}</Text>
                   </Pressable>
+                  <Text style={[styles.small, { color: palette.textMuted }]}>{when(w.createdAt)}</Text>
+                  {/* The × only marks it seen: the warning itself stays on record for the team. */}
                   <Pressable
                     onPress={() => {
                       setWarnings((cur) => cur.filter((x) => x.id !== w.id));
                       acknowledgeWarning(supabase, w.id).catch(() => reload());
                     }}
                     accessibilityRole="button"
-                    style={styles.warnLink}>
-                    <Text style={[styles.link, { color: palette.tealBright }]}>{t('profile.warningDismiss')}</Text>
+                    accessibilityLabel={t('common.delete')}
+                    style={styles.drop}>
+                    <CloseIcon color={palette.textMuted} size={20} />
                   </Pressable>
                 </View>
-              </View>
-            ))}
+              );
+            })}
 
             {notifications.map((n) => {
               if (n.type === 'role_granted') {
@@ -471,11 +491,14 @@ const styles = StyleSheet.create({
   whenRow: { flexDirection: 'row', alignItems: 'center', gap: 7 },
   dot: { width: 9, height: 9, borderRadius: 5 },
   drop: { position: 'absolute', top: 2, right: 2, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  warning: { borderWidth: 1.5, borderRadius: 18, padding: 16, gap: 6 },
-  teamLabel: { fontSize: 14, fontFamily: Fonts.semibold },
-  warnTitle: { fontSize: 18, lineHeight: 24, fontFamily: Fonts.bold },
-  warnActions: { flexDirection: 'row', gap: 20 },
-  warnLink: { minHeight: 44, justifyContent: 'center' },
+  warning: { borderWidth: 1.5, borderRadius: 22, paddingTop: 18, paddingHorizontal: 18, paddingBottom: 14 },
+  teamRow: { flexDirection: 'row', alignItems: 'center', gap: 9, paddingRight: 30 },
+  teamLabel: { fontSize: 14, lineHeight: 19, fontFamily: Fonts.semibold },
+  warnTitle: { marginTop: 9, fontSize: 21, lineHeight: 27, fontFamily: Fonts.bold, letterSpacing: -0.3 },
+  warnAbout: { marginTop: 4, fontSize: 15, lineHeight: 21, fontFamily: Fonts.regular },
+  warnQuote: { marginTop: 13, paddingVertical: 1, paddingLeft: 13, borderLeftWidth: 3, fontSize: 16, lineHeight: 23, fontFamily: Fonts.regular },
+  warnBody: { marginTop: 13, fontSize: 15, lineHeight: 22, fontFamily: Fonts.regular },
+  warnLink: { alignSelf: 'flex-start', paddingTop: 11, paddingBottom: 9 },
   link: { fontSize: 15, fontFamily: Fonts.semibold },
   honour: { borderRadius: 22, borderWidth: 1.5, borderColor: '#E8A93B', overflow: 'hidden' },
   honourBody: { paddingTop: 22, paddingHorizontal: 20, paddingBottom: 18, alignItems: 'center' },

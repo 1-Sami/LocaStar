@@ -981,6 +981,9 @@ export type UserWarning = {
   reason: string;
   acknowledgedAt: string | null;
   createdAt: string;
+  /** What the warning was about, when the report named it. Older warnings have neither. */
+  targetType: "location" | "review" | "list" | null;
+  targetId: string | null;
 };
 
 type UserWarningRow = {
@@ -989,10 +992,12 @@ type UserWarningRow = {
   reason: string;
   acknowledged_at: string | null;
   created_at: string;
+  target_type: string | null;
+  target_id: string | null;
 };
 
 // No issuer: who warned someone is not theirs to know (0187).
-const WARNING_SELECT = "id, user_id, reason, acknowledged_at, created_at";
+const WARNING_SELECT = "id, user_id, reason, acknowledged_at, created_at, target_type, target_id";
 
 function mapWarning(row: UserWarningRow): UserWarning {
   return {
@@ -1001,7 +1006,35 @@ function mapWarning(row: UserWarningRow): UserWarning {
     reason: row.reason,
     acknowledgedAt: row.acknowledged_at,
     createdAt: row.created_at,
+    targetType:
+      row.target_type === "location" || row.target_type === "review" || row.target_type === "list"
+        ? row.target_type
+        : null,
+    targetId: row.target_id,
   };
+}
+
+/**
+ * The name a warning card shows ("your review of Flottsbro"). Null when the
+ * thing is gone — a reported review is often removed — and the card then
+ * leaves the line out rather than saying "of something".
+ */
+export async function fetchWarningSubject(
+  client: SupabaseClient,
+  warning: Pick<UserWarning, "targetType" | "targetId">
+): Promise<string | null> {
+  if (!warning.targetId || !warning.targetType) return null;
+  if (warning.targetType === "review") {
+    const { data } = await client
+      .from("reviews")
+      .select("location:locations(name)")
+      .eq("id", warning.targetId)
+      .maybeSingle();
+    return (data as unknown as { location?: { name?: string } | null } | null)?.location?.name ?? null;
+  }
+  const table = warning.targetType === "list" ? "lists" : "locations";
+  const { data } = await client.from(table).select("name").eq("id", warning.targetId).maybeSingle();
+  return (data as { name?: string } | null)?.name ?? null;
 }
 
 export async function issueWarning(
