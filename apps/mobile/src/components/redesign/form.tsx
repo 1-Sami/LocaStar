@@ -421,6 +421,7 @@ export function DateOnlyField({
   placeholder,
   minimumDate,
   help,
+  optional,
 }: {
   label: string;
   value: Date | null;
@@ -428,6 +429,7 @@ export function DateOnlyField({
   placeholder: string;
   minimumDate?: Date;
   help?: string;
+  optional?: boolean;
 }) {
   const palette = usePalette();
   const { t, i18n } = useTranslation();
@@ -437,7 +439,7 @@ export function DateOnlyField({
     ? value.toLocaleDateString(i18n.language === 'sv' ? 'sv-SE' : 'en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
     : null;
   return (
-    <Field label={label} help={help}>
+    <Field label={label} help={help} optional={optional}>
       <View style={styles.dateRow}>
         <View style={{ flex: 1 }}>
           <PickButton

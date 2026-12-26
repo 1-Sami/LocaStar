@@ -596,6 +596,7 @@ export default function EditLocationScreen() {
           {!isActivity && (
             <View style={[s.closedCard, { backgroundColor: palette.surface }]}>
               <SwitchRow
+                card
                 label={t('redesign.temporarilyClosed')}
                 detail={temporarilyClosed ? t('redesign.everyoneSeesThis') : t('redesign.turnOnIfClosed')}
                 value={temporarilyClosed}
@@ -605,16 +606,19 @@ export default function EditLocationScreen() {
                 }}
               />
               {temporarilyClosed && (
-                <DateOnlyField
-                  label={`${t('redesign.opensAgain')} ${t('redesign.optionalParen')}`}
-                  value={closedUntil}
-                  onChange={(date) => {
-                    setClosedUntil(date);
-                    clearSaved();
-                  }}
-                  placeholder={t('redesign.chooseDate')}
-                  minimumDate={openedOn}
-                />
+                <View style={s.closedDate}>
+                  <DateOnlyField
+                    label={t('redesign.opensAgain')}
+                    optional
+                    value={closedUntil}
+                    onChange={(date) => {
+                      setClosedUntil(date);
+                      clearSaved();
+                    }}
+                    placeholder={t('redesign.chooseDate')}
+                    minimumDate={openedOn}
+                  />
+                </View>
               )}
             </View>
           )}
@@ -869,7 +873,11 @@ export default function EditLocationScreen() {
                 enabled={canSave && !submitting}
                 onPress={handleSave}
               />
-              {canCancel && <SheetButton tone="quiet" label={t('redesign.cancelEvent')} onPress={() => setCancelVisible(true)} />}
+              {canCancel && (
+                <Pressable onPress={() => setCancelVisible(true)} accessibilityRole="button" style={s.cancelLink}>
+                  <Text style={[s.cancelText, { color: palette.dangerText }]}>{t('redesign.cancelEvent')}</Text>
+                </Pressable>
+              )}
             </View>
             <Pressable onPress={() => setRulesOpen((v) => !v)} accessibilityRole="button" accessibilityState={{ expanded: rulesOpen }} style={s.rules}>
               <Text style={[s.rulesText, { color: palette.text }]}>{t('redesign.rulesAndModeration')}</Text>
@@ -916,11 +924,14 @@ export default function EditLocationScreen() {
 const s = StyleSheet.create({
   screen: { flex: 1 },
   content: { paddingTop: 10, paddingHorizontal: 16, paddingBottom: 32, gap: 24 },
-  headerTitle: { fontSize: 20, fontFamily: Fonts.bold, letterSpacing: -0.3 },
+  headerTitle: { fontSize: 24, lineHeight: 30, fontFamily: Fonts.bold, letterSpacing: -0.5 },
   notice: { borderWidth: 1.5, borderRadius: 15, padding: 14 },
   kindBox: { minHeight: 52, borderRadius: 15, borderWidth: 1.5, paddingVertical: 13, paddingHorizontal: 14, justifyContent: 'center' },
   kindText: { fontSize: 15, lineHeight: 21, fontFamily: Fonts.bold },
-  closedCard: { borderRadius: 17, paddingVertical: 10, paddingHorizontal: 16, gap: 14 },
+  closedCard: { borderRadius: 17 },
+  cancelLink: { alignSelf: 'center', height: 48, paddingHorizontal: 20, justifyContent: 'center' },
+  cancelText: { fontSize: 16, fontFamily: Fonts.semibold },
+  closedDate: { paddingTop: 2, paddingHorizontal: 16, paddingBottom: 16 },
   group: { gap: 14 },
   label: { fontSize: 15, lineHeight: 20, fontFamily: Fonts.semibold },
   body: { fontSize: 15, lineHeight: 21, fontFamily: Fonts.regular },
