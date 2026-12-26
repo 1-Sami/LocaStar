@@ -881,7 +881,7 @@ const styles = StyleSheet.create({
   name: { fontSize: 24, lineHeight: 28, fontFamily: Fonts.bold, letterSpacing: -0.5, flexShrink: 1 },
   levelRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   levelName: { fontSize: 15, lineHeight: 22, fontFamily: Fonts.bold },
-  bar: { width: 168, height: 6, borderRadius: 3, overflow: 'hidden' },
+  bar: { width: 152, height: 5, borderRadius: 3, overflow: 'hidden' },
   barFill: { height: '100%', borderRadius: 3 },
   bell: { width: 48, height: 48, marginTop: -10, alignItems: 'center', justifyContent: 'center' },
   bellCount: {

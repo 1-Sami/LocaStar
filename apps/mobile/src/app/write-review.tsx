@@ -141,7 +141,7 @@ export default function WriteReviewScreen() {
 
   return (
     <View style={[styles.screen, { backgroundColor: palette.background }]}>
-      <Stack.Screen options={{ title: reviewId ? t('redesign.editYourReview') : t('redesign.writeReview') }} />
+      <Stack.Screen options={{ headerTitle: reviewId ? t('redesign.editYourReview') : t('redesign.writeReview') }} />
       <SafeAreaView style={styles.screen} edges={['bottom']}>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           {locationName ? (
@@ -183,10 +183,10 @@ export default function WriteReviewScreen() {
             <Text style={[styles.word, { color: ratingValue ? palette.text : palette.textMuted }]}>{t(words[ratingValue])}</Text>
           </View>
 
-          <Field label={`${t('redesign.reviewTitle')} ${t('redesign.optionalParen')}`}>
+          <Field label={t('redesign.reviewTitle')} optional>
             <Input value={titleValue} onChangeText={setTitleValue} placeholder={t('redesign.inAFewWords')} accessibilityLabel={t('redesign.reviewTitle')} />
           </Field>
-          <Field label={`${t('redesign.yourVisit')} ${t('redesign.optionalParen')}`}>
+          <Field label={t('redesign.yourVisit')} optional>
             <Input
               value={bodyValue}
               onChangeText={setBodyValue}
@@ -196,7 +196,7 @@ export default function WriteReviewScreen() {
               style={{ height: 118 }}
             />
           </Field>
-          <Field label={`${t('redesign.photos')} ${t('redesign.optionalParen')}`} help={t('common.photoRights')}>
+          <Field label={t('redesign.photos')} optional help={t('common.photoRights')}>
             <PhotoPicker uris={displayUris} onChange={handlePhotosChange} />
           </Field>
 

@@ -17,14 +17,28 @@ import { CalendarIcon, CheckIcon, ChevronDownIcon, ChevronUpIcon } from './icons
  */
 
 /** A field's label, with an optional "?" that unfolds a sentence of help under it. */
-export function Field({ label, help, children }: { label: string; help?: string; children: ReactNode }) {
+export function Field({
+  label,
+  help,
+  optional,
+  children,
+}: {
+  label: string;
+  help?: string;
+  /** "(optional)" after the label, in grey (mockup: PlaceReview). */
+  optional?: boolean;
+  children: ReactNode;
+}) {
   const palette = usePalette();
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
   return (
     <View style={styles.field}>
       <View style={styles.labelRow}>
-        <Text style={[styles.label, { color: palette.text }]}>{label}</Text>
+        <Text style={[styles.label, { color: palette.text }]}>
+          {label}
+          {optional ? <Text style={{ fontFamily: Fonts.regular, color: palette.textMuted }}> {t('redesign.optionalParen')}</Text> : null}
+        </Text>
         {help ? (
           <Pressable
             onPress={() => setOpen((v) => !v)}

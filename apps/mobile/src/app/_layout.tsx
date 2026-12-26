@@ -119,7 +119,7 @@ function ThemedNavigation() {
           <Stack.Screen name="reset-password" options={{ presentation: 'modal', title: t('nav.resetPassword') }} />
           <Stack.Screen name="auth/confirmed" options={{ headerShown: false }} />
           <Stack.Screen name="location/[id]" options={{ headerShown: false }} />
-          <Stack.Screen name="write-review" options={{ presentation: 'modal', title: t('nav.writeReview') }} />
+          <Stack.Screen name="write-review" options={{ title: t('nav.writeReview') }} />
           <Stack.Screen name="favorites" options={{ headerTitle: () => <ScreenTitle titleKey="saved" /> }} />
           <Stack.Screen name="my-reviews" options={{ headerTitle: () => <ScreenTitle titleKey="myReviews" /> }} />
           <Stack.Screen name="my-locations" options={{ headerTitle: () => <ScreenTitle titleKey="myContributions" /> }} />
