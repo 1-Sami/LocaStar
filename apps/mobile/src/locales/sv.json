@@ -1905,7 +1905,8 @@
     "inviteByTeam": "Locastar-teamet bjuder in dig.",
     "ambassadorInvitation": "Inbjudan till ambassadör",
     "sharedListsN_one": "{{count}} delad lista",
-    "sharedListsN_other": "{{count}} delade listor"
+    "sharedListsN_other": "{{count}} delade listor",
+    "seeOnProfile": "Se det på min profil"
   },
   "badges": {
     "firstOnTheMap": {

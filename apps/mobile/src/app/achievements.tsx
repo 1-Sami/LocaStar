@@ -12,11 +12,11 @@ import {
   type BadgeStateV2,
   type UserRole,
 } from '@locastar/shared';
-import { Stack, useFocusEffect } from 'expo-router';
+import { Stack, useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Confetti } from '@/components/confetti';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -24,11 +24,10 @@ import Svg, { Path, SvgXml } from 'react-native-svg';
 
 import { LEVEL_ART } from '@/components/redesign/badge-art';
 import { BadgeArt, LevelShield } from '@/components/redesign/badge-parts';
-import { AMBASSADOR_BANNER, NORTH_STAR_BANNER } from '@/components/redesign/title-art';
+import { AMBASSADOR_BANNER, NORTH_STAR_BANNER, NORTH_STAR_BIG, NORTH_STAR_RAYS } from '@/components/redesign/title-art';
 import { ChevronDownIcon, ChevronUpIcon, CloseIcon } from '@/components/redesign/icons';
 import { Sheet, SheetButton, useSheetHandoff } from '@/components/redesign/sheet';
 import { Toast } from '@/components/redesign/toast';
-import { Seal } from '@/components/seal';
 import { Fonts } from '@/constants/design';
 import { usePalette } from '@/hooks/use-palette';
 import { markSeenV2, readSeenV2 } from '@/lib/achievements-seen';
@@ -83,6 +82,8 @@ function NorthStarBanner() {
 export default function AchievementsScreen() {
   const { t, i18n } = useTranslation();
   const palette = usePalette();
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
   const { session } = useAuth();
   const { refreshProfile } = useSharedProfile();
   const { refreshAttention } = useNotificationsBadge();
@@ -555,21 +556,46 @@ export default function AchievementsScreen() {
       </Sheet>
 
       {/* New since last time ----------------------------------------------------------------- */}
-      <Modal visible={current !== null && open === null} transparent animationType="fade" onRequestClose={doneCelebrating}>
+      {/* The North Star moment fills the screen with a night sky (mockup: NorthMoment). */}
+      <Modal visible={current === 'northStar' && open === null} animationType="fade" onRequestClose={doneCelebrating}>
+        <LinearGradient colors={['#6A55C8', '#2E2A78', '#11123C']} locations={[0, 0.42, 0.78]} style={{ flex: 1 }}>
+          <View style={StyleSheet.absoluteFill} pointerEvents="none">
+            <SvgXml xml={NORTH_STAR_RAYS} width="100%" height="100%" preserveAspectRatio="xMidYMin slice" />
+          </View>
+          <Confetti burst={celebrate.length} />
+          <Pressable onPress={doneCelebrating} accessibilityRole="button" accessibilityLabel={t('redesign.close')} style={[styles.nsClose, { top: insets.top + 16 }]}>
+            <CloseIcon color="#FFFFFF" size={20} />
+          </Pressable>
+          <View style={[styles.nsMain, { paddingTop: insets.top + 120 }]}>
+            <SvgXml xml={NORTH_STAR_BIG} width={290} height={224} />
+            <Text style={styles.nsKicker}>{t('redesign.collectedAll')}</Text>
+            <Text accessibilityRole="header" style={styles.nsTitle}>
+              {t('redesign.youAreNorthStar')}
+            </Text>
+            <Text style={styles.nsBody}>{t('redesign.veryFew')}</Text>
+          </View>
+          <View style={{ paddingHorizontal: 20, paddingBottom: insets.bottom + 34 }}>
+            <Pressable
+              onPress={() => {
+                doneCelebrating();
+                router.navigate('/(tabs)/profile');
+              }}
+              accessibilityRole="button"
+              style={styles.nsButton}>
+              <Text style={styles.nsButtonText}>{t('redesign.seeOnProfile')}</Text>
+            </Pressable>
+          </View>
+        </LinearGradient>
+      </Modal>
+
+      <Modal visible={current !== null && current !== 'northStar' && open === null} transparent animationType="fade" onRequestClose={doneCelebrating}>
         <View style={[styles.celebrateBackdrop, { backgroundColor: palette.dialogScrim }]}>
           <Confetti burst={celebrate.length} />
           <View style={[styles.celebrateCard, { backgroundColor: palette.dialog }]}>
             <Pressable onPress={doneCelebrating} accessibilityRole="button" accessibilityLabel={t('redesign.close')} style={styles.celebrateClose}>
               <CloseIcon color={palette.textMuted} size={20} />
             </Pressable>
-            {current === 'northStar' ? (
-              <>
-                <Seal mark="staff" size={96} />
-                <Text style={[styles.celebrateTitle, { color: palette.text }]}>{t('redesign.youAreNorthStar')}</Text>
-                <Text style={[styles.body, styles.center, { color: palette.textMuted }]}>{t('redesign.collectedAll')}</Text>
-                <Text style={[styles.body, styles.center, { color: palette.textMuted }]}>{t('redesign.veryFew')}</Text>
-              </>
-            ) : current?.startsWith('level:') ? (
+            {current?.startsWith('level:') ? (
               <>
                 <LevelShield number={Number(current.slice(6))} size={90} />
                 <Text style={[styles.celebrateTitle, { color: palette.text }]}>{levelName(Number(current.slice(6)))}</Text>
@@ -604,6 +630,13 @@ const styles = StyleSheet.create({
   segmentItem: { flex: 1, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
   segmentText: { fontSize: 15, fontFamily: Fonts.semibold },
   card: { borderRadius: 20, padding: 16 },
+  nsClose: { position: 'absolute', right: 16, width: 44, height: 44, borderRadius: 22, backgroundColor: 'rgba(255,255,255,0.14)', alignItems: 'center', justifyContent: 'center', zIndex: 2 },
+  nsMain: { flex: 1, paddingHorizontal: 28, alignItems: 'center' },
+  nsKicker: { marginTop: 34, color: '#FFD977', fontSize: 16, lineHeight: 22, fontFamily: Fonts.semibold, textAlign: 'center' },
+  nsTitle: { marginTop: 6, color: '#FFFFFF', fontSize: 32, lineHeight: 39, fontFamily: Fonts.bold, letterSpacing: -0.6, textAlign: 'center' },
+  nsBody: { marginTop: 12, color: '#DAD6F5', fontSize: 16, lineHeight: 24, fontFamily: Fonts.regular, textAlign: 'center' },
+  nsButton: { height: 54, borderRadius: 15, backgroundColor: '#E8A93B', alignItems: 'center', justifyContent: 'center' },
+  nsButtonText: { color: '#1C1405', fontSize: 17, fontFamily: Fonts.bold },
   badgeHead: { flex: 1, flexDirection: 'row', alignItems: 'flex-start', gap: 14 },
   badgeTitle: { fontSize: 21, lineHeight: 27, fontFamily: Fonts.bold, letterSpacing: -0.2 },
   badgeBar: { height: 8, borderRadius: 4 },
