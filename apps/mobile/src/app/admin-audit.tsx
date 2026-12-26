@@ -239,13 +239,21 @@ export default function AdminAuditScreen() {
     { key: 'edit', label: t('redesign.logEdits') },
   ];
 
+  // Each kind in its own coloured square, as the mockup draws them.
+  const TONE: Record<Kind, { bg: string; fg: string }> = {
+    edit: { bg: '#12292B', fg: '#57C3BE' },
+    gone: { bg: '#3A1A1E', fg: '#F58E92' },
+    rep: { bg: '#332610', fg: '#E8A93B' },
+    ppl: { bg: '#17263F', fg: '#86B0F5' },
+    auto: { bg: palette.surfaceMuted, fg: palette.textMuted },
+  };
   const icon = (kind: Kind): ReactNode => {
-    const c = palette.textMuted;
-    if (kind === 'edit') return <PencilIcon color={c} size={18} />;
-    if (kind === 'gone') return <TrashIcon color={palette.dangerText} size={18} />;
-    if (kind === 'rep') return <FlagIcon color={c} size={18} />;
-    if (kind === 'ppl') return <PersonIcon color={c} size={18} />;
-    return <ClockIcon color={c} size={18} />;
+    const c = TONE[kind].fg;
+    if (kind === 'edit') return <PencilIcon color={c} size={20} />;
+    if (kind === 'gone') return <TrashIcon color={c} size={20} />;
+    if (kind === 'rep') return <FlagIcon color={c} size={20} />;
+    if (kind === 'ppl') return <PersonIcon color={c} size={20} />;
+    return <ClockIcon color={c} size={20} />;
   };
   const bold = <Text style={{ fontFamily: Fonts.bold }} />;
 
@@ -255,7 +263,7 @@ export default function AdminAuditScreen() {
       <SafeAreaView edges={['bottom']} style={styles.screen}>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <Text style={[styles.body, { color: palette.textMuted }]}>{t('redesign.logIntro')}</Text>
-          <View style={[styles.search, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+          <View style={[styles.search, { backgroundColor: palette.surfaceRaised, borderColor: palette.border }]}>
             <SearchIcon color={palette.textMuted} size={19} />
             <TextInput
               value={query}
@@ -268,21 +276,23 @@ export default function AdminAuditScreen() {
               style={[styles.searchInput, { color: palette.text }]}
             />
           </View>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips} style={{ flexGrow: 0 }}>
+          <View accessibilityRole="tablist" style={[styles.segment, { backgroundColor: palette.surfaceRaised }]}>
             {filters.map((f) => {
               const on = f.key === filter;
               return (
                 <Pressable
                   key={f.key}
                   onPress={() => setFilter(f.key)}
-                  accessibilityRole="button"
+                  accessibilityRole="tab"
                   accessibilityState={{ selected: on }}
-                  style={[styles.chip, { backgroundColor: on ? palette.border : palette.surfaceMuted }]}>
-                  <Text style={[styles.chipText, { color: on ? palette.text : palette.textMuted }]}>{f.label}</Text>
+                  style={[styles.segmentItem, on && { backgroundColor: palette.border }]}>
+                  <Text style={[styles.segmentText, { color: on ? palette.text : palette.textMuted }]} numberOfLines={1}>
+                    {f.label}
+                  </Text>
                 </Pressable>
               );
             })}
-          </ScrollView>
+          </View>
 
           {loading && actions.length === 0 ? (
             <ActivityIndicator color={palette.textMuted} style={{ marginTop: 24 }} />
@@ -303,7 +313,7 @@ export default function AdminAuditScreen() {
                       const open = openTech === e.id;
                       return (
                         <View key={e.id} style={[styles.entry, { borderTopColor: i ? palette.hairline : 'transparent' }]}>
-                          <View style={[styles.iconBox, { backgroundColor: palette.surfaceMuted }]}>{icon(e.kind)}</View>
+                          <View style={[styles.iconBox, { backgroundColor: TONE[e.kind].bg }]}>{icon(e.kind)}</View>
                           <View style={{ flex: 1, gap: 3 }}>
                             <Text style={[styles.sentence, { color: palette.text }]}>
                               <Trans i18nKey={`redesign.${e.key}`} values={e.values} components={{ b: bold }} />
@@ -347,19 +357,19 @@ export default function AdminAuditScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  content: { padding: 16, gap: 14, paddingBottom: 32 },
+  content: { paddingTop: 10, paddingHorizontal: 16, paddingBottom: 30, gap: 16 },
   body: { fontSize: 15, lineHeight: 21, fontFamily: Fonts.regular },
   small: { fontSize: 13, lineHeight: 18, fontFamily: Fonts.regular },
   center: { textAlign: 'center', marginTop: 16 },
-  search: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 48, borderRadius: 14, borderWidth: 1, paddingHorizontal: 14 },
+  search: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 50, borderRadius: 13, borderWidth: 1, paddingHorizontal: 14 },
   searchInput: { flex: 1, fontSize: 16, fontFamily: Fonts.regular },
-  chips: { gap: 8 },
-  chip: { height: 36, paddingHorizontal: 14, borderRadius: 18, justifyContent: 'center' },
-  chipText: { fontSize: 14, fontFamily: Fonts.semibold },
+  segment: { flexDirection: 'row', gap: 3, padding: 4, borderRadius: 16 },
+  segmentItem: { flexGrow: 1, height: 44, paddingHorizontal: 5, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  segmentText: { fontSize: 14, lineHeight: 17, fontFamily: Fonts.semibold },
   groupTitle: { fontSize: 13, fontFamily: Fonts.semibold, marginLeft: 4 },
-  card: { borderRadius: 18, paddingHorizontal: 14, paddingVertical: 4 },
-  entry: { flexDirection: 'row', gap: 12, paddingVertical: 12, borderTopWidth: 1 },
-  iconBox: { width: 34, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  card: { borderRadius: 18 },
+  entry: { flexDirection: 'row', gap: 13, padding: 14, borderTopWidth: 1 },
+  iconBox: { width: 38, height: 38, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
   sentence: { fontSize: 15, lineHeight: 21, fontFamily: Fonts.regular },
   techToggle: { minHeight: 34, justifyContent: 'center', alignSelf: 'flex-start' },
   link: { fontSize: 14, fontFamily: Fonts.semibold },

@@ -424,7 +424,7 @@ export default function AdminUsersScreen() {
           <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
             {/* Outside every loading branch on purpose — see the note on
                 debouncedQuery. Unmounting this is what shut the keyboard. */}
-            <View style={[styles.search, { backgroundColor: palette.surface, borderColor: palette.border }]}>
+            <View style={[styles.search, { backgroundColor: palette.surfaceRaised, borderColor: palette.border }]}>
               <SearchIcon color={palette.textMuted} size={19} />
               <TextInput
                 value={query}
@@ -706,7 +706,7 @@ const styles = StyleSheet.create({
   body: { fontSize: 15, lineHeight: 21, fontFamily: Fonts.regular },
   small: { fontSize: 13, lineHeight: 18, fontFamily: Fonts.regular },
   center: { textAlign: 'center' },
-  search: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 48, borderRadius: 14, borderWidth: 1, paddingHorizontal: 14 },
+  search: { flexDirection: 'row', alignItems: 'center', gap: 10, height: 50, borderRadius: 13, borderWidth: 1, paddingHorizontal: 14 },
   searchInput: { flex: 1, fontSize: 16, fontFamily: Fonts.regular },
   groupTitle: { fontSize: 13, fontFamily: Fonts.semibold, marginLeft: 4 },
   card: { borderRadius: 18, padding: 15, gap: 8 },
