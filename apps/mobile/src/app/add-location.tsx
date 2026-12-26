@@ -719,7 +719,7 @@ export default function AddLocationScreen() {
                         {existing.name}
                       </Text>
                       <Text style={[s.small, { color: palette.textMuted }]} numberOfLines={1}>
-                        {existing.category_label ? categoryLabelFromName(t, existing.category_label) : t('form.otherCategory')} ·{' '}
+                        {existing.category_slug ? categoryLabel(t, existing.category_slug, existing.category_label ?? '') : existing.category_label ? categoryLabelFromName(t, existing.category_label) : t('form.otherCategory')} ·{' '}
                         {t('addLocation.metresAway', { metres: Math.round(existing.distance_m) })}
                       </Text>
                     </View>

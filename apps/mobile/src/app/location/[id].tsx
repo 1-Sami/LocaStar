@@ -122,7 +122,7 @@ import { useUserLocation } from '@/hooks/use-user-location';
 import { formatActivityRange } from '@/lib/activity-dates';
 import { dailyHours, eventStatus, eventTimes, isSingleDay } from '@/lib/event-status';
 import { useAuth } from '@/lib/auth-context';
-import { categoryLabelFromName } from '@/lib/categories';
+import { categoryLabel, categoryLabelFromName } from '@/lib/categories';
 import { confirmAsync } from '@/lib/confirm';
 import { useConfirm } from '@/hooks/use-confirm';
 import { useSharedProfile } from '@/lib/profile-context';
@@ -1192,7 +1192,8 @@ export default function LocationDetailScreen() {
                 {location.category_label ? (
                   <View style={[s.categoryChip, { backgroundColor: palette.chipTealBg }]}>
                     <Text style={[s.categoryChipText, { color: palette.chipTealText }]}>
-                      {categoryLabelFromName(t, location.category_label)}
+                      {/* By slug: the database names drift from the catalogue ("Playground" vs "Playgrounds"), and a missed name lookup showed English. */}
+                      {location.category_slug ? categoryLabel(t, location.category_slug, location.category_label) : categoryLabelFromName(t, location.category_label)}
                     </Text>
                   </View>
                 ) : null}
