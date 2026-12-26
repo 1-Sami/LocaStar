@@ -17,6 +17,20 @@ export function categoryLabel(t: TFunction, slug: string, fallback: string): str
 }
 
 /**
+ * Categories in the order of the names people read. The database sorts by the
+ * English name, so in Swedish the list ran "4H-gårdar, Äventyrsparker,
+ * Amerikansk fotboll … Stränder, Cykelleder". "Other" stays last.
+ */
+export function sortCategoriesByLabel<C extends { slug: string; name: string }>(list: C[], t: TFunction, language: string): C[] {
+  const locale = language === 'sv' ? 'sv' : 'en';
+  return [...list].sort((a, b) => {
+    if (a.slug === 'other') return 1;
+    if (b.slug === 'other') return -1;
+    return categoryLabel(t, a.slug, a.name).localeCompare(categoryLabel(t, b.slug, b.name), locale);
+  });
+}
+
+/**
  * The same, for the three places that only have a name to go on:
  * `nearby_locations` returns `category_label`, not a slug.
  *

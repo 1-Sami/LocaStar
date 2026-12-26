@@ -1170,7 +1170,8 @@ export default function LocationDetailScreen() {
                 ))}
               </View>
             )}
-            {photos.length > 0 ? (
+            {/* With one photo the mockup shows no counter (Event); the hero itself opens it. */}
+            {photos.length > 1 ? (
               <Pressable onPress={() => setGalleryVisible(true)} style={[s.count, { backgroundColor: 'rgba(10,12,16,0.66)' }]}>
                 <PhotosIcon color="#FFFFFF" />
                 <Text style={s.countText}>

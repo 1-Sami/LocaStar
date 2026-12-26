@@ -8,7 +8,7 @@ import { categoryTint } from '@/components/redesign/place-tile';
 import { Sheet } from '@/components/redesign/sheet';
 import { Fonts } from '@/constants/design';
 import { usePalette } from '@/hooks/use-palette';
-import { categoryLabel } from '@/lib/categories';
+import { categoryLabel, sortCategoriesByLabel } from '@/lib/categories';
 
 /**
  * The category sheet on Add and Edit (mockup: AddPlace, PlaceEdit). One tap
@@ -32,11 +32,12 @@ export function CategoryPicker({
   failed?: boolean;
 }) {
   const palette = usePalette();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { height } = useWindowDimensions();
   const [query, setQuery] = useState('');
   const q = query.trim().toLowerCase();
-  const shown = q ? categories.filter((c) => categoryLabel(t, c.slug, c.name).toLowerCase().includes(q)) : categories;
+  const sorted = sortCategoriesByLabel(categories, t, i18n.language);
+  const shown = q ? sorted.filter((c) => categoryLabel(t, c.slug, c.name).toLowerCase().includes(q)) : sorted;
 
   return (
     <Sheet visible={visible} onClose={onClose} title={t('redesign.category')} onDismissed={() => setQuery('')}>

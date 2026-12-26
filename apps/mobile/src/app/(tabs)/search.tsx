@@ -25,7 +25,7 @@ import { categoryTint, tileColor } from '@/components/redesign/place-tile';
 import { SearchResultCard } from '@/components/redesign/search-result-card';
 import { Fonts, type PaletteColors } from '@/constants/design';
 import { usePalette } from '@/hooks/use-palette';
-import { categoryLabel } from '@/lib/categories';
+import { categoryLabel, sortCategoriesByLabel } from '@/lib/categories';
 import { useThemeMode } from '@/lib/theme-mode-context';
 import { useSaves } from '@/hooks/use-saves';
 import { useUserLocation } from '@/hooks/use-user-location';
@@ -104,7 +104,7 @@ export default function SearchScreen() {
   // and is reset alongside it wherever the arrow is put away by hand.
   const scrollTopShown = useRef(false);
   const router = useRouter();
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { coords } = useUserLocation();
   const { favoriteIds, bucketListIds, toggleFavorite, toggleBucketList } = useSaves();
   const insets = useSafeAreaInsets();
@@ -405,11 +405,12 @@ export default function SearchScreen() {
   }, []);
 
   const trimmedCategoryQuery = categoryQuery.trim().toLowerCase();
+  const sortedCategories = sortCategoriesByLabel(categories, t, i18n.language);
   const visibleCategories = trimmedCategoryQuery
-    ? categories.filter((c) =>
+    ? sortedCategories.filter((c) =>
         categoryLabel(t, c.slug, c.name).toLowerCase().includes(trimmedCategoryQuery)
       )
-    : categories;
+    : sortedCategories;
 
   // Reset the search each time the picker closes so it reopens showing everything.
   const closePicker = () => {
@@ -458,9 +459,12 @@ export default function SearchScreen() {
         styles.pill,
         { borderColor: on ? palette.teal : palette.border, backgroundColor: on ? palette.teal : 'transparent' },
       ]}>
-      {icon === 'calendar' && <CalendarIcon color={on ? '#FFFFFF' : palette.text} />}
+      {icon === 'calendar' && <CalendarIcon color={on ? '#FFFFFF' : palette.text} size={17} />}
       {icon === 'pin' && <PinIcon color={on ? '#FFFFFF' : palette.text} size={17} />}
-      <Text style={[styles.pillText, { color: on ? '#FFFFFF' : palette.text }]}>{label}</Text>
+      {/* "Evenemang" beside its icon only just fits a third of a 390-wide screen; shrink rather than clip on narrower phones. */}
+      <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={[styles.pillText, { flexShrink: 1, color: on ? '#FFFFFF' : palette.text }]}>
+        {label}
+      </Text>
     </Pressable>
   );
 
@@ -846,7 +850,7 @@ const createStyles = (c: PaletteColors) =>
       flexDirection: 'row',
       alignItems: 'center',
       justifyContent: 'center',
-      gap: 7,
+      gap: 6,
     },
     pillText: { fontSize: 15, fontFamily: Fonts.semibold },
     catHeader: { paddingTop: 16, paddingHorizontal: 16, paddingBottom: 6, gap: 8 },
