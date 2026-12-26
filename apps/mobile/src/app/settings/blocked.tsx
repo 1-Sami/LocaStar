@@ -71,7 +71,9 @@ export default function BlockedUsersScreen() {
           <Text style={[styles.body, styles.center, { color: palette.textMuted, marginTop: 40 }]}>{t('common.somethingWentWrong')}</Text>
         ) : blocked.length === 0 ? (
           <View style={styles.empty}>
-            <BlockIcon color={palette.textMuted} size={36} />
+            <View style={[styles.emptyTile, { backgroundColor: palette.surfaceRaised }]}>
+              <BlockIcon color={palette.tealBright} size={38} />
+            </View>
             <Text style={[styles.title, { color: palette.text }]}>{t('redesign.noOneBlocked')}</Text>
             <Text style={[styles.body, styles.center, { color: palette.textMuted }]}>{t('redesign.howToBlock')}</Text>
           </View>
@@ -86,7 +88,9 @@ export default function BlockedUsersScreen() {
                     {nameOf(b)}
                   </Text>
                   <Pressable onPress={() => setAsking(b)} accessibilityRole="button" style={styles.action}>
-                    <Text style={[styles.link, { color: palette.tealBright }]}>{t('redesign.unblock')}</Text>
+                    <View style={[styles.pill, { backgroundColor: palette.borderStrong }]}>
+                      <Text style={[styles.pillText, { color: palette.text }]}>{t('redesign.unblock')}</Text>
+                    </View>
                   </Pressable>
                 </View>
               ))}
@@ -111,13 +115,16 @@ export default function BlockedUsersScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  content: { padding: 16, gap: 12 },
-  empty: { alignItems: 'center', paddingHorizontal: 32, paddingTop: 64, gap: 10 },
-  title: { fontSize: 18, lineHeight: 25, fontFamily: Fonts.bold, textAlign: 'center' },
+  content: { paddingTop: 12, paddingHorizontal: 16, paddingBottom: 24, gap: 12 },
+  empty: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 36, paddingBottom: 70, gap: 6 },
+  emptyTile: { width: 84, height: 84, borderRadius: 26, alignItems: 'center', justifyContent: 'center', marginBottom: 14 },
+  title: { fontSize: 21, lineHeight: 28, fontFamily: Fonts.bold, textAlign: 'center' },
+  pill: { height: 34, paddingHorizontal: 14, borderRadius: 17, justifyContent: 'center' },
+  pillText: { fontSize: 14, fontFamily: Fonts.semibold },
   body: { fontSize: 15, lineHeight: 21, fontFamily: Fonts.regular },
   center: { textAlign: 'center' },
-  card: { borderRadius: 18, paddingHorizontal: 14 },
-  row: { minHeight: 64, borderTopWidth: 1, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  card: { borderRadius: 18, paddingLeft: 14, paddingRight: 12 },
+  row: { minHeight: 70, borderTopWidth: 1, flexDirection: 'row', alignItems: 'center', gap: 12 },
   name: { flex: 1, fontSize: 16, fontFamily: Fonts.semibold },
   action: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 4 },
   link: { fontSize: 15, fontFamily: Fonts.semibold },
