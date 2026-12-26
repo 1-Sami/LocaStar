@@ -161,11 +161,13 @@ export function SheetRow({
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      style={[styles.row, { borderTopColor: first ? 'transparent' : palette.hairline }]}>
+      style={[styles.row, detail ? styles.rowTwoLines : null, { borderTopColor: first ? 'transparent' : palette.hairline }]}>
       {icon}
       {detail ? (
-        <View style={{ flex: 1 }}>
-          <Text style={[styles.rowText, { color }]}>{label}</Text>
+        // The label must not take flex: 1 here — in a column it stretched to the
+        // row's full height and pushed the second line to the bottom (owner, 12-26).
+        <View style={{ flex: 1, gap: 2 }}>
+          <Text style={[styles.rowText, { flex: 0, lineHeight: 21, color }]}>{label}</Text>
           <Text style={[styles.rowDetail, { color: palette.textMuted }]}>{detail}</Text>
         </View>
       ) : (
@@ -315,6 +317,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 15,
   },
+  // Two lines get the mockup's 66 (ListMore) instead of a one-line row's 56.
+  rowTwoLines: { height: undefined, minHeight: 66, paddingVertical: 8 },
   rowText: { flex: 1, fontSize: 16, fontFamily: Fonts.semibold },
   section: { marginTop: 14, marginBottom: 2, fontSize: 13, lineHeight: 18, fontFamily: Fonts.semibold },
   radio: {
@@ -330,7 +334,7 @@ const styles = StyleSheet.create({
   radioText: { fontSize: 16, fontFamily: Fonts.medium },
   button: { height: 52, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   buttonCompact: { height: 46, borderRadius: 13 },
-  rowDetail: { fontSize: 13, lineHeight: 18, fontFamily: Fonts.regular, marginTop: 1 },
+  rowDetail: { fontSize: 13, lineHeight: 18, fontFamily: Fonts.regular },
   buttonText: { fontSize: 16, fontFamily: Fonts.semibold },
   dialogBackdrop: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 28 },
   dialog: { width: '100%', borderRadius: 22, paddingTop: 24, paddingHorizontal: 20, paddingBottom: 20 },
