@@ -11,14 +11,12 @@ import {
 import { Stack, useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import Svg, { Circle, Path, SvgXml } from 'react-native-svg';
 
-import { Avatar } from '@/components/avatar';
-import { Input } from '@/components/redesign/form';
-import { BlockIcon, CloseIcon, LockIcon, MoreIcon } from '@/components/redesign/icons';
+import { BlockIcon, CloseIcon, LockIcon, MoreIcon, SearchIcon } from '@/components/redesign/icons';
 import { ConfirmDialog, Sheet, SheetRow, useSheetHandoff } from '@/components/redesign/sheet';
 import { Toast } from '@/components/redesign/toast';
 import { FRIENDS_EMPTY_ART } from '@/components/redesign/friends-art';
@@ -346,25 +344,33 @@ export default function FriendsScreen() {
       {/* Add friend ---------------------------------------------------------- */}
       <Sheet visible={addOpen} onClose={() => setAddOpen(false)} title={t('redesign.addFriend')} form>
         <View style={{ gap: 10 }}>
-          <Input
-            value={query}
-            onChangeText={setQuery}
-            placeholder={t('components.searchByUsername')}
-            accessibilityLabel={t('components.searchByUsername')}
-            autoCapitalize="none"
-            autoCorrect={false}
-          />
-          {shown.map((c) => {
+          <View style={[styles.search, { borderColor: palette.border, backgroundColor: palette.surfaceRaised }]}>
+            <SearchIcon color={palette.textMuted} size={20} />
+            <TextInput
+              value={query}
+              onChangeText={setQuery}
+              placeholder={t('redesign.searchUserOrEmail')}
+              placeholderTextColor={palette.textMuted}
+              accessibilityLabel={t('redesign.searchUserOrEmail')}
+              autoCapitalize="none"
+              autoCorrect={false}
+              style={[styles.searchInput, { color: palette.text }]}
+            />
+          </View>
+          <View>
+          {shown.map((c, i) => {
             const status = statusOf(c.id);
             const label =
               status === 'friend' ? t('redesign.friendsLabel') : status === 'sent' ? t('redesign.requestSent') : status === 'incoming' ? t('redesign.accept') : t('redesign.add');
             const active = status === 'none' || status === 'incoming';
             return (
-              <View key={c.id} style={styles.resultRow}>
-                <Avatar url={c.avatarUrl} size={40} />
-                <Text style={[styles.name, { color: palette.text }]} numberOfLines={1}>
-                  {c.username ?? c.displayName ?? t('settings.unnamedUser')}
-                </Text>
+              <View key={c.id} style={[styles.row, { borderTopColor: i ? palette.hairline : 'transparent' }]}>
+                {person({ avatarUrl: c.avatarUrl, userId: c.id, username: c.username, displayName: c.displayName })}
+                <View style={styles.who}>
+                  <Text style={[styles.name, { color: palette.text }]} numberOfLines={1}>
+                    {c.username ?? c.displayName ?? t('settings.unnamedUser')}
+                  </Text>
+                </View>
                 <Pressable
                   disabled={!active}
                   onPress={() => {
@@ -383,10 +389,11 @@ export default function FriendsScreen() {
               </View>
             );
           })}
+          </View>
           {term.length >= 2 && results.query === term && shown.length === 0 && (
-            <View style={{ gap: 4, paddingVertical: 8 }}>
-              <Text style={[styles.bodyStrong, { color: palette.text }]}>{t('redesign.foundNobody')}</Text>
-              <Text style={[styles.body, { color: palette.textMuted }]}>{t('redesign.checkSpelling')}</Text>
+            <View style={styles.nobody}>
+              <Text style={[styles.nobodyTitle, { color: palette.text }]}>{t('redesign.foundNobody')}</Text>
+              <Text style={[styles.body, styles.center, { color: palette.textMuted }]}>{t('redesign.checkSpelling')}</Text>
             </View>
           )}
         </View>
@@ -441,7 +448,11 @@ const styles = StyleSheet.create({
   pair: { flexDirection: 'row', gap: 9 },
   pairButton: { flex: 1, height: 44, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
   pairText: { fontSize: 15, fontFamily: Fonts.semibold },
-  smallButton: { height: 36, paddingHorizontal: 14, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
+  smallButton: { height: 34, paddingHorizontal: 14, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+  search: { height: 50, borderWidth: 1, borderRadius: 13, paddingHorizontal: 14, marginTop: 4, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  searchInput: { flex: 1, height: 46, fontSize: 16, fontFamily: Fonts.regular },
+  nobody: { paddingTop: 26, paddingHorizontal: 20, alignItems: 'center', gap: 4 },
+  nobodyTitle: { fontSize: 17, lineHeight: 23, fontFamily: Fonts.semibold, textAlign: 'center' },
   smallButtonText: { fontSize: 14, fontFamily: Fonts.semibold },
   resultRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 4 },
 });
