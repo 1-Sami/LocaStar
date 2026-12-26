@@ -1,4 +1,4 @@
-import { fetchProfile, isUsernameTaken, updateProfile } from '@locastar/shared';
+import { fetchProfile, isUsernameTaken, markForRole, updateProfile } from '@locastar/shared';
 import { Stack, useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -6,7 +6,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 import { SafeAreaView } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
-import { Avatar } from '@/components/avatar';
+import { SquareAvatar } from '@/components/redesign/profile-parts';
 import { Field, Input, PasswordField } from '@/components/redesign/form';
 import { ChevronRightIcon, PhotoIcon, TrashIcon } from '@/components/redesign/icons';
 import { Sheet, SheetButton, SheetRow, useSheetHandoff } from '@/components/redesign/sheet';
@@ -34,7 +34,7 @@ export default function AccountScreen() {
   const router = useRouter();
   const palette = usePalette();
   const { session } = useAuth();
-  const { refreshProfile } = useSharedProfile();
+  const { refreshProfile, role } = useSharedProfile();
   const handoff = useSheetHandoff();
 
   const [loading, setLoading] = useState(true);
@@ -240,7 +240,7 @@ export default function AccountScreen() {
           <ScrollView contentContainerStyle={styles.content}>
             <View style={styles.photoBox}>
               <Pressable onPress={() => setPhotoOpen(true)} accessibilityRole="button" accessibilityLabel={t('redesign.changePhoto')}>
-                <Avatar url={avatarUrl} size={104} />
+                <SquareAvatar url={avatarUrl} size={128} mark={markForRole(role)} letter={username?.[0]} />
                 {photoBusy && (
                   <View style={styles.photoBusy}>
                     <ActivityIndicator color="#FFFFFF" />
@@ -365,15 +365,15 @@ export default function AccountScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  content: { padding: 16, gap: 16 },
-  photoBox: { alignItems: 'center', paddingTop: 8, gap: 4 },
-  photoBusy: { ...StyleSheet.absoluteFill, borderRadius: 52, backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', justifyContent: 'center' },
+  content: { paddingTop: 12, paddingHorizontal: 16, paddingBottom: 24, gap: 24 },
+  photoBox: { alignItems: 'center', gap: 12 },
+  photoBusy: { ...StyleSheet.absoluteFill, borderRadius: 31, backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', justifyContent: 'center' },
   photoLink: { minHeight: 44, justifyContent: 'center' },
-  link: { fontSize: 15, fontFamily: Fonts.semibold },
-  card: { borderRadius: 18, paddingHorizontal: 16 },
-  row: { minHeight: 66, borderTopWidth: 1, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10 },
-  label: { fontSize: 13, fontFamily: Fonts.regular },
-  value: { fontSize: 16, fontFamily: Fonts.semibold },
+  link: { fontSize: 16, fontFamily: Fonts.semibold },
+  card: { borderRadius: 18, paddingLeft: 16, paddingRight: 14 },
+  row: { minHeight: 72, borderTopWidth: 1, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 11 },
+  label: { fontSize: 14, lineHeight: 19, fontFamily: Fonts.regular },
+  value: { fontSize: 16, lineHeight: 22, fontFamily: Fonts.semibold },
   body: { fontSize: 15, lineHeight: 21, fontFamily: Fonts.regular },
   small: { fontSize: 13, lineHeight: 19, fontFamily: Fonts.regular },
 });

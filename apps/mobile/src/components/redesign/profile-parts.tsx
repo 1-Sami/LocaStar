@@ -23,9 +23,21 @@ import { StarIcon, StarOutlineIcon } from './icons';
  * rounded square, a gold square ring around it for staff, and the seal on
  * the corner. Everywhere else people stay round; this is the "you" picture.
  */
-export function SquareAvatar({ url, size, mark }: { url: string | null; size: number; mark: PublicMark | null }) {
+export function SquareAvatar({
+  url,
+  size,
+  mark,
+  letter,
+}: {
+  url: string | null;
+  size: number;
+  mark: PublicMark | null;
+  /** With no photo: this initial on teal (mockup: SettingsAccount) instead of a silhouette. */
+  letter?: string;
+}) {
   const palette = usePalette();
-  const inner = size - 10;
+  const pad = size >= 120 ? 6 : 5;
+  const inner = size - pad * 2;
   return (
     <View style={{ width: size, height: size }}>
       {mark && (
@@ -34,9 +46,11 @@ export function SquareAvatar({ url, size, mark }: { url: string | null; size: nu
           style={[StyleSheet.absoluteFill, { borderRadius: size * 0.245, borderWidth: 3, borderColor: palette.accent }]}
         />
       )}
-      <View style={{ position: 'absolute', left: 5, top: 5, width: inner, height: inner, borderRadius: inner * 0.226, overflow: 'hidden', backgroundColor: palette.surfaceMuted, alignItems: 'center', justifyContent: 'center' }}>
+      <View style={{ position: 'absolute', left: pad, top: pad, width: inner, height: inner, borderRadius: inner * 0.226, overflow: 'hidden', backgroundColor: !url && letter ? palette.teal : palette.surfaceMuted, alignItems: 'center', justifyContent: 'center' }}>
         {url ? (
           <Image source={{ uri: url }} style={{ width: inner, height: inner }} contentFit="cover" />
+        ) : letter ? (
+          <Text style={{ color: '#FFFFFF', fontSize: inner * 0.43, fontFamily: Fonts.bold }}>{letter.toUpperCase()}</Text>
         ) : (
           <Svg width={inner * 0.5} height={inner * 0.5} viewBox="0 0 24 24" fill={palette.textMuted}>
             <Path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zm0 2c-4.4 0-8 2.2-8 5v1h16v-1c0-2.8-3.6-5-8-5z" />
@@ -44,8 +58,8 @@ export function SquareAvatar({ url, size, mark }: { url: string | null; size: nu
         )}
       </View>
       {mark && (
-        <View style={{ position: 'absolute', right: -8, bottom: -8 }}>
-          <Seal mark={mark} size={Math.round(size * 0.34)} />
+        <View style={{ position: 'absolute', right: size >= 120 ? -10 : -8, bottom: size >= 120 ? -10 : -8 }}>
+          <Seal mark={mark} size={Math.round(size * (size >= 120 ? 0.33 : 0.34))} />
         </View>
       )}
     </View>
