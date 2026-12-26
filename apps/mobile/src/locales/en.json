@@ -171,7 +171,7 @@
   "profile": {
     "title": "Profile",
     "loggedOutPrompt": "Log in to save favorites, write reviews, and add your own locations.",
-    "logOut": "LOG OUT",
+    "logOut": "Log out",
     "logOutConfirmTitle": "Log out?",
     "logOutConfirmBody": "You’ll need to log in again to access your account.",
     "roleAdmin": "Admin",

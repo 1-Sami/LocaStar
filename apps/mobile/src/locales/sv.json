@@ -171,7 +171,7 @@
   "profile": {
     "title": "Profil",
     "loggedOutPrompt": "Logga in för att spara favoriter, skriva recensioner och lägga till egna platser.",
-    "logOut": "LOGGA UT",
+    "logOut": "Logga ut",
     "logOutConfirmTitle": "Logga ut?",
     "logOutConfirmBody": "Du behöver logga in igen för att komma åt ditt konto.",
     "roleAdmin": "Admin",
