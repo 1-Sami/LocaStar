@@ -123,6 +123,7 @@ import { dailyHours, eventStatus, eventTimes, isSingleDay } from '@/lib/event-st
 import { useAuth } from '@/lib/auth-context';
 import { categoryLabelFromName } from '@/lib/categories';
 import { confirmAsync } from '@/lib/confirm';
+import { useConfirm } from '@/hooks/use-confirm';
 import { useSharedProfile } from '@/lib/profile-context';
 import { openDirections } from '@/lib/directions';
 import { formatDistance, metresBetween } from '@/lib/distance';
@@ -285,7 +286,8 @@ export default function LocationDetailScreen() {
   const [isAdmin, setIsAdmin] = useState(false);
 
   const { isBlocked } = useBlockedUsers();
-  const blockAndReport = useBlockAndReport();
+  const { confirm, dialog: confirmDialog } = useConfirm();
+  const blockAndReport = useBlockAndReport(confirm);
   // Read here rather than through a SafeAreaView, because the viewer's close
   // button is positioned against the picture and only needs the inset as a
   // floor — see the clamp where it is placed.
@@ -833,7 +835,8 @@ export default function LocationDetailScreen() {
       photo.uploaderName,
       photo.reviewId && photo.reviewPhotoId
         ? { kind: 'reviewPhoto', reviewId: photo.reviewId, reviewPhotoId: photo.reviewPhotoId }
-        : { kind: 'location', locationId: location.id }
+        : { kind: 'location', locationId: location.id },
+      true
     );
     // The photo has just been filtered out from under the viewer, so leave it.
     if (closed) setViewerIndex(null);
@@ -869,11 +872,11 @@ export default function LocationDetailScreen() {
   };
 
   const handleDeleteOwnReview = async (reviewId: string) => {
-    const confirmed = await confirmAsync(
-      t('location.deleteReviewTitle'),
-      t('location.deleteReviewBody'),
-      t('common.delete')
-    );
+    const confirmed = await confirm({
+      title: t('location.deleteReviewTitle'),
+      body: t('location.deleteReviewBody'),
+      confirmLabel: t('common.delete'),
+    });
     if (!confirmed) return;
 
     const previous = reviews;
@@ -898,11 +901,11 @@ export default function LocationDetailScreen() {
    * erase their own words.
    */
   const handleRemoveReview = async (reviewId: string) => {
-    const confirmed = await confirmAsync(
-      t('location.removeReviewTitle'),
-      t('location.removeReviewBody'),
-      t('location.removeAction')
-    );
+    const confirmed = await confirm({
+      title: t('location.removeReviewTitle'),
+      body: t('location.removeReviewBody'),
+      confirmLabel: t('location.removeAction'),
+    });
     if (!confirmed) return;
 
     const previous = reviews;
@@ -967,13 +970,11 @@ export default function LocationDetailScreen() {
   };
 
   const handleDeleteLocation = async () => {
-    const confirmed = await confirmAsync(
-      location.kind === 'activity'
-        ? t('location.deleteActivityTitle')
-        : t('location.deletePlaceTitle'),
-      t('location.deleteLocationBody', { name: location.name }),
-      t('common.delete')
-    );
+    const confirmed = await confirm({
+      title: location.kind === 'activity' ? t('location.deleteActivityTitle') : t('location.deletePlaceTitle'),
+      body: t('location.deleteLocationBody', { name: location.name }),
+      confirmLabel: t('common.delete'),
+    });
     if (!confirmed) return;
     await deleteLocation(supabase, location.id);
     router.back();
@@ -1729,23 +1730,13 @@ export default function LocationDetailScreen() {
             onPress={() => handoff.handOff(() => setMenuVisible(false), () => setRemoveNameVisible(true))}
           />
         )}
+        {/* Red on a public page, as in the mockup (PlaceMenu); a private guest's stays white (PrivateGuest). */}
         <SheetRow
-          icon={<FlagIcon color={palette.text} />}
+          danger
+          icon={<FlagIcon color={palette.dangerText} />}
           label={t('common.report')}
           onPress={() => handoff.handOff(() => setMenuVisible(false), handleOpenLocationReport)}
         />
-        {canCancelEvent && !isPrivateEvent && (
-          <>
-            <SheetSection label={t('redesign.yourEvent')} />
-            <SheetRow
-              first
-              danger
-              icon={<BlockIcon color={palette.dangerText} />}
-              label={t('redesign.cancelEvent')}
-              onPress={() => handoff.handOff(() => setMenuVisible(false), () => setCancelVisible(true))}
-            />
-          </>
-        )}
         {staffMayRemove && (
           <>
             <SheetSection label={isAdmin ? t('redesign.admin') : t('redesign.ambassador')} />
@@ -1755,6 +1746,19 @@ export default function LocationDetailScreen() {
               icon={<TrashIcon color={palette.dangerText} />}
               label={isActivity ? t('redesign.removeEvent') : t('redesign.removePlace')}
               onPress={() => handoff.handOff(() => setMenuVisible(false), () => setRemoveVisible(true))}
+            />
+          </>
+        )}
+        {/* Your own event comes after the staff section (mockup: EventMenu). */}
+        {canCancelEvent && !isPrivateEvent && (
+          <>
+            <SheetSection label={t('redesign.yourEvent')} />
+            <SheetRow
+              first
+              danger
+              icon={<BlockIcon color={palette.dangerText} />}
+              label={t('redesign.cancelEvent')}
+              onPress={() => handoff.handOff(() => setMenuVisible(false), () => setCancelVisible(true))}
             />
           </>
         )}
@@ -1777,6 +1781,7 @@ export default function LocationDetailScreen() {
         }}
       />
 
+      {confirmDialog}
       <ConfirmDialog
         visible={leaveVisible}
         title={t('redesign.leaveEventQ')}
@@ -1853,7 +1858,8 @@ export default function LocationDetailScreen() {
         />
         {reviewMenu?.user_id ? (
           <SheetRow
-            icon={<BlockIcon color={palette.text} />}
+            danger
+            icon={<BlockIcon color={palette.dangerText} />}
             label={t('redesign.blockName', { name: reviewMenu.author_name ?? '' })}
             onPress={() => {
               const review = reviewMenu;
@@ -2227,7 +2233,8 @@ export default function LocationDetailScreen() {
             )}
             {canReportCurrentPhoto && viewerPhoto?.uploaderId && (
               <SheetRow
-                icon={<BlockIcon color={palette.text} />}
+                danger
+                icon={<BlockIcon color={palette.dangerText} />}
                 label={t('redesign.blockName', { name: viewerPhoto.uploaderName ?? '' })}
                 onPress={() => {
                   setPhotoMenuOpen(false);

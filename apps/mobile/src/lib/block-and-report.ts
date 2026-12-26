@@ -40,7 +40,10 @@ const BLOCK_REPORT_DETAILS = 'Filed automatically when this user was blocked.';
  * The report is best-effort. If it fails the block still stands, because the
  * half that protects the person must not depend on the half that informs us.
  */
-export function useBlockAndReport() {
+export function useBlockAndReport(
+  /** The screen's useConfirm, for the redesign's own dialog. Without it, the phone's Alert. */
+  themedConfirm?: (ask: { title: string; body: string; confirmLabel: string }) => Promise<boolean>
+) {
   const { session } = useAuth();
   const { block } = useBlockedUsers();
   const { t } = useTranslation();
@@ -48,16 +51,16 @@ export function useBlockAndReport() {
   const blockAndReport = async (
     targetUserId: string,
     displayName: string | null,
-    source: BlockSource
+    source: BlockSource,
+    /** Asked from inside another Modal (the photo viewer): the Alert, which iOS can stack. */
+    overModal = false
   ): Promise<boolean> => {
     if (!session || targetUserId === session.user.id) return false;
 
     const name = displayName ?? t('common.somePerson');
-    const confirmed = await confirmAsync(
-      t('safety.blockTitle', { name }),
-      t('safety.blockBody', { name }),
-      t('safety.blockConfirm')
-    );
+    const ask = { title: t('safety.blockTitle', { name }), body: t('safety.blockBody', { name }), confirmLabel: t('safety.blockConfirm') };
+    const confirmed =
+      themedConfirm && !overModal ? await themedConfirm(ask) : await confirmAsync(ask.title, ask.body, ask.confirmLabel);
     if (!confirmed) return false;
 
     await block(targetUserId);

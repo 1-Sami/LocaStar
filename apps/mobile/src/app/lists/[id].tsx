@@ -49,6 +49,7 @@ import { ConfirmDialog, Sheet, SheetButton, SheetRow, SheetSection, useSheetHand
 import { Toast } from '@/components/redesign/toast';
 import { ShareModal } from '@/components/share-modal';
 import { Fonts } from '@/constants/design';
+import { useConfirm } from '@/hooks/use-confirm';
 import { usePalette } from '@/hooks/use-palette';
 import { useAuth } from '@/lib/auth-context';
 import { useBlockAndReport } from '@/lib/block-and-report';
@@ -80,7 +81,8 @@ export default function ListScreen() {
   const palette = usePalette();
   const { session } = useAuth();
   const { isModerator } = useSharedProfile();
-  const blockAndReport = useBlockAndReport();
+  const { confirm, dialog: confirmDialog } = useConfirm();
+  const blockAndReport = useBlockAndReport(confirm);
   const handoff = useSheetHandoff();
   const insets = useSafeAreaInsets();
   const { coords, usingFallback } = useUserLocation();
@@ -582,6 +584,7 @@ export default function ListScreen() {
         }}
       />
 
+      {confirmDialog}
       <ConfirmDialog
         visible={ask !== null}
         tone={ask === 'private' ? 'primary' : 'danger'}
