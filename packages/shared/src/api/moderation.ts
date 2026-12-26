@@ -26,6 +26,9 @@ export type LocationReport = {
    */
   photoId: string | null;
   photoPath: string | null;
+  /** The place's first photo and category, for the picture on the report card. */
+  coverPath: string | null;
+  categorySlug: string | null;
   /** When it was removed, for the countdown. Null unless removed. */
   removedAt: string | null;
   reason: string;
@@ -59,6 +62,8 @@ type LocationReportRow = {
     removed_at: string | null;
     created_by: string | null;
     profiles: { username: string | null; display_name: string | null } | null;
+    cover: { storage_path: string }[] | null;
+    location_categories: { categories: { slug: string } | null }[] | null;
   } | null;
   profiles: { username: string | null; display_name: string | null } | null;
 };
@@ -67,7 +72,7 @@ const LOCATION_REPORT_SELECT =
   // `locations` has two FKs to `profiles` (created_by and claimed_by), so the
   // nested embed must name the constraint — an unqualified profiles(...) here
   // is ambiguous and makes PostgREST reject the whole query.
-  "id, location_id, location_photo_id, reason, details, status, created_at, resolved_at, resolution_action, resolution_note, from_block, location_photos(storage_path), locations(name, status, removed_at, created_by, profiles!locations_created_by_fkey(username, display_name)), profiles!location_reports_reporter_id_fkey(username, display_name)";
+  "id, location_id, location_photo_id, reason, details, status, created_at, resolved_at, resolution_action, resolution_note, from_block, location_photos(storage_path), locations(name, status, removed_at, created_by, profiles!locations_created_by_fkey(username, display_name), cover:location_photos(storage_path), location_categories(categories(slug))), profiles!location_reports_reporter_id_fkey(username, display_name)";
 
 function mapLocationReport(row: LocationReportRow): LocationReport {
   return {
@@ -79,6 +84,8 @@ function mapLocationReport(row: LocationReportRow): LocationReport {
     removedAt: row.locations?.removed_at ?? null,
     photoId: row.location_photo_id ?? null,
     photoPath: row.location_photos?.storage_path ?? null,
+    coverPath: row.locations?.cover?.[0]?.storage_path ?? null,
+    categorySlug: row.locations?.location_categories?.[0]?.categories?.slug ?? null,
     locationCreatorName: row.locations?.profiles?.username ?? row.locations?.profiles?.display_name ?? "Unknown",
     reason: row.reason,
     details: row.details,
@@ -201,6 +208,9 @@ export type ReviewReport = {
   /** The one photo this report is about, or null when it is about the review. */
   photoId: string | null;
   photoPath: string | null;
+  /** The place's first photo and category, for the picture on the report card. */
+  coverPath: string | null;
+  categorySlug: string | null;
   /** When it was removed, for the countdown. Null unless removed. */
   removedAt: string | null;
   locationId: string;
@@ -239,13 +249,17 @@ type ReviewReportRow = {
     location_id: string;
     user_id: string;
     profiles: { username: string | null; display_name: string | null } | null;
-    locations: { name: string } | null;
+    locations: {
+      name: string;
+      cover: { storage_path: string }[] | null;
+      location_categories: { categories: { slug: string } | null }[] | null;
+    } | null;
   } | null;
   profiles: { username: string | null; display_name: string | null } | null;
 };
 
 const REVIEW_REPORT_SELECT =
-  "id, review_id, review_photo_id, reason, details, status, created_at, resolved_at, resolution_action, resolution_note, from_block, review_photos(storage_path), reviews(rating, title, body, status, removed_at, location_id, user_id, profiles(username, display_name), locations(name)), profiles!review_reports_reporter_id_fkey(username, display_name)";
+  "id, review_id, review_photo_id, reason, details, status, created_at, resolved_at, resolution_action, resolution_note, from_block, review_photos(storage_path), reviews(rating, title, body, status, removed_at, location_id, user_id, profiles(username, display_name), locations(name, cover:location_photos(storage_path), location_categories(categories(slug)))), profiles!review_reports_reporter_id_fkey(username, display_name)";
 
 function mapReviewReport(row: ReviewReportRow): ReviewReport {
   return {
@@ -260,6 +274,8 @@ function mapReviewReport(row: ReviewReportRow): ReviewReport {
     removedAt: row.reviews?.removed_at ?? null,
     photoId: row.review_photo_id ?? null,
     photoPath: row.review_photos?.storage_path ?? null,
+    coverPath: row.reviews?.locations?.cover?.[0]?.storage_path ?? null,
+    categorySlug: row.reviews?.locations?.location_categories?.[0]?.categories?.slug ?? null,
     locationId: row.reviews?.location_id ?? "",
     locationName: row.reviews?.locations?.name ?? "Unknown location",
     reason: row.reason,

@@ -19,6 +19,7 @@ import {
   updateLocationStatus,
   updateReviewStatus,
   verifyLocationOwner,
+  placeholderImageUrl,
   markReportFixed,
   removeList,
   removeLocationWithReason,
@@ -38,7 +39,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { Field, Input } from '@/components/redesign/form';
-import { ChevronDownIcon, ChevronUpIcon, LockIcon } from '@/components/redesign/icons';
+import { ChevronDownIcon, ChevronRightIcon, ChevronUpIcon, LockIcon } from '@/components/redesign/icons';
 import { RadioRow, Sheet, SheetButton, SheetRow, useSheetHandoff } from '@/components/redesign/sheet';
 import { Toast } from '@/components/redesign/toast';
 import { Fonts } from '@/constants/design';
@@ -592,6 +593,8 @@ export default function AdminReportsScreen() {
     by: string;
     hidden: boolean;
     photoPath: string | null;
+    /** The picture on the card: the reported photo, else the place's cover, else its category drawing. */
+    image: string | null;
     open: () => void;
     actions: { key: string; label: string; detail: string; danger?: boolean; run: () => void }[];
   };
@@ -599,6 +602,7 @@ export default function AdminReportsScreen() {
   const when = (iso: string) => new Date(iso).toLocaleDateString(i18n.language === 'sv' ? 'sv-SE' : 'en-GB', { day: 'numeric', month: 'short' });
   const wrongInfo = (reason: string) => /wrong|incorrect|fel/i.test(reason);
 
+  const mediaUrl = (path: string | null) => (path ? supabase.storage.from('media').getPublicUrl(path).data.publicUrl : null);
   const cardsFor = (which: Tab): Card[] => {
     if (which === 'locations') {
       return openLocationReports.map((r) => ({
@@ -610,6 +614,7 @@ export default function AdminReportsScreen() {
         by: `${t('redesign.reportedBy', { name: r.reporterName })} · ${when(r.createdAt)}`,
         hidden: r.locationStatus === 'flagged' || Boolean(r.photoId),
         photoPath: r.photoPath,
+        image: mediaUrl(r.photoPath ?? r.coverPath) ?? placeholderImageUrl(r.categorySlug),
         open: () => router.push({ pathname: '/location/[id]', params: { id: r.locationId } }),
         actions: [
           { key: 'dismiss', label: t('redesign.dismiss'), detail: r.locationStatus === 'flagged' || r.photoId ? t('redesign.dismissSeenAgain') : t('redesign.dismissClosed'), run: () => askDismissLocation(r) },
@@ -636,6 +641,7 @@ export default function AdminReportsScreen() {
         by: `${t('redesign.reportedBy', { name: r.reporterName })} · ${when(r.createdAt)}`,
         hidden: r.reviewStatus === 'hidden' || Boolean(r.photoId),
         photoPath: r.photoPath,
+        image: mediaUrl(r.photoPath ?? r.coverPath) ?? placeholderImageUrl(r.categorySlug),
         open: () => router.push({ pathname: '/location/[id]', params: { id: r.locationId } }),
         actions: [
           { key: 'dismiss', label: t('redesign.dismiss'), detail: r.reviewStatus === 'hidden' || r.photoId ? t('redesign.dismissSeenAgain') : t('redesign.dismissClosed'), run: () => askDismissReview(r) },
@@ -655,6 +661,7 @@ export default function AdminReportsScreen() {
         by: `${t('redesign.reportedBy', { name: r.reporterName })} · ${when(r.createdAt)}`,
         hidden: false,
         photoPath: null,
+        image: null,
         open: () => router.push({ pathname: '/lists/[id]', params: { id: r.listId } }),
         actions: [
           { key: 'dismiss', label: t('redesign.dismiss'), detail: t('redesign.dismissClosed'), run: () => askResolveList(r, 'dismissed') },
@@ -672,6 +679,7 @@ export default function AdminReportsScreen() {
       by: `${t('redesign.claimedBy', { name: c.claimantName })} · ${when(c.createdAt)}`,
       hidden: false,
       photoPath: null,
+      image: null,
       open: () => router.push({ pathname: '/location/[id]', params: { id: c.locationId } }),
       actions: [
         { key: 'approve', label: t('redesign.approve'), detail: t('redesign.approveDetail', { name: c.claimantName }), run: () => askApproveClaim(c) },
@@ -773,31 +781,45 @@ export default function AdminReportsScreen() {
               </View>
             ) : (
               cards.map((c) => (
-                <Pressable key={c.id} onPress={() => setOpenId(c.id)} accessibilityRole="button" style={[styles.card, { backgroundColor: palette.surface }]}>
-                  <Text style={[styles.why, { color: palette.dangerText }]}>{c.why}</Text>
-                  <Text style={[styles.cardName, { color: palette.text }]} numberOfLines={2}>
-                    {c.name}
-                  </Text>
-                  <Text style={[styles.small, { color: palette.textMuted }]}>{c.by}</Text>
-                  {c.hidden && (
-                    <View style={styles.hiddenRow}>
-                      <LockIcon color={palette.accentText} size={14} />
-                      <Text style={[styles.small, { color: palette.accentText }]}>{t('redesign.hiddenUntilDecide')}</Text>
-                    </View>
+                <Pressable key={c.id} onPress={() => setOpenId(c.id)} accessibilityRole="button" style={[styles.card, styles.reportCard, { backgroundColor: palette.surface }]}>
+                  {c.image ? (
+                    <Image source={{ uri: c.image }} style={styles.reportThumb} contentFit="cover" />
+                  ) : (
+                    <View style={[styles.reportThumb, { backgroundColor: palette.surfaceMuted }]} />
                   )}
+                  <View style={{ flex: 1, gap: 3 }}>
+                    <Text style={[styles.reportWhy, { color: palette.text }]}>{c.why}</Text>
+                    <Text style={[styles.reportName, { color: palette.text }]} numberOfLines={2}>
+                      {c.name}
+                    </Text>
+                    <Text style={[styles.reportBy, { color: palette.textMuted }]}>{c.by}</Text>
+                    {c.hidden && (
+                      <View style={styles.hiddenRow}>
+                        <LockIcon color={palette.accentText} size={18} />
+                        <Text style={[styles.reportHidden, { color: palette.accentText }]}>{t('redesign.hiddenUntilDecide')}</Text>
+                      </View>
+                    )}
+                  </View>
+                  <View style={{ alignSelf: 'center' }}>
+                    <ChevronRightIcon color={palette.textMuted} size={16} />
+                  </View>
                 </Pressable>
               ))
             )}
 
             {done.length > 0 && (
-              <View style={[styles.card, { backgroundColor: palette.surface }]}>
-                <Pressable onPress={() => setHandledExpanded((v) => !v)} accessibilityRole="button" accessibilityState={{ expanded: handledExpanded }} style={styles.foldHead}>
-                  <Text style={[styles.cardName, { color: palette.text, flex: 1 }]}>{t('redesign.handledN', { count: done.length })}</Text>
-                  {handledExpanded ? <ChevronUpIcon color={palette.tealBright} size={22} /> : <ChevronDownIcon color={palette.tealBright} size={22} />}
+              <View style={{ gap: 10 }}>
+                <Pressable
+                  onPress={() => setHandledExpanded((v) => !v)}
+                  accessibilityRole="button"
+                  accessibilityState={{ expanded: handledExpanded }}
+                  style={[styles.foldHead, { borderTopColor: palette.hairline }]}>
+                  <Text style={[styles.foldText, { color: palette.text }]}>{t('redesign.handledN', { count: done.length })}</Text>
+                  {handledExpanded ? <ChevronUpIcon color={palette.textMuted} size={19} /> : <ChevronDownIcon color={palette.textMuted} size={19} />}
                 </Pressable>
                 {handledExpanded &&
-                  done.map((h, i) => (
-                    <View key={h.id} style={[styles.doneRow, { borderTopColor: i ? palette.hairline : 'transparent' }]}>
+                  done.map((h) => (
+                    <View key={h.id} style={[styles.doneRow, { backgroundColor: palette.surface }]}>
                       <View style={{ flex: 1, gap: 2 }}>
                         <Text style={[styles.doneName, { color: palette.text }]}>{h.name}</Text>
                         <Text style={[styles.small, { color: palette.text }]}>{h.did}</Text>
@@ -912,9 +934,16 @@ export default function AdminReportsScreen() {
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   tabs: { flexDirection: 'row', gap: 4, padding: 4, borderRadius: 16, marginHorizontal: 16, marginTop: 12 },
-  tab: { flex: 1, height: 56, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
-  tabCount: { fontSize: 18, lineHeight: 23, fontFamily: Fonts.bold },
-  tabLabel: { fontSize: 12, lineHeight: 16, fontFamily: Fonts.semibold },
+  tab: { flex: 1, height: 54, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  tabCount: { fontSize: 17, lineHeight: 22, fontFamily: Fonts.bold },
+  tabLabel: { fontSize: 13, lineHeight: 17, fontFamily: Fonts.semibold },
+  reportCard: { flexDirection: 'row', gap: 14, padding: 14 },
+  reportThumb: { width: 64, height: 64, borderRadius: 13 },
+  reportWhy: { fontSize: 16, lineHeight: 22, fontFamily: Fonts.bold },
+  reportName: { fontSize: 15, lineHeight: 21, fontFamily: Fonts.regular },
+  reportBy: { fontSize: 14, lineHeight: 19, fontFamily: Fonts.regular },
+  reportHidden: { fontSize: 14, lineHeight: 19, fontFamily: Fonts.semibold },
+  foldText: { flex: 1, fontSize: 16, fontFamily: Fonts.semibold },
   content: { padding: 16, gap: 12, paddingBottom: 32 },
   body: { fontSize: 15, lineHeight: 21, fontFamily: Fonts.regular },
   small: { fontSize: 13, lineHeight: 18, fontFamily: Fonts.regular },
@@ -925,8 +954,8 @@ const styles = StyleSheet.create({
   why: { fontSize: 13, fontFamily: Fonts.semibold },
   cardName: { fontSize: 16, lineHeight: 21, fontFamily: Fonts.bold },
   hiddenRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 2 },
-  foldHead: { flexDirection: 'row', alignItems: 'center', minHeight: 30 },
-  doneRow: { flexDirection: 'row', gap: 10, paddingVertical: 10, borderTopWidth: 1 },
+  foldHead: { flexDirection: 'row', alignItems: 'center', height: 56, paddingHorizontal: 4, borderTopWidth: 1 },
+  doneRow: { flexDirection: 'row', gap: 10, borderRadius: 18, paddingVertical: 14, paddingHorizontal: 16 },
   doneName: { fontSize: 15, fontFamily: Fonts.semibold },
   restore: { minHeight: 44, justifyContent: 'center' },
   link: { fontSize: 14, fontFamily: Fonts.semibold },
