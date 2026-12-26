@@ -82,7 +82,7 @@ export default function CommunityScreen() {
 
   return (
     <SafeAreaView edges={['top']} style={[styles.screen, { backgroundColor: palette.background }]}>
-      <TabHeader title={t('tabs.community')} />
+      <TabHeader title={t('tabs.community')} logo={false} />
       <ScrollView contentContainerStyle={{ paddingBottom: BottomTabInset + 24 }}>
         <Chips
           options={[

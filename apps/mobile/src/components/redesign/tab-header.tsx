@@ -11,11 +11,11 @@ import { useNotificationsBadge } from '@/lib/notifications-context';
 import { BellIcon } from './icons';
 
 /**
- * The header Home and Community share (mockup: Main, Community): the logo,
- * the tab's name, and the bell with its unread count. Signed out, the bell
+ * The header Home and Community share (mockup: Main, Community): the logo
+ * (Home only — the Community mockup has none), the tab's name, and the bell with its unread count. Signed out, the bell
  * leads to sign-in, since there is nothing to read yet.
  */
-export function TabHeader({ title }: { title: string }) {
+export function TabHeader({ title, logo = true }: { title: string; logo?: boolean }) {
   const palette = usePalette();
   const router = useRouter();
   const { t } = useTranslation();
@@ -23,7 +23,7 @@ export function TabHeader({ title }: { title: string }) {
   const { unreadCount } = useNotificationsBadge();
   return (
     <View style={styles.header}>
-      <LocaStarLogo size={40} />
+      {logo && <LocaStarLogo size={40} />}
       <Text accessibilityRole="header" style={[styles.title, { color: palette.text }]}>
         {title}
       </Text>

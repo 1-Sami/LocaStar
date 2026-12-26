@@ -100,7 +100,14 @@ export function PlaceTile({ location, bookmarked, onPress, onToggleBookmark }: P
   const palette = usePalette();
   const { t } = useTranslation();
   const color = tileColor(location.categorySlug);
-  const type = categoryLabel(t, location.categorySlug, location.categoryLabel);
+  // No category means a private event (they are added without one, owner 12-17);
+  // the fallback was the English word "Other" in a Swedish app.
+  const type =
+    location.categorySlug === 'default'
+      ? location.kind === 'activity'
+        ? t('common.private')
+        : t('categories.other')
+      : categoryLabel(t, location.categorySlug, location.categoryLabel);
   const distance = formatDistance(location.distanceM);
   const where = distance
     ? t('location.distanceAway', { distance })
@@ -118,13 +125,15 @@ export function PlaceTile({ location, bookmarked, onPress, onToggleBookmark }: P
             <View style={[styles.photo, { backgroundColor: 'rgba(0,0,0,0.25)' }]} />
           )}
           <View style={[styles.type, { backgroundColor: color }]}>
-            <Text numberOfLines={1} style={styles.typeText}>
+            {/* "Offentlig konst" only just misses beside the bookmark; shrink a little before cutting. */}
+            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={styles.typeText}>
               {type}
             </Text>
           </View>
         </View>
         <View style={styles.body}>
-          <Text numberOfLines={1} style={styles.name}>
+          {/* Two lines, as in the mockup: one cut most Swedish names short. */}
+          <Text numberOfLines={2} style={styles.name}>
             {location.name}
           </Text>
           {location.reviewCount > 0 ? (
@@ -135,7 +144,7 @@ export function PlaceTile({ location, bookmarked, onPress, onToggleBookmark }: P
             </View>
           ) : (
             // One line, so every tile in a row is the same height in Swedish too.
-            <Text numberOfLines={1} style={styles.noReviews}>
+            <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={styles.noReviews}>
               {t('redesign.noReviewsYet')}
             </Text>
           )}
