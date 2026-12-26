@@ -449,6 +449,8 @@ export type SharedList = {
    * direction is "sent"; 0 for a list someone shared with you.
    */
   recipientCount: number;
+  /** The pictures on the card, as on your own lists — without them a shared list drew as an empty block. */
+  previewLocations: ListPreviewLocation[];
 };
 
 type SharedListRow = {
@@ -488,10 +490,11 @@ export async function fetchMyListShares(client: SupabaseClient, userId: string):
 
   // Same reason as everywhere else a list count is shown: rows outlive the
   // locations they point at, so the count has to come from what is readable.
-  const countByList = await fetchReadableItemCounts(
-    client,
-    rows.map((row) => row.list!.id)
-  );
+  const sharedIds = rows.map((row) => row.list!.id);
+  const [countByList, previewByList] = await Promise.all([
+    fetchReadableItemCounts(client, sharedIds),
+    fetchPreviewLocations(client, sharedIds),
+  ]);
 
   // One row per share means a list shared with three people appeared three
   // times in your own Shared section. Collapse the sent side to one card per
@@ -514,6 +517,7 @@ export async function fetchMyListShares(client: SupabaseClient, userId: string):
       otherPartyUsername: otherParty?.username ?? null,
       otherPartyDisplayName: otherParty?.display_name ?? null,
       recipientCount: sent ? 1 : 0,
+      previewLocations: previewByList.get(row.list!.id) ?? [],
     };
 
     if (!sent) {

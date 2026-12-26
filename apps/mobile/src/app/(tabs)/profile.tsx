@@ -879,7 +879,8 @@ const styles = StyleSheet.create({
   appealLink: { alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center' },
   linkText: { fontSize: 15, fontFamily: Fonts.semibold },
   tabs: { paddingHorizontal: 6, borderBottomWidth: 1 },
-  tab: { width: 74, height: 68, borderBottomWidth: 3, alignItems: 'center', justifyContent: 'center', gap: 5 },
+  // The mockup's 70 px fits "Reviews" but cut "Recensioner" to "Recensio…": at least 74, wider when the word needs it.
+  tab: { minWidth: 74, paddingHorizontal: 7, height: 68, borderBottomWidth: 3, alignItems: 'center', justifyContent: 'center', gap: 5 },
   tabTop: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   tabCount: { fontSize: 17, lineHeight: 22, fontFamily: Fonts.bold },
   tabLabel: { fontSize: 13, lineHeight: 16, letterSpacing: -0.1 },
