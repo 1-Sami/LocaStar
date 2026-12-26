@@ -325,7 +325,7 @@ export default function ListScreen() {
                       {ownerName}
                     </Text>
                   </View>
-                  <Text style={styles.dates} numberOfLines={1}>
+                  <Text style={styles.dates} numberOfLines={2}>
                     {t('redesign.createdUpdated', { created: dateFmt(meta.createdAt), updated: dateFmt(meta.updatedAt) })}
                   </Text>
                 </View>
@@ -620,10 +620,11 @@ const styles = StyleSheet.create({
   visibilityPill: { height: 30, paddingHorizontal: 11, borderRadius: 15, flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: 'rgba(255,255,255,0.18)' },
   visibilityText: { color: '#FFFFFF', fontSize: 13, fontFamily: Fonts.semibold },
   bylineRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
-  ownerRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 },
+  // The name wins the space; the dates wrap to a second line rather than squeeze it to "sade…".
+  ownerRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 0, maxWidth: '55%' },
   ownerPic: { width: 22, height: 22, borderRadius: 7 },
   ownerName: { color: '#FFFFFF', fontSize: 15, lineHeight: 20, fontFamily: Fonts.semibold, flexShrink: 1 },
-  dates: { color: 'rgba(255,255,255,0.84)', fontSize: 12, lineHeight: 16, fontFamily: Fonts.regular, flexShrink: 1 },
+  dates: { color: 'rgba(255,255,255,0.84)', fontSize: 12, lineHeight: 16, fontFamily: Fonts.regular, flexShrink: 1, textAlign: 'right' },
   statsRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   stat: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 36 },
   statText: { color: '#FFFFFF', fontSize: 14, lineHeight: 20, fontFamily: Fonts.semibold },
