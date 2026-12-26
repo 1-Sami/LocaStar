@@ -280,11 +280,14 @@ export function SwitchRow({
   value,
   onChange,
   medium,
+  card,
 }: {
   label: string;
   detail?: string;
   value: boolean;
   onChange: (value: boolean) => void;
+  /** A 72-high row inside a grouped card (mockup: AddPrivate's Guests). */
+  card?: boolean;
   /** The lighter label settings lists use (mockup: SettingsNotifications). */
   medium?: boolean;
 }) {
@@ -294,10 +297,10 @@ export function SwitchRow({
       onPress={() => onChange(!value)}
       accessibilityRole="switch"
       accessibilityState={{ checked: value }}
-      style={styles.switchRow}>
+      style={[styles.switchRow, card && styles.switchRowCard]}>
       <View style={{ flex: 1, gap: 2 }}>
         <Text style={[styles.radioTitle, medium && { fontFamily: Fonts.medium }, { color: palette.text }]}>{label}</Text>
-        {detail ? <Text style={[styles.foldSub, { color: palette.textMuted, fontSize: 14 }]}>{detail}</Text> : null}
+        {detail ? <Text style={[styles.foldSub, { color: palette.textMuted }, !card && { fontSize: 14 }]}>{detail}</Text> : null}
       </View>
       <View style={[styles.track, { backgroundColor: value ? palette.teal : palette.borderStrong }]}>
         <View style={[styles.knob, { left: value ? 23 : 3 }]} />
@@ -507,6 +510,7 @@ const styles = StyleSheet.create({
   foldSub: { fontSize: 13, lineHeight: 18, fontFamily: Fonts.regular },
   foldBody: { paddingTop: 8, paddingHorizontal: 16, paddingBottom: 20, gap: 20 },
   switchRow: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 6 },
+  switchRowCard: { minHeight: 72, paddingVertical: 10, paddingLeft: 16, paddingRight: 14, gap: 13 },
   track: { width: 50, height: 30, borderRadius: 15 },
   knob: { position: 'absolute', top: 3, width: 24, height: 24, borderRadius: 12, backgroundColor: '#FFFFFF' },
   check: { width: 24, height: 24, borderRadius: 8, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },

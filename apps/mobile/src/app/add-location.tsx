@@ -680,7 +680,7 @@ export default function AddLocationScreen() {
                 onTime={setEndTime}
                 minimumDate={startDate ?? openedOn}
               />
-              <Text style={[s.note, { color: palette.textMuted }]}>
+              <Text style={[s.small, { marginTop: -3, color: palette.textMuted }]}>
                 {isPrivate ? t('redesign.whenOverPrivate') : t('redesign.whenOverPublic')}
               </Text>
               {dateError && <Text style={[s.note, { color: palette.dangerText }]}>{dateError}</Text>}
@@ -843,20 +843,25 @@ export default function AddLocationScreen() {
           {/* The host's two guest switches, asked here too so they need not
               go looking for them in Edit afterwards. */}
           {isPrivate && (
-            <View style={s.group}>
+            <View style={[s.group, { gap: 9 }]}>
               <Text style={[s.label, { color: palette.text }]}>{t('redesign.guests')}</Text>
-              <SwitchRow
-                label={t('redesign.guestsSeeOthers')}
-                detail={guestsSeeList ? t('redesign.guestsSeeOthersOn') : t('redesign.guestsSeeOthersOff')}
-                value={guestsSeeList}
-                onChange={setGuestsSeeList}
-              />
-              <SwitchRow
-                label={t('redesign.guestsCanInviteLabel')}
-                detail={guestsCanInvite ? t('redesign.guestsCanInviteOn') : t('redesign.guestsCanInviteOff')}
-                value={guestsCanInvite}
-                onChange={setGuestsCanInvite}
-              />
+              <View style={[s.switchCard, { backgroundColor: palette.surface }]}>
+                <SwitchRow
+                  card
+                  label={t('redesign.guestsSeeOthers')}
+                  detail={guestsSeeList ? t('redesign.guestsSeeOthersOn') : t('redesign.guestsSeeOthersOff')}
+                  value={guestsSeeList}
+                  onChange={setGuestsSeeList}
+                />
+                <View style={[s.cardDivider, { backgroundColor: palette.hairline }]} />
+                <SwitchRow
+                  card
+                  label={t('redesign.guestsCanInviteLabel')}
+                  detail={guestsCanInvite ? t('redesign.guestsCanInviteOn') : t('redesign.guestsCanInviteOff')}
+                  value={guestsCanInvite}
+                  onChange={setGuestsCanInvite}
+                />
+              </View>
             </View>
           )}
 
@@ -946,6 +951,8 @@ const s = StyleSheet.create({
   rulesText: { fontSize: 14, fontFamily: Fonts.medium },
   catRow: { minHeight: 52, borderTopWidth: 1, flexDirection: 'row', alignItems: 'center', gap: 12 },
   catDot: { width: 14, height: 14, borderRadius: 7 },
+  switchCard: { borderRadius: 17 },
+  cardDivider: { height: 1, marginHorizontal: 16 },
   catName: { flex: 1, fontSize: 16 },
   confirmation: { flex: 1, padding: 24, alignItems: 'center', justifyContent: 'center', gap: 14 },
   confirmTitle: { fontSize: 24, lineHeight: 30, fontFamily: Fonts.bold, textAlign: 'center' },

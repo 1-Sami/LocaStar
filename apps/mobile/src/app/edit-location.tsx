@@ -682,7 +682,7 @@ export default function EditLocationScreen() {
                 }}
                 minimumDate={startDate ?? undefined}
               />
-              <Text style={[s.note, { color: palette.textMuted }]}>
+              <Text style={[s.small, { marginTop: -3, color: palette.textMuted }]}>
                 {isPrivate ? t('redesign.whenOverPrivate') : t('redesign.whenOverPublic')}
               </Text>
               {dateError && <Text style={[s.note, { color: palette.dangerText }]}>{dateError}</Text>}
@@ -827,26 +827,31 @@ export default function EditLocationScreen() {
           {/* The host's two switches, moved here from the event's page (owner,
               2026-12-17: they took too much room there). */}
           {guestSettings && (
-            <View style={s.group}>
+            <View style={[s.group, { gap: 9 }]}>
               <Text style={[s.label, { color: palette.text }]}>{t('redesign.guests')}</Text>
-              <SwitchRow
-                label={t('redesign.guestsSeeOthers')}
-                detail={guestSettings.seeList ? t('redesign.guestsSeeOthersOn') : t('redesign.guestsSeeOthersOff')}
-                value={guestSettings.seeList}
-                onChange={(value) => {
-                  setGuestSettings((cur) => (cur ? { ...cur, seeList: value } : cur));
-                  clearSaved();
-                }}
-              />
-              <SwitchRow
-                label={t('redesign.guestsCanInviteLabel')}
-                detail={guestSettings.canInvite ? t('redesign.guestsCanInviteOn') : t('redesign.guestsCanInviteOff')}
-                value={guestSettings.canInvite}
-                onChange={(value) => {
-                  setGuestSettings((cur) => (cur ? { ...cur, canInvite: value } : cur));
-                  clearSaved();
-                }}
-              />
+              <View style={[s.switchCard, { backgroundColor: palette.surface }]}>
+                <SwitchRow
+                  card
+                  label={t('redesign.guestsSeeOthers')}
+                  detail={guestSettings.seeList ? t('redesign.guestsSeeOthersOn') : t('redesign.guestsSeeOthersOff')}
+                  value={guestSettings.seeList}
+                  onChange={(value) => {
+                    setGuestSettings((cur) => (cur ? { ...cur, seeList: value } : cur));
+                    clearSaved();
+                  }}
+                />
+                <View style={[s.cardDivider, { backgroundColor: palette.hairline }]} />
+                <SwitchRow
+                  card
+                  label={t('redesign.guestsCanInviteLabel')}
+                  detail={guestSettings.canInvite ? t('redesign.guestsCanInviteOn') : t('redesign.guestsCanInviteOff')}
+                  value={guestSettings.canInvite}
+                  onChange={(value) => {
+                    setGuestSettings((cur) => (cur ? { ...cur, canInvite: value } : cur));
+                    clearSaved();
+                  }}
+                />
+              </View>
             </View>
           )}
 
@@ -930,5 +935,7 @@ const s = StyleSheet.create({
   rulesText: { fontSize: 14, fontFamily: Fonts.medium },
   catRow: { minHeight: 52, borderTopWidth: 1, flexDirection: 'row', alignItems: 'center', gap: 12 },
   catDot: { width: 14, height: 14, borderRadius: 7 },
+  switchCard: { borderRadius: 17 },
+  cardDivider: { height: 1, marginHorizontal: 16 },
   catName: { flex: 1, fontSize: 16 },
 });
