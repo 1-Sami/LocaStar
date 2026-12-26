@@ -206,7 +206,9 @@ export default function FeedbackInboxScreen() {
     const mine = !isAdmin && f.doneAt === null && h === me;
     return (
       <View key={f.id} style={[styles.card, { backgroundColor: palette.surface }]}>
-        <Text style={[styles.kind, { color: palette.tealBright, paddingRight: isAdmin ? 40 : 0 }]}>{t(`feedback.category.${f.category}`)}</Text>
+        <View style={[styles.kindPill, { backgroundColor: '#12292B' }]}>
+          <Text style={[styles.kind, { color: '#57C3BE' }]}>{t(`feedback.category.${f.category}`)}</Text>
+        </View>
         {isAdmin && (
           <Pressable
             onPress={() => setMenuFor(f)}
@@ -221,7 +223,7 @@ export default function FeedbackInboxScreen() {
         <Text style={[styles.small, { color: palette.textMuted }]}>
           {t('redesign.fbVersionLine', { date: dateText(f.createdAt), version: f.appRelease, platform: platformName(f.platform) })}
         </Text>
-        <View style={[styles.statusBox, { borderTopColor: palette.hairline }]}>
+        <View style={styles.statusBox}>
           <Text style={[styles.status, { color: s.warn ? palette.accentText : palette.text }]}>{s.line}</Text>
           {s.sub ? <Text style={[styles.small, { color: palette.textMuted }]}>{s.sub}</Text> : null}
         </View>
@@ -231,6 +233,7 @@ export default function FeedbackInboxScreen() {
             {f.doneAt === null && (
               <View style={{ flex: 1 }}>
                 <SheetButton
+                  compact
                   tone="quiet"
                   label={f.assignedTo || f.audience === 'ambassadors' ? t('redesign.fbChangePerson') : t('redesign.fbChoosePerson')}
                   enabled={!busy}
@@ -240,6 +243,7 @@ export default function FeedbackInboxScreen() {
             )}
             <View style={{ flex: 1 }}>
               <SheetButton
+                  compact
                 tone={f.doneAt ? 'quiet' : 'primary'}
                 label={f.doneAt ? t('redesign.fbOpenAgain') : t('redesign.fbMarkDone')}
                 enabled={!busy}
@@ -250,6 +254,7 @@ export default function FeedbackInboxScreen() {
         )}
         {free && (
           <SheetButton
+                  compact
             label={t('redesign.fbTakeIt')}
             enabled={!busy}
             onPress={() =>
@@ -265,6 +270,7 @@ export default function FeedbackInboxScreen() {
             <View style={styles.buttons}>
               <View style={{ flex: 1 }}>
                 <SheetButton
+                  compact
                   tone="quiet"
                   label={t('redesign.fbSendToAdmin')}
                   enabled={!busy}
@@ -489,13 +495,14 @@ const styles = StyleSheet.create({
   empty: { alignItems: 'center', paddingVertical: 40, gap: 6 },
   emptyTitle: { fontSize: 18, lineHeight: 25, fontFamily: Fonts.bold },
   groupTitle: { fontSize: 13, fontFamily: Fonts.semibold, marginLeft: 4 },
-  card: { borderRadius: 18, padding: 15, gap: 8 },
-  kind: { fontSize: 13, fontFamily: Fonts.semibold },
+  card: { borderRadius: 18, paddingTop: 14, paddingHorizontal: 16, paddingBottom: 16, gap: 9 },
+  kindPill: { alignSelf: 'flex-start', paddingHorizontal: 11, borderRadius: 13 },
+  kind: { fontSize: 14, lineHeight: 26, fontFamily: Fonts.semibold },
   more: { position: 'absolute', right: 6, top: 5, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  message: { fontSize: 16, lineHeight: 23, fontFamily: Fonts.regular },
-  statusBox: { borderTopWidth: 1, paddingTop: 10, marginTop: 2, gap: 2 },
+  message: { fontSize: 16, lineHeight: 24, fontFamily: Fonts.regular },
+  statusBox: { gap: 2 },
   status: { fontSize: 15, fontFamily: Fonts.semibold },
-  buttons: { flexDirection: 'row', gap: 10, marginTop: 4 },
+  buttons: { flexDirection: 'row', gap: 9, marginTop: 3 },
   giveBack: { alignSelf: 'center', minHeight: 40, justifyContent: 'center', paddingHorizontal: 12 },
   link: { fontSize: 15, fontFamily: Fonts.semibold },
   personRow: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 66, paddingHorizontal: 4, borderTopWidth: 1 },

@@ -476,10 +476,11 @@ export default function AdminUsersScreen() {
                     isAdmin ? (
                       <View style={styles.buttons}>
                         <View style={{ flex: 1 }}>
-                          <SheetButton tone="quiet" label={t('redesign.doNotBan')} enabled={!busy} onPress={() => answerSuggestion(b, false)} />
+                          <SheetButton compact tone="quiet" label={t('redesign.doNotBan')} enabled={!busy} onPress={() => answerSuggestion(b, false)} />
                         </View>
                         <View style={{ flex: 1 }}>
                           <SheetButton
+                            compact
                             tone="danger"
                             label={suggestedDays(b) === null ? t('redesign.banForLife') : t('redesign.banForN', { count: suggestedDays(b)! })}
                             enabled={!busy}

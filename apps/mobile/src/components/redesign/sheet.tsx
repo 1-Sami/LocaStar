@@ -211,12 +211,15 @@ export function SheetButton({
   onPress,
   enabled = true,
   tone = 'primary',
+  compact,
 }: {
   label: string;
   onPress: () => void;
   enabled?: boolean;
   /** quiet: the grey second button, e.g. "Keep event" under a danger one. */
   tone?: 'primary' | 'danger' | 'quiet';
+  /** The 46 px pair of buttons inside a card (mockup: AdminFeedback, AdminBans). */
+  compact?: boolean;
 }) {
   const palette = usePalette();
   const bg = !enabled || tone === 'quiet' ? palette.surfaceMuted : tone === 'danger' ? palette.danger : palette.teal;
@@ -226,8 +229,8 @@ export function SheetButton({
       onPress={enabled ? onPress : undefined}
       accessibilityRole="button"
       accessibilityState={{ disabled: !enabled }}
-      style={[styles.button, { backgroundColor: bg }]}>
-      <Text style={[styles.buttonText, { color: fg }]}>{label}</Text>
+      style={[styles.button, compact && styles.buttonCompact, { backgroundColor: bg }]}>
+      <Text style={[styles.buttonText, compact && { fontSize: 15 }, { color: fg }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -326,6 +329,7 @@ const styles = StyleSheet.create({
   ring: { width: 22, height: 22, borderRadius: 11 },
   radioText: { fontSize: 16, fontFamily: Fonts.medium },
   button: { height: 52, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  buttonCompact: { height: 46, borderRadius: 13 },
   rowDetail: { fontSize: 13, lineHeight: 18, fontFamily: Fonts.regular, marginTop: 1 },
   buttonText: { fontSize: 16, fontFamily: Fonts.semibold },
   dialogBackdrop: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 28 },
