@@ -1231,7 +1231,8 @@ export default function LocationDetailScreen() {
                 style={s.verifiedLine}>
                 <VerifiedIcon color={palette.tealBright} />
                 <Text style={[s.verifiedText, { color: palette.tealBright }]}>
-                  {t('redesign.verified')} ·{' '}
+                  {/* Places say "Verified · Managed by"; events only "Arranged by" (mockup: PlaceOrg, EventOrg). */}
+                  {isActivity ? '' : `${t('redesign.verified')} · `}
                   <Text style={{ color: palette.text, fontFamily: Fonts.regular }}>
                     {t(isActivity ? 'redesign.arrangedBy' : 'redesign.managedBy', { organisation: location.organisation_name })}
                   </Text>
@@ -1251,11 +1252,12 @@ export default function LocationDetailScreen() {
 
             {!isPrivateEvent && (
               <View style={s.ratingLine}>
-                <StarRow rating={location.avg_rating} color={palette.accent} />
+                {/* No stars before the first review: five empty ones read as a bad rating (mockup: EventSoon). */}
+                {location.review_count > 0 ? <StarRow rating={location.avg_rating} color={palette.accent} /> : null}
                 <Text style={[s.infoText, { color: palette.textMuted }]}>
                   {location.review_count > 0
                     ? `${location.avg_rating.toFixed(1)} · ${t('redesign.reviewCount', { count: location.review_count })}`
-                    : t('redesign.noReviewsYet')}
+                    : t('redesign.notRatedYet')}
                 </Text>
               </View>
             )}
@@ -1290,7 +1292,13 @@ export default function LocationDetailScreen() {
                 </View>
               </View>
             ) : dateRange ? (
-              <View style={[s.eventBox, { borderColor: palette.warnBorder, backgroundColor: palette.warnBg }]}>
+              <View
+                style={[
+                  s.eventBox,
+                  // Two lines sit centred on the icon; a third pins it to the top (mockup: EventSoon vs Event).
+                  !(reviewUntil || (status?.phase === 'running' && daily && !oneDay)) && { alignItems: 'center' },
+                  { borderColor: palette.warnBorder, backgroundColor: palette.warnBg },
+                ]}>
                 <CalendarIcon color={palette.accentText} size={26} />
                 <View style={s.eventLines}>
                   {/* Before it starts the hours ride on the date line; once it
@@ -1442,9 +1450,9 @@ export default function LocationDetailScreen() {
                 {location.description}
               </Text>
               {descriptionTruncated && (
-                <Pressable onPress={() => setDescriptionExpanded((open) => !open)} hitSlop={8}>
+                <Pressable onPress={() => setDescriptionExpanded((open) => !open)} accessibilityRole="button" style={s.readMoreHit}>
                   <Text style={[s.readMore, { color: palette.tealBright }]}>
-                    {descriptionExpanded ? t('location.showLess') : t('location.readMore')}
+                    {descriptionExpanded ? t('redesign.readLess') : t('redesign.readMore')}
                   </Text>
                 </Pressable>
               )}
@@ -1533,7 +1541,7 @@ export default function LocationDetailScreen() {
                   <View style={s.summary}>
                     <View style={s.summaryLeft}>
                       <Text style={[s.summaryNumber, { color: palette.text }]}>{location.avg_rating.toFixed(1)}</Text>
-                      <StarRow rating={location.avg_rating} size={16} color={palette.accent} />
+                      <StarRow rating={location.avg_rating} size={18} color={palette.accent} />
                       <Text style={[s.summaryCount, { color: palette.textMuted }]}>
                         {t('redesign.reviewCount', { count: reviews.length })}
                       </Text>
@@ -1553,6 +1561,8 @@ export default function LocationDetailScreen() {
                       ))}
                     </View>
                   </View>
+                  {/* One review has no order to change (mockup: Event, with one). */}
+                  {reviews.length > 1 && (
                   <Pressable
                     onPress={() => setReviewSort(nextReviewSort())}
                     accessibilityRole="button"
@@ -1561,6 +1571,7 @@ export default function LocationDetailScreen() {
                     <SortIcon color={palette.text} />
                     <Text style={[s.sortText, { color: palette.text }]}>{reviewSortLabel}</Text>
                   </Pressable>
+                  )}
                   <View style={{ gap: 12 }}>
                     {sortedReviews.map((review) => (
                       <ReviewArticle
@@ -3029,7 +3040,8 @@ const s = StyleSheet.create({
   noticeText: { flex: 1, fontSize: 15, lineHeight: 21, fontFamily: Fonts.regular },
   card: { borderWidth: 1, borderRadius: 17, paddingVertical: 14, paddingHorizontal: 16, gap: 8 },
   description: { fontSize: 15, lineHeight: 22, fontFamily: Fonts.regular },
-  readMore: { fontSize: 14, fontFamily: Fonts.semibold },
+  readMoreHit: { alignSelf: 'flex-start', height: 38, marginTop: -6, marginBottom: -8, justifyContent: 'center' },
+  readMore: { fontSize: 15, fontFamily: Fonts.semibold },
   hoursCard: { borderWidth: 1, borderRadius: 17 },
   hoursHead: { minHeight: 56, paddingLeft: 16, paddingRight: 15, flexDirection: 'row', alignItems: 'center', gap: 11 },
   hoursTitle: { flex: 1, fontSize: 16, fontFamily: Fonts.semibold },

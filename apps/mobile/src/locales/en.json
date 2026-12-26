@@ -1909,7 +1909,9 @@
     "seeOnProfile": "See it on my profile",
     "warnAboutReview": "It is about your review of {{place}}.",
     "warnAboutPlace": "It is about {{place}}.",
-    "warnAboutList": "It is about your list {{place}}."
+    "warnAboutList": "It is about your list {{place}}.",
+    "readMore": "Read more",
+    "readLess": "Read less"
   },
   "badges": {
     "firstOnTheMap": {
