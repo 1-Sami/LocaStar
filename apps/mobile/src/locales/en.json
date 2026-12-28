@@ -772,7 +772,8 @@
     "legendRemovePhotoBody": " — take down the one picture and leave the rest alone.",
     "legendTitle": "What each action does",
     "searchLog": "Search the log",
-    "noLogMatch": "Nothing in the log matches that."
+    "noLogMatch": "Nothing in the log matches that.",
+    "dismissLocationBodyNoCreator": "The report is closed and “{{location}}” stays visible to everyone."
   },
   "authError": {
     "network": "Couldn’t reach LocaStar. Check your connection and try again.",

@@ -306,7 +306,11 @@ export default function AdminReportsScreen() {
       reportId: report.id,
       title: t('admin.dismissReportTitle'),
       consequence: withNoPoints(
-        t('admin.dismissLocationBody', { location: report.locationName, creator: report.locationCreatorName }),
+        // No creator (imported, or they left): nobody to "not tell", and the
+        // shared mapper's name for them is an English "Unknown".
+        report.locationCreatorId
+          ? t('admin.dismissLocationBody', { location: report.locationName, creator: report.locationCreatorName })
+          : t('admin.dismissLocationBodyNoCreator', { location: report.locationName }),
         report.reporterName
       ),
       noteLabel: t('admin.whyDismissing'),

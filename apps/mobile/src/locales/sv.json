@@ -772,7 +772,8 @@
     "legendRemovePhotoBody": " — ta ner den enda bilden och lämna resten orörd.",
     "legendTitle": "Vad varje åtgärd gör",
     "searchLog": "Sök i loggen",
-    "noLogMatch": "Inget i loggen matchar det."
+    "noLogMatch": "Inget i loggen matchar det.",
+    "dismissLocationBodyNoCreator": "Anmälan stängs och ”{{location}}” fortsätter synas för alla."
   },
   "authError": {
     "network": "Kunde inte nå LocaStar. Kontrollera din anslutning och försök igen.",
