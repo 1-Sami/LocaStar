@@ -668,7 +668,9 @@ export default function AdminReportsScreen() {
         id: r.id,
         why: r.reason,
         name: r.locationName,
-        type: t('redesign.addedByName', { name: r.locationCreatorName }),
+        // No creator: an imported place, or one whose creator left. The shared
+        // mapper's "Unknown" is English in both languages, so say nothing.
+        type: r.locationCreatorId ? t('redesign.addedByName', { name: r.locationCreatorName }) : '',
         text: r.details,
         by: `${t('redesign.reportedBy', { name: r.reporterName })} · ${when(r.createdAt)}`,
         hidden: r.locationStatus === 'flagged' || Boolean(r.photoId),

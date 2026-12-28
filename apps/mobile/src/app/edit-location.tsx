@@ -268,9 +268,10 @@ export default function EditLocationScreen() {
    * changed something: saving an untouched form would otherwise close the
    * report and pay the reporter for a correction that never happened.
    */
+  // Trimmed as the save trims them, so a stray space is not a correction.
   const formSignature = JSON.stringify([
-    name, description, addressLine1, addressLine2, pinCoords?.latitude, pinCoords?.longitude,
-    website, phone, email, hours, availableSummer, availableWinter, isFree,
+    name.trim(), description.trim(), addressLine1.trim(), addressLine2.trim(), pinCoords?.latitude, pinCoords?.longitude,
+    website.trim(), phone.trim(), email.trim(), hours, availableSummer, availableWinter, isFree,
     startDate?.getTime(), startTime, endDate?.getTime(), endTime, publishDate?.getTime(),
     temporarilyClosed, closedUntil?.getTime(), categoryIds, photoUris.length, guestSettings,
   ]);
@@ -604,7 +605,12 @@ export default function EditLocationScreen() {
   const moreSummary = moreOpen
     ? t('redesign.canSkipAll')
     : t(isPrivate ? 'redesign.moreSummaryPrivate' : isActivity ? 'redesign.moreSummaryEvent' : 'redesign.moreSummaryPlace');
-  const clearSaved = () => setSaved(false);
+  // Any edit also clears the last save's message ("Nothing is changed yet"
+  // would otherwise stay on screen while the moderator is fixing it).
+  const clearSaved = () => {
+    setSaved(false);
+    setError(null);
+  };
 
   return (
     <View style={[s.screen, { backgroundColor: palette.background }]}>
