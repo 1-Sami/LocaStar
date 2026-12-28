@@ -88,7 +88,7 @@ export const PRIVACY_POLICY: LegalDocument = {
       blocks: [
         {
           kind: "text",
-          text: "Locations and activities you add, your reviews, your username and profile picture, and any list you mark as public are visible to other people using LocaStar. Private activities and private lists are visible only to you and to anyone you share them with. If the host of a private activity chooses, the people invited can also see each other’s usernames. A co-host the host appoints can see everyone invited to that activity. If someone reports a private activity, or a photo or review on it, our moderators can see that activity, its photos and its reviews so they can handle the report. Your email address, your saved places and what you have liked are never shown to other users. Lists and reviews can show how many likes they have, but not who gave them.",
+          text: "Locations and activities you add, your reviews, your username and profile picture, and any list you mark as public are visible to other people using LocaStar. Private activities and private lists are visible only to you and to anyone you share them with. If the host of a private activity chooses, the people invited can also see each other’s usernames. A co-host the host appoints can see everyone invited to that activity. If someone reports a private activity, or a photo or review on it, our moderators can see that activity, its photos and its reviews so they can handle the report. In the app and on the website, other users cannot see your email address, your saved places or what you have liked. Lists and reviews can show how many likes they have, but not who gave them.",
         },
         {
           kind: "text",
