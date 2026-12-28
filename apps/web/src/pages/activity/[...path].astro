@@ -4,7 +4,6 @@ import {
   CITY_PAGE_MIN_PLACES,
   categoryName,
   citySlug,
-  fetchCategoryBySlug,
   fetchCategoryPlaces,
 } from '@locastar/shared';
 import SiteFooter from '../../components/SiteFooter.astro';
@@ -13,7 +12,7 @@ import Base from '../../layouts/Base.astro';
 import { useTranslations, localePath } from '../../i18n/ui';
 import { categoryColor, coverStyle, ratingLabel } from '../../lib/format';
 import { anonClient } from '../../lib/supabase';
-import { sharedAllCategories, sharedCategoryCityCounts, sharedCategoryCounts } from '../../lib/sharedData';
+import { sharedAllCategories, sharedCategoryBySlug, sharedCategoryCityCounts, sharedCategoryCounts } from '../../lib/sharedData';
 
 export const prerender = false;
 
@@ -33,7 +32,7 @@ const p = (href: string) => localePath(href, lang);
 
 let category;
 try {
-  category = slug ? await fetchCategoryBySlug(supabase, slug) : null;
+  category = slug ? await sharedCategoryBySlug(supabase, slug) : null;
 } catch (error) {
   // Same reasoning as the location page: a blip must not read as "gone".
   console.error('Failed to load category', slug, error);

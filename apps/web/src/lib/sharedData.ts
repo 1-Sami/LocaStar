@@ -2,7 +2,9 @@ import {
   fetchAllCategories,
   fetchCategoryCityCounts,
   fetchCategoryCounts,
+  fetchKommunSummaries,
   fetchLocationTotal,
+  type CategorySummary,
 } from '@locastar/shared';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
@@ -66,3 +68,21 @@ export const sharedAllCategories = (anon: SupabaseClient) =>
 
 export const sharedCategoryCityCounts = (anon: SupabaseClient, slug: string) =>
   cached(`category-city-counts/${encodeURIComponent(slug)}`, () => fetchCategoryCityCounts(anon, slug));
+
+/*
+ * Every kommun with its place count: 290 rows that every kommun page asked for
+ * afresh. On 2026-12-28 that was about 4,400 calls a day, nearly all of them
+ * crawlers, and at some 60 KB each it was the bulk of the data that took the
+ * project over its free egress quota (from 19 Dec, the day after the kommun
+ * pages went into the sitemap).
+ */
+export const sharedKommunSummaries = (anon: SupabaseClient) =>
+  cached('kommun-summaries', () => fetchKommunSummaries(anon));
+
+/*
+ * A category by its slug, from the cached list of all of them rather than a
+ * query of its own (another ~4,300 calls a day). Null when there is no such
+ * slug, as fetchCategoryBySlug did; matched exactly, as the database did.
+ */
+export const sharedCategoryBySlug = async (anon: SupabaseClient, slug: string): Promise<CategorySummary | null> =>
+  (await sharedAllCategories(anon)).find((c) => c.slug === slug) ?? null;

@@ -3,10 +3,8 @@ import {
   CITY_PAGE_MIN_PLACES,
   KOMMUN_PAGES_LIVE,
   KOMMUN_PAGE_MIN_PLACES,
-  fetchCategoryBySlug,
   fetchCategoryPlaces,
   fetchKommunCategoryCounts,
-  fetchKommunSummaries,
   fetchMostLikedPlaces,
   fetchNewestPlaces,
   fetchUpcomingEvents,
@@ -16,6 +14,7 @@ import {
   type UpcomingEvent,
 } from '@locastar/shared';
 
+import { sharedCategoryBySlug, sharedKommunSummaries } from './sharedData';
 import { anonClient } from './supabase';
 
 /*
@@ -67,7 +66,7 @@ export async function loadKommunPage(segments: string[], rawPage: string | null)
 
   let kommuner: KommunSummary[];
   try {
-    kommuner = await fetchKommunSummaries(supabase);
+    kommuner = await sharedKommunSummaries(supabase);
   } catch (error) {
     // A blip must not tell Google the page is gone.
     console.error('Failed to load kommuner', error);
@@ -112,7 +111,7 @@ export async function loadKommunPage(segments: string[], rawPage: string | null)
   if (!Number.isInteger(page) || page < 1) return { kind: 'notfound' };
 
   try {
-    const category = await fetchCategoryBySlug(supabase, categorySlug);
+    const category = await sharedCategoryBySlug(supabase, categorySlug);
     if (!category) return { kind: 'notfound' };
     const listing = await fetchCategoryPlaces(supabase, category.id, {
       kommunCode: kommun.code,
