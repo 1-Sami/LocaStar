@@ -1924,7 +1924,8 @@
     "dismissedToast": "Rapporten är avfärdad",
     "correctNothingChanged": "Inget är ändrat än. Rätta det som är fel och spara sedan.",
     "deleteOwnPhotoTitle": "Radera din bild?",
-    "deleteOwnPhotoBody": "Den tas bort från platsen för alla, och poängen för den försvinner också. Du kan inte ångra det."
+    "deleteOwnPhotoBody": "Den tas bort från platsen för alla, och poängen för den försvinner också. Du kan inte ångra det.",
+    "searchUsername": "Användarnamn"
   },
   "badges": {
     "firstOnTheMap": {

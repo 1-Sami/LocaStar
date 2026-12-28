@@ -430,12 +430,12 @@ export default function AdminUsersScreen() {
               <TextInput
                 value={query}
                 onChangeText={setQuery}
-                placeholder={t('redesign.searchUserOrEmail')}
+                placeholder={isAdmin ? t('redesign.searchUserOrEmail') : t('redesign.searchUsername')}
                 placeholderTextColor={palette.textMuted}
                 autoCapitalize="none"
                 autoCorrect={false}
                 returnKeyType="search"
-                accessibilityLabel={t('redesign.searchUserOrEmail')}
+                accessibilityLabel={isAdmin ? t('redesign.searchUserOrEmail') : t('redesign.searchUsername')}
                 style={[styles.searchInput, { color: palette.text }]}
               />
             </View>
