@@ -268,14 +268,14 @@ export const TERMS_OF_SERVICE_SV: LegalDocument = {
 export const DELETE_ACCOUNT_INFO_SV: LegalDocument = {
   slug: "delete-account",
   title: "Radera ditt konto",
-  lastUpdated: "10 augusti 2026",
+  lastUpdated: "28 december 2026",
   sections: [
     {
       title: "Radera ditt LocaStar-konto",
       blocks: [
         {
           kind: "text",
-          text: "Du kan radera ditt LocaStar-konto när som helst, i appen eller genom att mejla oss. Raderingen sker direkt och går inte att ångra.",
+          text: "Du kan radera ditt LocaStar-konto när som helst, i appen eller genom att mejla oss. Raderingen sker direkt och går inte att ångra. Vi mejlar dig efteråt, så att du kan kontakta oss om det inte var du.",
         },
       ],
     },
@@ -287,8 +287,8 @@ export const DELETE_ACCOUNT_INFO_SV: LegalDocument = {
           kind: "bullets",
           items: [
             "Öppna LocaStar och logga in.",
-            "Gå till din profil och sedan Inställningar.",
-            "Välj Radera konto och bekräfta med Radera mitt konto.",
+            "Gå till Profil, tryck på ditt namn högst upp och välj Inställningar.",
+            "Under Integritet väljer du Radera konto, sedan Radera mitt konto, och bekräftar.",
           ],
         },
         {
@@ -305,9 +305,11 @@ export const DELETE_ACCOUNT_INFO_SV: LegalDocument = {
           kind: "bullets",
           items: [
             "Ditt konto och din e-postadress.",
-            "Ditt användarnamn, visningsnamn och din profilbild.",
-            "Dina favoriter, sparade platser och listor.",
+            "Ditt användarnamn, din profilbild, dina poäng och märken.",
+            "Dina gillningar, bokmärken och listor.",
+            "Det du har delat med andra.",
             "Dina vänner och väntande vänförfrågningar.",
+            "Varningar och begränsningar på ditt konto.",
           ],
         },
       ],
@@ -325,6 +327,14 @@ export const DELETE_ACCOUNT_INFO_SV: LegalDocument = {
         },
         {
           kind: "text",
+          text: "Ett privat evenemang där du är värd lämnas över till medvärden, om det finns en. Finns ingen ställs evenemanget in och dina gäster får veta det.",
+        },
+        {
+          kind: "text",
+          text: "Rapporter du har skickat finns kvar utan ditt namn, så att de fortfarande kan hanteras. Moderatorernas uppgifter om beslut — hanterade rapporter och loggen över vad som beslutades — sparas i upp till två år och raderas sedan, så som integritetspolicyn beskriver.",
+        },
+        {
+          kind: "text",
           text: "Om du vill att något du lagt upp tas bort helt i stället för att kopplas bort, mejla {{support}} och berätta vilken recension, bild eller plats det gäller, så raderar vi det.",
         },
       ],
@@ -332,13 +342,20 @@ export const DELETE_ACCOUNT_INFO_SV: LegalDocument = {
     {
       title: "Radera vissa uppgifter utan att radera kontot",
       blocks: [
+        { kind: "text", text: "Du behöver inte radera ditt konto för att ta bort sådant du lagt upp. I appen kan du:" },
         {
-          kind: "text",
-          text: "Du behöver inte radera ditt konto för att ta bort sådant du lagt upp. I appen kan du radera enskilda recensioner, ta bort bilder du laddat upp och radera platser och aktiviteter du lagt till. Dina favoriter, sparade platser och listor kan tömmas när som helst utan att något annat påverkas.",
+          kind: "bullets",
+          items: [
+            "Radera en recension i dess ···-meny på platsens sida.",
+            "Radera en bild du lagt till på en plats i bildens ···-meny. En bild i din recension tar du bort när du redigerar recensionen.",
+            "Ta bort ditt namn från en plats du lagt till med Ta bort mitt namn. Platsen finns kvar, eftersom andra har nytta av den.",
+            "Ställa in ett evenemang där du är värd.",
+            "Ta bort gillningar och bokmärken, och tömma eller radera dina listor.",
+          ],
         },
         {
           kind: "text",
-          text: "För sådant du inte kan ta bort själv, mejla {{support}} och beskriv vad du vill få raderat.",
+          text: "För sådant du inte kan ta bort själv, till exempel en plats du lagt till, mejla {{support}} och beskriv vad du vill få raderat.",
         },
       ],
     },

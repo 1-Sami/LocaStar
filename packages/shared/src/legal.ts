@@ -285,14 +285,14 @@ export const TERMS_OF_SERVICE: LegalDocument = {
 export const DELETE_ACCOUNT_INFO: LegalDocument = {
   slug: "delete-account",
   title: "Deleting your account",
-  lastUpdated: "10 August 2026",
+  lastUpdated: "28 December 2026",
   sections: [
     {
       title: "Deleting your LocaStar account",
       blocks: [
         {
           kind: "text",
-          text: "You can delete your LocaStar account at any time, from inside the app or by emailing us. Deletion is immediate and cannot be undone.",
+          text: "You can delete your LocaStar account at any time, from inside the app or by emailing us. Deletion is immediate and cannot be undone. We email you afterwards, so you can contact us if it was not you.",
         },
       ],
     },
@@ -304,8 +304,8 @@ export const DELETE_ACCOUNT_INFO: LegalDocument = {
           kind: "bullets",
           items: [
             "Open LocaStar and sign in.",
-            "Go to your profile, then Settings.",
-            "Choose Delete account, then confirm with Delete my account.",
+            "Go to Profile, tap your name at the top, then Settings.",
+            "Under Privacy, choose Delete account, then Delete my account, and confirm.",
           ],
         },
         {
@@ -322,9 +322,11 @@ export const DELETE_ACCOUNT_INFO: LegalDocument = {
           kind: "bullets",
           items: [
             "Your account and email address.",
-            "Your username, display name and profile picture.",
-            "Your favourites, saved places and lists.",
+            "Your username, profile picture, points and badges.",
+            "Your likes, bookmarks and lists.",
+            "What you have shared with other people.",
             "Your friends and any pending friend requests.",
+            "Warnings and restrictions on your account.",
           ],
         },
       ],
@@ -342,6 +344,14 @@ export const DELETE_ACCOUNT_INFO: LegalDocument = {
         },
         {
           kind: "text",
+          text: "A private event you are hosting is handed to its co-host, if it has one. If it has none, the event is cancelled and your guests are told.",
+        },
+        {
+          kind: "text",
+          text: "Reports you sent stay, without your name, so that they can still be handled. Our moderators’ records of decisions — handled reports, and the log of what was decided — are kept for up to two years and then deleted, as the Privacy Policy describes.",
+        },
+        {
+          kind: "text",
           text: "If you want something you posted removed entirely rather than unlinked, email {{support}} and say which review, photo or place, and we will delete it.",
         },
       ],
@@ -349,13 +359,20 @@ export const DELETE_ACCOUNT_INFO: LegalDocument = {
     {
       title: "Deleting some data without deleting your account",
       blocks: [
+        { kind: "text", text: "You do not have to delete your account to remove things you have posted. In the app you can:" },
         {
-          kind: "text",
-          text: "You do not have to delete your account to remove things you have posted. Inside the app you can delete individual reviews from My reviews, remove photos you uploaded, and delete places and activities you added. Your favourites, saved places and lists can be emptied at any time without affecting anything else.",
+          kind: "bullets",
+          items: [
+            "Delete a review from its ··· menu on the place’s page.",
+            "Delete a photo you added to a place from the photo’s ··· menu. A photo on your review goes when you edit the review.",
+            "Take your name off a place you added with Remove my name. The place stays, because other people rely on it.",
+            "Cancel an event you are hosting.",
+            "Remove likes and bookmarks, and empty or delete your lists.",
+          ],
         },
         {
           kind: "text",
-          text: "For anything you cannot remove yourself, email {{support}} describing what you want deleted.",
+          text: "For anything you cannot remove yourself, such as a place you added, email {{support}} describing what you want deleted.",
         },
       ],
     },

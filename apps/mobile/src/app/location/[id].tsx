@@ -673,6 +673,13 @@ export default function LocationDetailScreen() {
     (isModerator && staffActsHere && Boolean(viewerPhoto?.photoId || viewerPhoto?.reviewPhotoId)) ||
     (orgPowers && Boolean(viewerPhoto?.photoId));
 
+  // Your own picture on a place, for anyone (owner, 2026-12-28; 0203). Not a
+  // review's photo: that goes by editing the review. Staff already have the
+  // row in their own section, so they are not offered it twice.
+  const canDeleteOwnPhoto =
+    !canDeleteCurrentPhoto &&
+    Boolean(session && viewerPhoto?.photoId && !viewerPhoto.removedAt && viewerPhoto.uploaderId === session.user.id);
+
   /** Whichever kind of photo the viewer is on, shaped for the RPC. */
   const currentPhotoRef = {
     locationPhotoId: viewerPhoto?.photoId ?? null,
@@ -691,11 +698,11 @@ export default function LocationDetailScreen() {
     session && viewerPhoto && viewerPhoto.uploaderId !== session.user.id
   );
 
-  const handleDeletePhoto = async () => {
+  const handleDeletePhoto = async (own = false) => {
     if (!viewerPhoto || !id) return;
     const confirmed = await confirmAsync(
-      t('location.deletePhotoTitle'),
-      t('location.deletePhotoBody'),
+      own ? t('redesign.deleteOwnPhotoTitle') : t('location.deletePhotoTitle'),
+      own ? t('redesign.deleteOwnPhotoBody') : t('location.deletePhotoBody'),
       t('common.delete')
     );
     if (!confirmed) return;
@@ -2187,7 +2194,7 @@ export default function LocationDetailScreen() {
               style={[s.viewerButton, { backgroundColor: palette.scrim }]}>
               <CloseIcon color="#FFFFFF" size={21} />
             </Pressable>
-            {viewerPhoto && (canPromoteCurrentPhoto || canReportCurrentPhoto || canDeleteCurrentPhoto) && (
+            {viewerPhoto && (canPromoteCurrentPhoto || canReportCurrentPhoto || canDeleteCurrentPhoto || canDeleteOwnPhoto) && (
               <Pressable
                 onPress={() => setPhotoMenuOpen(true)}
                 accessibilityRole="button"
@@ -2245,6 +2252,18 @@ export default function LocationDetailScreen() {
                 onPress={() => {
                   setPhotoMenuOpen(false);
                   void handleBlockPhotoUploader(viewerPhoto);
+                }}
+              />
+            )}
+            {canDeleteOwnPhoto && (
+              <SheetRow
+                first={!canPromoteCurrentPhoto}
+                danger
+                icon={<TrashIcon color={palette.dangerText} />}
+                label={t('redesign.deletePhoto')}
+                onPress={() => {
+                  setPhotoMenuOpen(false);
+                  void handleDeletePhoto(true);
                 }}
               />
             )}

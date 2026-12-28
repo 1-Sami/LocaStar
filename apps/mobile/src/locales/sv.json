@@ -1475,7 +1475,7 @@
     "staysPlaces": "Platser du har lagt till",
     "staysReviews": "Dina recensioner och bilder",
     "staysWhy": "Andra har nytta av dem, och ingen kan se att de kom från dig. Vill du att något också raderas, skriv till",
-    "deleteEmailNote": "Vi skickar en bekräftelse till din e-post, så att du kan kontakta oss om det inte var du.",
+    "deleteEmailNote": "Vi mejlar dig efteråt, så att du kan kontakta oss om det inte var du.",
     "deleteMyAccount": "Radera mitt konto",
     "deleteAccountQ": "Vill du radera ditt konto?",
     "cannotUndo": "Du kan inte ångra det här.",
@@ -1922,7 +1922,9 @@
     "photoRemovedToast": "Bilden är borttagen",
     "reviewRemovedToast": "Recensionen är borttagen",
     "dismissedToast": "Rapporten är avfärdad",
-    "correctNothingChanged": "Inget är ändrat än. Rätta det som är fel och spara sedan."
+    "correctNothingChanged": "Inget är ändrat än. Rätta det som är fel och spara sedan.",
+    "deleteOwnPhotoTitle": "Radera din bild?",
+    "deleteOwnPhotoBody": "Den tas bort från platsen för alla, och poängen för den försvinner också. Du kan inte ångra det."
   },
   "badges": {
     "firstOnTheMap": {
