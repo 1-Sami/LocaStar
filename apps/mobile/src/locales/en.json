@@ -1921,7 +1921,8 @@
     "warnedToast": "{{name}} has got a warning",
     "photoRemovedToast": "The photo is removed",
     "reviewRemovedToast": "The review is removed",
-    "dismissedToast": "The report is dismissed"
+    "dismissedToast": "The report is dismissed",
+    "correctNothingChanged": "Nothing is changed yet. Correct what is wrong, then save."
   },
   "badges": {
     "firstOnTheMap": {

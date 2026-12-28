@@ -1921,7 +1921,8 @@
     "warnedToast": "{{name}} har fått en varning",
     "photoRemovedToast": "Bilden är borttagen",
     "reviewRemovedToast": "Recensionen är borttagen",
-    "dismissedToast": "Rapporten är avfärdad"
+    "dismissedToast": "Rapporten är avfärdad",
+    "correctNothingChanged": "Inget är ändrat än. Rätta det som är fel och spara sedan."
   },
   "badges": {
     "firstOnTheMap": {

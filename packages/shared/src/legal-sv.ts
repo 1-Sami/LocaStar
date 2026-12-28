@@ -105,7 +105,7 @@ export const PRIVACY_POLICY_SV: LegalDocument = {
         },
         {
           kind: "text",
-          text: "Uppgifter om modereringsbeslut — till exempel en borttagen plats eller en avstängning — sparas i upp till två år, så att vi kan tillämpa reglerna på samma sätt och hantera överklaganden, även när ett konto är borta. En avstängning som fortfarande gäller sparas så länge den gäller.",
+          text: "Säkerhetsuppgifter — rapporter som har hanterats, varningar, avstängningar och loggen över moderatorernas åtgärder — sparas i upp till två år, så att vi kan tillämpa reglerna på samma sätt och hantera överklaganden, även när ett konto är borta. En avstängning som fortfarande gäller sparas så länge den gäller.",
         },
         {
           kind: "text",

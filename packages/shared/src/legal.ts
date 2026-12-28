@@ -122,7 +122,7 @@ export const PRIVACY_POLICY: LegalDocument = {
         },
         {
           kind: "text",
-          text: "Records of moderation decisions — such as a removed location or a ban — are kept for up to two years so we can enforce our rules consistently and handle appeals, even after an account is gone. A ban that is still in force is kept for as long as it lasts.",
+          text: "Safety records — reports once they have been handled, warnings, bans and the moderator action log — are kept for up to two years so we can enforce our rules consistently and handle appeals, even after an account is gone. A ban that is still in force is kept for as long as it lasts.",
         },
         {
           kind: "text",

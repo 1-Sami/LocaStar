@@ -19,7 +19,7 @@ import {
 } from '@locastar/shared';
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import * as Location from 'expo-location';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -262,6 +262,23 @@ export default function EditLocationScreen() {
     }, [id])
   );
 
+  /*
+   * Everything a save would write, as one string, and the same as it was
+   * when the form loaded. "Correct it" closes a report only when the save
+   * changed something: saving an untouched form would otherwise close the
+   * report and pay the reporter for a correction that never happened.
+   */
+  const formSignature = JSON.stringify([
+    name, description, addressLine1, addressLine2, pinCoords?.latitude, pinCoords?.longitude,
+    website, phone, email, hours, availableSummer, availableWinter, isFree,
+    startDate?.getTime(), startTime, endDate?.getTime(), endTime, publishDate?.getTime(),
+    temporarilyClosed, closedUntil?.getTime(), categoryIds, photoUris.length, guestSettings,
+  ]);
+  const loadedSignature = useRef<string | null>(null);
+  useEffect(() => {
+    if (!loading && !loadFailed && loadedSignature.current === null) loadedSignature.current = formSignature;
+  }, [loading, loadFailed, formSignature]);
+
   const pickedSlug = categories.find((c) => c.id === categoryIds[0])?.slug ?? null;
   const selectedCategoryLabel = categories
     .filter((c) => categoryIds.includes(c.id))
@@ -458,6 +475,10 @@ export default function EditLocationScreen() {
 
   const handleSave = async () => {
     if (!canSave) return;
+    if (fixReport && formSignature === loadedSignature.current) {
+      setError(t('redesign.correctNothingChanged'));
+      return;
+    }
     setSubmitting(true);
     setError(null);
     setSaved(false);
