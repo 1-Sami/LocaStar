@@ -2275,7 +2275,9 @@ export default function LocationDetailScreen() {
             )}
             {canDeleteCurrentPhoto && (
               <>
-                <SheetSection label={t('redesign.adminsAndAmbassadors')} />
+                {/* Organisation staff reach this too, on their own places; they
+                    are neither admins nor ambassadors. */}
+                <SheetSection label={isModerator ? t('redesign.adminsAndAmbassadors') : t('redesign.yourOrganisationSection')} />
                 {viewerPhoto?.removedAt ? (
                   // Only a moderator ever sees a trashed photo at all.
                   <SheetRow

@@ -1927,7 +1927,8 @@
     "deleteOwnPhotoTitle": "Delete your photo?",
     "deleteOwnPhotoBody": "It is taken off this place for everyone, and the points for it go too. You cannot undo this.",
     "searchUsername": "Username",
-    "nReportUpheld": "Thank you! We have dealt with what you reported. You got 5 points."
+    "nReportUpheld": "Thank you! We have dealt with what you reported. You got 5 points.",
+    "yourOrganisationSection": "Your organisation"
   },
   "badges": {
     "firstOnTheMap": {

@@ -93,8 +93,8 @@ const jsonLd = [
                   </div>
                 </div>
                 <span class="mono count">
-                  {list.itemCount} {list.itemCount === 1 ? 'PLACE' : 'PLACES'} · {list.likeCount}{' '}
-                  {list.likeCount === 1 ? 'LIKE' : 'LIKES'}
+                  {list.itemCount} {list.itemCount === 1 ? t('list.place_one') : t('list.place_other')} · {list.likeCount}{' '}
+                  {list.likeCount === 1 ? t('list.like_one') : t('list.like_other')}
                 </span>
               </a>
             );

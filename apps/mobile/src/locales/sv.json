@@ -1927,7 +1927,8 @@
     "deleteOwnPhotoTitle": "Radera din bild?",
     "deleteOwnPhotoBody": "Den tas bort från platsen för alla, och poängen för den försvinner också. Du kan inte ångra det.",
     "searchUsername": "Användarnamn",
-    "nReportUpheld": "Tack! Vi har tagit hand om det du rapporterade. Du fick 5 poäng."
+    "nReportUpheld": "Tack! Vi har tagit hand om det du rapporterade. Du fick 5 poäng.",
+    "yourOrganisationSection": "Din organisation"
   },
   "badges": {
     "firstOnTheMap": {
