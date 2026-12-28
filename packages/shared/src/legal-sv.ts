@@ -37,7 +37,7 @@ export const PRIVACY_POLICY_SV: LegalDocument = {
             "Kontouppgifter — din e-postadress och ditt lösenord. Lösenord hashas av vår autentiseringsleverantör och syns aldrig för oss.",
             "Profiluppgifter — användarnamn, visningsnamn och profilbild.",
             "Enhetens plats — används när du söker, för att hitta platser nära dig. Dina koordinater skickas till vår server för att göra sökningen och sparas inte efteråt.",
-            "Innehåll du skapar — platser och aktiviteter du lägger till (med adress, position på kartan och bilder), recensioner och betyg, bilder, listor, gillningar, sparade platser och vänkontakter.",
+            "Innehåll du skapar — platser och aktiviteter du lägger till (med adress, position på kartan och bilder), recensioner och betyg, bilder, listor, gilla-markeringar, sparade platser och vänkontakter.",
             "Säkerhetsuppgifter — rapporter du gör eller som gäller ditt innehåll, och varningar eller begränsningar på ditt konto, tillsammans med loggen över moderatorernas åtgärder.",
             "Tekniska felrapporter — om appen kraschar skickar den oss felet, vilken skärm det hände på, din appversion och din plattform. De innehåller inget som identifierar dig eller ditt konto, och de raderas efter 30 dagar.",
             "Feedback du skickar — om du använder Skicka feedback i appen får vi meddelandet du skriver, kategorin du väljer, din appversion och din plattform. Du behöver ett konto för att skicka det, men det är bara för att hålla borta spam: meddelandet sparas utan ditt konto, så vi kan inte se vem som skickade det och kan inte svara. Skriv därför inga personliga uppgifter i meddelandet.",
@@ -71,7 +71,7 @@ export const PRIVACY_POLICY_SV: LegalDocument = {
       blocks: [
         {
           kind: "text",
-          text: "Platser och aktiviteter du lägger till, dina recensioner, ditt användarnamn och din profilbild, och listor du gör offentliga syns för andra som använder LocaStar. Privata aktiviteter och privata listor syns bara för dig och för dem du delar dem med. Om värden för en privat aktivitet vill det kan de inbjudna också se varandras användarnamn. En medvärd som värden utser kan se alla som är inbjudna till aktiviteten. Om någon rapporterar en privat aktivitet, eller en bild eller recension på den, kan våra moderatorer se aktiviteten, dess bilder och recensioner för att kunna hantera rapporten. Din e-postadress, dina sparade platser och gillningar visas aldrig för andra användare.",
+          text: "Platser och aktiviteter du lägger till, dina recensioner, ditt användarnamn och din profilbild, och listor du gör offentliga syns för andra som använder LocaStar. Privata aktiviteter och privata listor syns bara för dig och för dem du delar dem med. Om värden för en privat aktivitet vill det kan de inbjudna också se varandras användarnamn. En medvärd som värden utser kan se alla som är inbjudna till aktiviteten. Om någon rapporterar en privat aktivitet, eller en bild eller recension på den, kan våra moderatorer se aktiviteten, dess bilder och recensioner för att kunna hantera rapporten. Din e-postadress, dina sparade platser och vad du har gillat visas aldrig för andra användare. Listor och recensioner kan visa hur många gilla-markeringar de har, men inte vem som har gett dem.",
         },
         {
           kind: "text",
@@ -93,7 +93,7 @@ export const PRIVACY_POLICY_SV: LegalDocument = {
       blocks: [
         {
           kind: "text",
-          text: "Vi sparar dina kontouppgifter så länge ditt konto finns. Om du raderar ditt konto raderar vi din profil, ditt användarnamn, din profilbild, dina sparade platser, gillningar, listor och vänkontakter.",
+          text: "Vi sparar dina kontouppgifter så länge ditt konto finns. Om du raderar ditt konto raderar vi din profil, ditt användarnamn, din profilbild, dina sparade platser, gilla-markeringar, listor och vänkontakter.",
         },
         {
           kind: "text",
@@ -306,7 +306,7 @@ export const DELETE_ACCOUNT_INFO_SV: LegalDocument = {
           items: [
             "Ditt konto och din e-postadress.",
             "Ditt användarnamn, din profilbild, dina poäng och märken.",
-            "Dina gillningar, bokmärken och listor.",
+            "Dina gilla-markeringar, bokmärken och listor.",
             "Det du har delat med andra.",
             "Dina vänner och väntande vänförfrågningar.",
             "Varningar och begränsningar på ditt konto.",
@@ -350,7 +350,7 @@ export const DELETE_ACCOUNT_INFO_SV: LegalDocument = {
             "Radera en bild du lagt till på en plats i bildens ···-meny. En bild i din recension tar du bort när du redigerar recensionen.",
             "Ta bort ditt namn från en plats du lagt till med Ta bort mitt namn. Platsen finns kvar, eftersom andra har nytta av den.",
             "Ställa in ett evenemang där du är värd.",
-            "Ta bort gillningar och bokmärken, och tömma eller radera dina listor.",
+            "Ta bort gilla-markeringar och bokmärken, och tömma eller radera dina listor.",
           ],
         },
         {
