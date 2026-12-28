@@ -91,6 +91,13 @@ export type ListLostNotificationPayload = { list_name: string | null };
 /** mark_report_fixed. */
 export type ReportFixedNotificationPayload = { location_id: string; location_name: string | null };
 
+/**
+ * credit_right_report (0205): a report ended in Remove or Warn and paid its
+ * points. One text for both, so it never says that somebody was warned. No
+ * place for a list report.
+ */
+export type ReportUpheldNotificationPayload = { location_id: string | null; location_name: string | null };
+
 /** clear_answered_claim_notes: an admin answered your claim. */
 export type ClaimAnsweredNotificationPayload = {
   location_id: string;
@@ -194,6 +201,13 @@ export type Notification =
       id: string;
       type: "report_fixed";
       payload: ReportFixedNotificationPayload;
+      readAt: string | null;
+      createdAt: string;
+    }
+  | {
+      id: string;
+      type: "report_upheld";
+      payload: ReportUpheldNotificationPayload;
       readAt: string | null;
       createdAt: string;
     }

@@ -336,6 +336,8 @@ const notificationLine = (n: (typeof notifications)[number]) => {
       return t('acct.noteListLost', { list: n.payload.list_name ?? t('acct.aList') });
     case 'report_fixed':
       return t('acct.noteReportFixed', { place: n.payload.location_name ?? t('acct.aPlace') });
+    case 'report_upheld':
+      return t('acct.noteReportUpheld');
     case 'claim_answered':
       return t(n.payload.approved ? 'acct.noteClaimYes' : 'acct.noteClaimNo', {
         place: n.payload.location_name ?? t('acct.aPlace'),

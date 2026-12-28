@@ -348,7 +348,7 @@ export const DELETE_ACCOUNT_INFO: LegalDocument = {
         },
         {
           kind: "text",
-          text: "Reports you sent stay, without your name, so that they can still be handled. Our moderators’ records of decisions — handled reports, and the log of what was decided — are kept for up to two years and then deleted, as the Privacy Policy describes.",
+          text: "Reports you sent stay, without your name, so that they can still be handled. Our moderators’ records of decisions — handled reports, and the log of what was decided — are kept for up to two years and then deleted, as the Privacy Policy describes. None of it is linked to your account any more.",
         },
         {
           kind: "text",

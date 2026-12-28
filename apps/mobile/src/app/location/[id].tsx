@@ -3,6 +3,7 @@ import {
   canManageOrganisation,
   deleteLocation,
   setPhotoRemoved,
+  deleteLocationPhoto,
   deleteReview,
   fetchLocationById,
   isAlwaysOpen,
@@ -707,7 +708,12 @@ export default function LocationDetailScreen() {
     );
     if (!confirmed) return;
     try {
-      await setPhotoRemoved(supabase, currentPhotoRef, true);
+      // Your own photo is deleted for good, file and all (owner, 2026-12-28):
+      // the delete-account page promises that what you delete is gone, so it
+      // does not go to the staff trash. Staff removals still do, so a wrong
+      // call can be undone.
+      if (own && viewerPhoto.photoId) await deleteLocationPhoto(supabase, viewerPhoto.photoId, viewerPhoto.storagePath);
+      else await setPhotoRemoved(supabase, currentPhotoRef, true);
       const refreshed = await fetchLocationPhotos(supabase, id, isModerator);
       setAllPhotos(refreshed);
       // Close the viewer if that was the last photo, otherwise stay put and

@@ -169,7 +169,7 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
     <form method="GET" class="search">
       <label class="mono search-label" for="q">{t('ppl.searchLabel')}</label>
       <div class="search-row">
-        <input id="q" type="search" name="q" value={query} placeholder={t('ppl.searchPlaceholder')} minlength={2} />
+        <input id="q" type="search" name="q" value={query} placeholder={t(isAdmin ? 'ppl.searchPlaceholder' : 'ppl.searchPlaceholderAmb')} minlength={2} />
         <button type="submit" class="btn">{t('ppl.search')}</button>
       </div>
     </form>

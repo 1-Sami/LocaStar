@@ -222,6 +222,8 @@ export default function NotificationsScreen() {
         return { text: line('redesign.nListLost', { list: n.payload.list_name ?? t('notifications.listSharedFallback') }), icon: 'list' };
       case 'report_fixed':
         return { text: line('redesign.nReportFixed', { place: n.payload.location_name ?? t('notifications.locationSharedFallback') }) };
+      case 'report_upheld':
+        return { text: line('redesign.nReportUpheld', {}), icon: n.payload.location_id ? undefined : 'bell' };
       case 'claim_answered':
         return {
           text: line(n.payload.approved ? 'redesign.nClaimYes' : 'redesign.nClaimNo', { place: n.payload.location_name ?? t('notifications.locationSharedFallback') }),

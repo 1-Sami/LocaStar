@@ -32,6 +32,8 @@ type Claim = {
     | 'event_handed_over'
     | 'list_lost'
     | 'report_fixed'
+    // 0205, behind the 'report_upheld_notice' flag.
+    | 'report_upheld'
     | 'claim_answered'
     | 'appeal_answered'
     | 'ban_suggestion_answered';
@@ -142,6 +144,12 @@ function textFor(claim: Claim): { title: string; body: string } {
         body: sv ? `Det du rapporterade om ${place} är rättat.` : `What you reported about ${place} is fixed.`,
       };
     }
+    case 'report_upheld':
+      // One text for Remove and Warn, so it never says somebody was warned.
+      return {
+        title: sv ? 'Tack!' : 'Thank you!',
+        body: sv ? 'Vi har tagit hand om det du rapporterade. Du fick 5 poäng.' : 'We have dealt with what you reported. You got 5 points.',
+      };
     case 'claim_answered': {
       const place = (claim.payload.location_name as string | undefined) ?? (sv ? 'platsen' : 'the place');
       const yes = claim.payload.approved === true;
@@ -205,6 +213,7 @@ function dataFor(claim: Claim): Record<string, unknown> {
     case 'list_lost':
     case 'appeal_answered':
     case 'ban_suggestion_answered':
+    case 'report_upheld':
       return { screen: 'notifications' };
     // The page still opens for 7 days after a cancellation (0194), and a
     // removed claim target simply shows "not found".

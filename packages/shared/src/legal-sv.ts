@@ -331,7 +331,7 @@ export const DELETE_ACCOUNT_INFO_SV: LegalDocument = {
         },
         {
           kind: "text",
-          text: "Rapporter du har skickat finns kvar utan ditt namn, så att de fortfarande kan hanteras. Moderatorernas uppgifter om beslut — hanterade rapporter och loggen över vad som beslutades — sparas i upp till två år och raderas sedan, så som integritetspolicyn beskriver.",
+          text: "Rapporter du har skickat finns kvar utan ditt namn, så att de fortfarande kan hanteras. Moderatorernas uppgifter om beslut — hanterade rapporter och loggen över vad som beslutades — sparas i upp till två år och raderas sedan, så som integritetspolicyn beskriver. Inget av det är kopplat till ditt konto längre.",
         },
         {
           kind: "text",

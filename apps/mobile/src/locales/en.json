@@ -1925,7 +1925,8 @@
     "correctNothingChanged": "Nothing is changed yet. Correct what is wrong, then save.",
     "deleteOwnPhotoTitle": "Delete your photo?",
     "deleteOwnPhotoBody": "It is taken off this place for everyone, and the points for it go too. You cannot undo this.",
-    "searchUsername": "Username"
+    "searchUsername": "Username",
+    "nReportUpheld": "Thank you! We have dealt with what you reported. You got 5 points."
   },
   "badges": {
     "firstOnTheMap": {
