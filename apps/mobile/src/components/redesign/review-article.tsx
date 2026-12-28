@@ -7,6 +7,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Seal } from '@/components/seal';
 import { Fonts } from '@/constants/design';
 import { usePalette } from '@/hooks/use-palette';
+import { SmallPhoto } from '@/components/small-photo';
 
 import { SvgXml } from 'react-native-svg';
 
@@ -155,7 +156,7 @@ export function ReviewArticle({ review, reply, organisationName, level, onToggle
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
           {review.photos.map((uri) => (
             <Pressable key={uri} onPress={() => onOpenPhoto(uri)} accessibilityRole="imagebutton" accessibilityLabel={t('redesign.reviewPhoto')}>
-              <Image source={{ uri }} style={styles.photo} contentFit="cover" />
+              <SmallPhoto uri={uri} style={styles.photo} contentFit="cover" />
             </Pressable>
           ))}
         </ScrollView>

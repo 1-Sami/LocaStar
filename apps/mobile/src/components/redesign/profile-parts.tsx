@@ -8,6 +8,7 @@ import Svg, { Path } from 'react-native-svg';
 import { Seal } from '@/components/seal';
 import { Fonts } from '@/constants/design';
 import { usePalette } from '@/hooks/use-palette';
+import { SmallPhoto } from '@/components/small-photo';
 
 import { StarIcon, StarOutlineIcon } from './icons';
 
@@ -95,7 +96,7 @@ export function GridCard({
     <View style={[styles.card, { backgroundColor: color }]}>
       <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={name} style={StyleSheet.absoluteFill}>
         {imageUrl ? (
-          <Image source={{ uri: imageUrl }} style={styles.cardImage} contentFit="cover" />
+          <SmallPhoto uri={imageUrl} style={styles.cardImage} contentFit="cover" />
         ) : (
           <View style={[styles.cardImage, { backgroundColor: 'rgba(0,0,0,0.2)' }]} />
         )}
@@ -156,12 +157,12 @@ export function StackListCard({
           <View style={[styles.stackMid, { backgroundColor: colors[1], borderColor: palette.background }]} />
           <View style={[styles.stackFront, { backgroundColor: colors[0] }]}>
             <View style={styles.mosaic}>
-              {main ? <Image source={{ uri: main }} style={{ flex: 1.5 }} contentFit="cover" /> : <View style={{ flex: 1.5, backgroundColor: 'rgba(0,0,0,0.25)' }} />}
+              {main ? <SmallPhoto uri={main} style={{ flex: 1.5 }} contentFit="cover" /> : <View style={{ flex: 1.5, backgroundColor: 'rgba(0,0,0,0.25)' }} />}
               {rest.length > 0 && (
                 <View style={styles.mosaicRow}>
                   {rest.slice(0, 2).map((src, i) =>
                     src ? (
-                      <Image key={i} source={{ uri: src }} style={{ flex: 1 }} contentFit="cover" />
+                      <SmallPhoto key={i} uri={src} style={{ flex: 1 }} contentFit="cover" />
                     ) : (
                       <View key={i} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.25)' }} />
                     )
@@ -228,7 +229,7 @@ export function RowCard({
     <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={name} style={[styles.row, { backgroundColor: color }]}>
       <View style={styles.rowImageBox}>
         {imageUrl ? (
-          <Image source={{ uri: imageUrl }} style={[StyleSheet.absoluteFill, dim && { opacity: 0.55 }]} contentFit="cover" />
+          <SmallPhoto uri={imageUrl} style={[StyleSheet.absoluteFill, dim && { opacity: 0.55 }]} contentFit="cover" />
         ) : (
           <View style={[StyleSheet.absoluteFill, { backgroundColor: 'rgba(0,0,0,0.25)' }]} />
         )}

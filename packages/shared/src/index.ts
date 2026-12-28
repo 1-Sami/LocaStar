@@ -34,6 +34,15 @@ export type {
 export { CategoryColors } from "./categoryColors";
 export { placeholderFocusY, placeholderImageUrl } from "./placeholderImages";
 export {
+  THUMB_MAX_EDGE,
+  THUMB_SUFFIX,
+  hasThumbnail,
+  isThumbnailPath,
+  thumbnailPath,
+  thumbnailUrl,
+  withThumbnails,
+} from "./thumbnails";
+export {
   EMPTY_COUNTS,
   LEVELS,
   POINTS,

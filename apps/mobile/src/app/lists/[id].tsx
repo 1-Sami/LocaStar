@@ -58,6 +58,7 @@ import { openDirections } from '@/lib/directions';
 import { useUserLocation } from '@/hooks/use-user-location';
 import { useSharedProfile } from '@/lib/profile-context';
 import { supabase } from '@/lib/supabase';
+import { SmallPhoto } from '@/components/small-photo';
 
 type Ask = 'delete' | 'private' | 'modDelete' | null;
 
@@ -275,11 +276,11 @@ export default function ListScreen() {
           ) : (
             <View style={[styles.hero, { backgroundColor: colour }]}>
               <View style={[styles.mosaic, { height: 142 + insets.top }]}>
-                {main ? <Image source={{ uri: main.imageUrl ?? undefined }} style={{ flex: 1.7 }} contentFit="cover" /> : <View style={{ flex: 1.7 }} />}
+                {main ? <SmallPhoto uri={main.imageUrl} style={{ flex: 1.7 }} contentFit="cover" /> : <View style={{ flex: 1.7 }} />}
                 {side.length > 0 && (
                   <View style={{ flex: 1, gap: 3 }}>
                     {side.map((p) => (
-                      <Image key={p.locationId} source={{ uri: p.imageUrl ?? undefined }} style={{ flex: 1 }} contentFit="cover" />
+                      <SmallPhoto key={p.locationId} uri={p.imageUrl} style={{ flex: 1 }} contentFit="cover" />
                     ))}
                   </View>
                 )}
@@ -431,7 +432,7 @@ export default function ListScreen() {
                     accessibilityRole="button"
                     accessibilityLabel={item.name}
                     style={[styles.row, { backgroundColor: tileColor(item.categorySlug ?? 'default'), opacity: off ? 0.45 : 1 }]}>
-                    <Image source={{ uri: item.imageUrl ?? undefined }} style={styles.rowImage} contentFit="cover" />
+                    <SmallPhoto uri={item.imageUrl} style={styles.rowImage} contentFit="cover" />
                     <View style={styles.rowText}>
                       <Text style={styles.rowName} numberOfLines={2}>
                         {item.name}

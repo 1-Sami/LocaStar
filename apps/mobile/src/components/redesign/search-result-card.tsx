@@ -1,4 +1,3 @@
-import { Image } from 'expo-image';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -9,6 +8,7 @@ import { openDirections } from '@/lib/directions';
 import { formatDistance } from '@/lib/distance';
 import { useThemeMode } from '@/lib/theme-mode-context';
 import type { CardLocation } from '@/types/location';
+import { SmallPhoto } from '@/components/small-photo';
 
 import { BookmarkIcon, DirectionsIcon, HeartIcon, StarIcon, StarOutlineIcon } from './icons';
 import { categoryTint, tileColor } from './place-tile';
@@ -54,7 +54,7 @@ export function SearchResultCard({ location, liked, bookmarked, onPress, onToggl
       <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={location.name} style={styles.press}>
         <View style={styles.photoBox}>
           {location.imageUrl ? (
-            <Image source={{ uri: location.imageUrl }} style={StyleSheet.absoluteFill} contentFit="cover" />
+            <SmallPhoto uri={location.imageUrl} style={StyleSheet.absoluteFill} contentFit="cover" />
           ) : (
             <View style={[StyleSheet.absoluteFill, { backgroundColor: tileColor(location.categorySlug) }]} />
           )}

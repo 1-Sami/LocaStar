@@ -1,5 +1,4 @@
 import { CategoryColors } from '@locastar/shared';
-import { Image } from 'expo-image';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -8,6 +7,7 @@ import { usePalette } from '@/hooks/use-palette';
 import { categoryLabel } from '@/lib/categories';
 import { formatDistance } from '@/lib/distance';
 import type { CardLocation } from '@/types/location';
+import { SmallPhoto } from '@/components/small-photo';
 
 import { BookmarkIcon, StarIcon } from './icons';
 
@@ -120,7 +120,7 @@ export function PlaceTile({ location, bookmarked, onPress, onToggleBookmark }: P
       <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={location.name} style={styles.press}>
         <View style={styles.photoBox}>
           {location.imageUrl ? (
-            <Image source={{ uri: location.imageUrl }} style={styles.photo} contentFit="cover" />
+            <SmallPhoto uri={location.imageUrl} style={styles.photo} contentFit="cover" />
           ) : (
             <View style={[styles.photo, { backgroundColor: 'rgba(0,0,0,0.25)' }]} />
           )}

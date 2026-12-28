@@ -1,5 +1,4 @@
 import { fetchPublicLists, setListLiked, type PublicList, type PublicListSort } from '@locastar/shared';
-import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
@@ -17,6 +16,7 @@ import { usePalette } from '@/hooks/use-palette';
 import { useAuth } from '@/lib/auth-context';
 import { useBlockedUsers } from '@/lib/blocked-users-context';
 import { supabase } from '@/lib/supabase';
+import { SmallPhoto } from '@/components/small-photo';
 
 // The mockup's list colours, picked by id so a list keeps its colour.
 const LIST_COLOURS: [string, string, string][] = [
@@ -115,7 +115,7 @@ export default function CommunityScreen() {
                         style={StyleSheet.absoluteFill}>
                         <View style={styles.mosaic}>
                           {main?.imageUrl ? (
-                            <Image source={{ uri: main.imageUrl }} style={{ flex: 1.6 }} contentFit="cover" />
+                            <SmallPhoto uri={main.imageUrl} style={{ flex: 1.6 }} contentFit="cover" />
                           ) : (
                             <View style={{ flex: 1.6, backgroundColor: 'rgba(0,0,0,0.2)' }} />
                           )}
@@ -123,7 +123,7 @@ export default function CommunityScreen() {
                             <View style={{ flex: 1, gap: 2 }}>
                               {side.map((p) =>
                                 p.imageUrl ? (
-                                  <Image key={p.locationId} source={{ uri: p.imageUrl }} style={{ flex: 1 }} contentFit="cover" />
+                                  <SmallPhoto key={p.locationId} uri={p.imageUrl} style={{ flex: 1 }} contentFit="cover" />
                                 ) : (
                                   <View key={p.locationId} style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.2)' }} />
                                 )

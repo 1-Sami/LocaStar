@@ -9,6 +9,7 @@ import { usePalette } from '@/hooks/use-palette';
 import { categoryLabel } from '@/lib/categories';
 import { formatDistance } from '@/lib/distance';
 import type { CardLocation } from '@/types/location';
+import { SmallPhoto } from '@/components/small-photo';
 
 import { BookmarkIcon, HeartIcon, PinIcon, StarIcon, TrophyIcon } from './icons';
 import { tileColor } from './place-tile';
@@ -148,7 +149,7 @@ export function ListShelfCard({ list, onPress }: { list: PublicList; onPress: ()
       <View style={styles.mosaic}>
         <View style={{ flex: 1.45 }}>
           {main?.imageUrl ? (
-            <Image source={{ uri: main.imageUrl }} style={styles.fill} contentFit="cover" />
+            <SmallPhoto uri={main.imageUrl} style={styles.fill} contentFit="cover" />
           ) : (
             <View style={[styles.fill, styles.noPhoto]} />
           )}
@@ -157,7 +158,7 @@ export function ListShelfCard({ list, onPress }: { list: PublicList; onPress: ()
           <View style={styles.mosaicRow}>
             {small.map((preview) =>
               preview.imageUrl ? (
-                <Image key={preview.locationId} source={{ uri: preview.imageUrl }} style={styles.mosaicSmall} contentFit="cover" />
+                <SmallPhoto key={preview.locationId} uri={preview.imageUrl} style={styles.mosaicSmall} contentFit="cover" />
               ) : (
                 <View key={preview.locationId} style={[styles.mosaicSmall, styles.noPhoto]} />
               )

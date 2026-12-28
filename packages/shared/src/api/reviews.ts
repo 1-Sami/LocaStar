@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { withThumbnails } from "../thumbnails";
 import { DELETED_ACCOUNT_NAME, markForRole, type PublicMark, type UserRole } from "./profile";
 
 export type Review = {
@@ -197,7 +198,7 @@ export async function deleteReviewPhoto(client: SupabaseClient, photo: ReviewPho
   if (error) throw error;
   // Best-effort storage cleanup — the row is what controls display, so an
   // orphaned object here shouldn't fail the user's save.
-  await client.storage.from("media").remove([photo.storagePath]);
+  await client.storage.from("media").remove(withThumbnails([photo.storagePath]));
 }
 
 export type ReviewReportInput = {

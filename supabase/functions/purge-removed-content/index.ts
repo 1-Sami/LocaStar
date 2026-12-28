@@ -15,6 +15,15 @@
 
 const RETENTION_NOTE = '30 days, enforced in expired_removed_content()';
 
+// Every photo has a small copy next to it (packages/shared/src/thumbnails.ts,
+// mirrored here because edge functions cannot import the shared package), and
+// it goes with the photo. make-thumbnails also deletes any small copy whose
+// photo is gone, so this is the first line, not the only one.
+const withThumbnails = (paths: string[]) =>
+  paths.flatMap((p) =>
+    p.startsWith('avatars/') || p.endsWith('.thumb.jpg') ? [p] : [p, p.replace(/\.[a-z0-9]+$/i, '') + '.thumb.jpg']
+  );
+
 type Expired = {
   kind: 'location' | 'review' | 'location_photo' | 'review_photo';
   row_id: string;
@@ -63,7 +72,7 @@ Deno.serve(async (req) => {
   if (due.length === 0) return json({ retention: RETENTION_NOTE, due: 0, objects: 0, rows: 0 }, 200);
 
   // Every path under everything due, including what would go by cascade.
-  const paths = [...new Set(due.flatMap((row) => row.storage_paths ?? []))].filter(Boolean);
+  const paths = [...new Set(withThumbnails(due.flatMap((row) => row.storage_paths ?? []).filter(Boolean)))];
 
   let objectsRemoved = 0;
   if (paths.length > 0) {

@@ -13,7 +13,6 @@ import {
   type UserWarning,
 } from '@locastar/shared';
 import { LinearGradient } from 'expo-linear-gradient';
-import { Image } from 'expo-image';
 import { Stack, useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState, type ReactElement } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
@@ -32,6 +31,7 @@ import { photoUrl } from '@/lib/location-adapters';
 import { useNotificationsBadge } from '@/lib/notifications-context';
 import { useSharedProfile } from '@/lib/profile-context';
 import { supabase } from '@/lib/supabase';
+import { SmallPhoto } from '@/components/small-photo';
 
 /*
  * Notifications (mockup: Notifications and its variants). One card each: the
@@ -389,7 +389,7 @@ export default function NotificationsScreen() {
                 <View key={n.id} style={[styles.card, { backgroundColor: palette.surface }]}>
                   <Pressable onPress={() => open(n)} accessibilityRole="button" style={styles.cardPress}>
                     {image && !icon ? (
-                      <Image source={{ uri: image }} style={styles.thumb} contentFit="cover" />
+                      <SmallPhoto uri={image} style={styles.thumb} contentFit="cover" />
                     ) : (
                       <View style={[styles.thumb, styles.thumbIcon, { backgroundColor: palette.surfaceMuted }]}>
                         {icon === 'list' ? (

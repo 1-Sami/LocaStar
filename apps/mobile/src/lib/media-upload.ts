@@ -2,6 +2,7 @@ import { File } from 'expo-file-system';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { Platform } from 'react-native';
+import { THUMB_MAX_EDGE, hasThumbnail, thumbnailPath } from '@locastar/shared';
 
 import { supabase } from '@/lib/supabase';
 
@@ -183,6 +184,23 @@ export async function uploadImageToMedia(path: string, uri: string): Promise<str
     .from('media')
     .upload(path, bytes, { contentType: 'image/jpeg', upsert: true });
   if (error) throw error;
+
+  // The small copy for lists and cards (packages/shared/src/thumbnails.ts).
+  // Best effort: until it exists the app shows the photo itself, and the
+  // nightly job makes any copy this misses, so a failure here costs nothing.
+  if (hasThumbnail(path) && Platform.OS !== 'web') {
+    try {
+      const small = await shrinkForUpload(upload, THUMB_MAX_EDGE);
+      const smallBytes = await readLocalImageBytes(small);
+      if (smallBytes.byteLength >= MIN_PLAUSIBLE_IMAGE_BYTES) {
+        await supabase.storage
+          .from('media')
+          .upload(thumbnailPath(path), smallBytes, { contentType: 'image/jpeg', upsert: true });
+      }
+    } catch (err) {
+      console.error('Could not save the small copy of the photo', err);
+    }
+  }
 
   const { data } = supabase.storage.from('media').getPublicUrl(path);
   return data.publicUrl;

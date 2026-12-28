@@ -128,11 +128,16 @@ try {
   $c = $counts -split '\|'
   $dumpMb = [math]::Round((Get-Item $dump).Length / 1MB, 1)
   $photoMb = [math]::Round(((Get-ChildItem $Photos -Recurse -File | Measure-Object Length -Sum).Sum) / 1MB, 1)
+  # Each photo has a 480 px small copy next to it (<name>.thumb.jpg, since
+  # 2026-12-29), so files and photos are no longer the same number.
+  $allNames = @($names | Where-Object { $_ })
+  $smallCount = @($allNames | Where-Object { $_ -like '*.thumb.jpg' }).Count
+  $photoCount = $allNames.Count - $smallCount
   $summary = @"
 LocaStar backup $stamp
 Database: db.dump, $dumpMb MB, $tables tables with data
   places $($c[0]), reviews $($c[1]), accounts $($c[2]), lists $($c[3])
-Photos: $ok of $(@($names | Where-Object { $_ }).Count) downloaded, $photoMb MB
+Photos: $photoCount photos and $smallCount small copies; $ok of $($allNames.Count) files downloaded, $photoMb MB
 Restore: pg_restore --no-owner --dbname=<new database> db.dump
 "@
   if ($failed.Count -gt 0) { $summary += "`nFAILED photos:`n  " + ($failed -join "`n  ") }
