@@ -54,7 +54,7 @@ export const PRIVACY_POLICY: LegalDocument = {
             "Account details — your email address and password. Passwords are hashed by our authentication provider and are never visible to us.",
             "Profile details — username, display name, and profile picture.",
             "Device location — used while you are searching to find places near you. Your coordinates are sent to our server to run that search and are not stored afterwards.",
-            "Content you create — locations and activities you add (including their address, map position and photos), reviews and ratings, photos, lists, saved places, and friend connections.",
+            "Content you create — locations and activities you add (including their address, map position and photos), reviews and ratings, photos, lists, likes, saved places, and friend connections.",
             "Safety records — reports you file or that concern your content, and any warnings or restrictions applied to your account, together with the moderator action log.",
             "Technical error reports — if the app fails, it sends us the error, the screen it happened on, your app version and your platform. These contain nothing that identifies you or your account, and they are deleted after 30 days.",
             "Feedback you send us — if you use Send feedback in the app, we receive the message you write, the category you choose, your app version and your platform. You need an account to send it, which is only there to keep out spam: the message is saved without your account, so we cannot tell who sent it and we cannot reply to it. Please do not put personal details in the message.",
@@ -88,7 +88,7 @@ export const PRIVACY_POLICY: LegalDocument = {
       blocks: [
         {
           kind: "text",
-          text: "Locations and activities you add, your reviews, your username and profile picture, and any list you mark as public are visible to other people using LocaStar. Private activities and private lists are visible only to you and to anyone you share them with. If the host of a private activity chooses, the people invited can also see each other’s usernames. A co-host the host appoints can see everyone invited to that activity. If someone reports a private activity, or a photo or review on it, our moderators can see that activity, its photos and its reviews so they can handle the report. Your email address, saved places and favourites are never shown to other users.",
+          text: "Locations and activities you add, your reviews, your username and profile picture, and any list you mark as public are visible to other people using LocaStar. Private activities and private lists are visible only to you and to anyone you share them with. If the host of a private activity chooses, the people invited can also see each other’s usernames. A co-host the host appoints can see everyone invited to that activity. If someone reports a private activity, or a photo or review on it, our moderators can see that activity, its photos and its reviews so they can handle the report. Your email address, saved places and likes are never shown to other users.",
         },
         {
           kind: "text",
@@ -110,7 +110,7 @@ export const PRIVACY_POLICY: LegalDocument = {
       blocks: [
         {
           kind: "text",
-          text: "We keep your account data for as long as your account exists. If you delete your account, we delete your profile, username, profile picture, saved places, favourites, lists and friend connections.",
+          text: "We keep your account data for as long as your account exists. If you delete your account, we delete your profile, username, profile picture, saved places, likes, lists and friend connections.",
         },
         {
           kind: "text",
@@ -122,7 +122,7 @@ export const PRIVACY_POLICY: LegalDocument = {
         },
         {
           kind: "text",
-          text: "Safety records — reports once they have been handled, warnings, bans and the moderator action log — are kept for up to two years so we can enforce our rules consistently and handle appeals, even after an account is gone. A ban that is still in force is kept for as long as it lasts.",
+          text: "Safety records — reports once they have been handled, warnings, bans and the moderator action log — are kept for up to two years so we can enforce our rules consistently and handle appeals. A ban that is still in force is kept for as long as it lasts. If you delete your account, your warnings and bans are deleted with it. Handled reports and the log stay for up to two years, but are no longer linked to your account.",
         },
         {
           kind: "text",

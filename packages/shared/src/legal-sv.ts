@@ -37,7 +37,7 @@ export const PRIVACY_POLICY_SV: LegalDocument = {
             "Kontouppgifter — din e-postadress och ditt lösenord. Lösenord hashas av vår autentiseringsleverantör och syns aldrig för oss.",
             "Profiluppgifter — användarnamn, visningsnamn och profilbild.",
             "Enhetens plats — används när du söker, för att hitta platser nära dig. Dina koordinater skickas till vår server för att göra sökningen och sparas inte efteråt.",
-            "Innehåll du skapar — platser och aktiviteter du lägger till (med adress, position på kartan och bilder), recensioner och betyg, bilder, listor, sparade platser och vänkontakter.",
+            "Innehåll du skapar — platser och aktiviteter du lägger till (med adress, position på kartan och bilder), recensioner och betyg, bilder, listor, gillningar, sparade platser och vänkontakter.",
             "Säkerhetsuppgifter — rapporter du gör eller som gäller ditt innehåll, och varningar eller begränsningar på ditt konto, tillsammans med loggen över moderatorernas åtgärder.",
             "Tekniska felrapporter — om appen kraschar skickar den oss felet, vilken skärm det hände på, din appversion och din plattform. De innehåller inget som identifierar dig eller ditt konto, och de raderas efter 30 dagar.",
             "Feedback du skickar — om du använder Skicka feedback i appen får vi meddelandet du skriver, kategorin du väljer, din appversion och din plattform. Du behöver ett konto för att skicka det, men det är bara för att hålla borta spam: meddelandet sparas utan ditt konto, så vi kan inte se vem som skickade det och kan inte svara. Skriv därför inga personliga uppgifter i meddelandet.",
@@ -71,7 +71,7 @@ export const PRIVACY_POLICY_SV: LegalDocument = {
       blocks: [
         {
           kind: "text",
-          text: "Platser och aktiviteter du lägger till, dina recensioner, ditt användarnamn och din profilbild, och listor du gör offentliga syns för andra som använder LocaStar. Privata aktiviteter och privata listor syns bara för dig och för dem du delar dem med. Om värden för en privat aktivitet vill det kan de inbjudna också se varandras användarnamn. En medvärd som värden utser kan se alla som är inbjudna till aktiviteten. Om någon rapporterar en privat aktivitet, eller en bild eller recension på den, kan våra moderatorer se aktiviteten, dess bilder och recensioner för att kunna hantera rapporten. Din e-postadress, dina sparade platser och favoriter visas aldrig för andra användare.",
+          text: "Platser och aktiviteter du lägger till, dina recensioner, ditt användarnamn och din profilbild, och listor du gör offentliga syns för andra som använder LocaStar. Privata aktiviteter och privata listor syns bara för dig och för dem du delar dem med. Om värden för en privat aktivitet vill det kan de inbjudna också se varandras användarnamn. En medvärd som värden utser kan se alla som är inbjudna till aktiviteten. Om någon rapporterar en privat aktivitet, eller en bild eller recension på den, kan våra moderatorer se aktiviteten, dess bilder och recensioner för att kunna hantera rapporten. Din e-postadress, dina sparade platser och gillningar visas aldrig för andra användare.",
         },
         {
           kind: "text",
@@ -93,7 +93,7 @@ export const PRIVACY_POLICY_SV: LegalDocument = {
       blocks: [
         {
           kind: "text",
-          text: "Vi sparar dina kontouppgifter så länge ditt konto finns. Om du raderar ditt konto raderar vi din profil, ditt användarnamn, din profilbild, dina sparade platser, favoriter, listor och vänkontakter.",
+          text: "Vi sparar dina kontouppgifter så länge ditt konto finns. Om du raderar ditt konto raderar vi din profil, ditt användarnamn, din profilbild, dina sparade platser, gillningar, listor och vänkontakter.",
         },
         {
           kind: "text",
@@ -105,7 +105,7 @@ export const PRIVACY_POLICY_SV: LegalDocument = {
         },
         {
           kind: "text",
-          text: "Säkerhetsuppgifter — rapporter som har hanterats, varningar, avstängningar och loggen över moderatorernas åtgärder — sparas i upp till två år, så att vi kan tillämpa reglerna på samma sätt och hantera överklaganden, även när ett konto är borta. En avstängning som fortfarande gäller sparas så länge den gäller.",
+          text: "Säkerhetsuppgifter — rapporter som har hanterats, varningar, avstängningar och loggen över moderatorernas åtgärder — sparas i upp till två år, så att vi kan tillämpa reglerna på samma sätt och hantera överklaganden. En avstängning som fortfarande gäller sparas så länge den gäller. Om du raderar ditt konto raderas dina varningar och avstängningar tillsammans med det. Hanterade rapporter och loggen finns kvar i upp till två år, men är inte längre kopplade till ditt konto.",
         },
         {
           kind: "text",
