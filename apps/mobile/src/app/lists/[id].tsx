@@ -351,9 +351,15 @@ export default function ListScreen() {
                     disabled={isOwner}
                     accessibilityRole={isOwner ? undefined : 'button'}
                     accessibilityState={{ selected: likes.likedByMe }}
+                    accessibilityLabel={t('redesign.likesCount', { count: likes.count })}
                     style={[styles.likePill, { backgroundColor: likes.likedByMe ? '#FFFFFF' : 'rgba(255,255,255,0.18)' }]}>
                     <HeartIcon color={likes.likedByMe ? '#C2335C' : '#FFFFFF'} filled={likes.likedByMe} size={18} />
-                    <Text style={[styles.statText, { color: likes.likedByMe ? colour : '#FFFFFF' }]}>{t('redesign.likesCount', { count: likes.count })}</Text>
+                    <Text style={[styles.statText, { color: likes.likedByMe ? colour : '#FFFFFF' }]}>
+                      {/* "12 gilla-markeringar" does not fit beside the other stats on a
+                         narrow phone, so Swedish shows the heart and the number
+                         (owner, 2026-12-28); the label still says it in full. */}
+                      {i18n.language === 'sv' ? String(likes.count) : t('redesign.likesCount', { count: likes.count })}
+                    </Text>
                   </Pressable>
                 </View>
               </View>

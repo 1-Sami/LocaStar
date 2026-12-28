@@ -1,5 +1,5 @@
 ---
-import { fetchCategoryCounts, fetchListItems, fetchListMeta } from '@locastar/shared';
+import { fetchCategoryCounts, fetchListItems, fetchListLikes, fetchListMeta } from '@locastar/shared';
 import SiteFooter from '../../components/SiteFooter.astro';
 import SiteHeader from '../../components/SiteHeader.astro';
 import Base from '../../layouts/Base.astro';
@@ -61,17 +61,10 @@ const [items, likes, categories] = await Promise.all([
     console.error('Failed to load list items', id, error);
     return [];
   }),
-  /*
-   * fetchListMeta does not carry a like count and the design shows one.
-   *
-   * Wrapped in Promise.resolve because a supabase query builder is a thenable
-   * rather than a real Promise — it has .then but no .catch, so the .catch that
-   * used to sit here was never going to run.
-   */
-  Promise.resolve(
-    supabase.from('list_likes').select('*', { count: 'exact', head: true }).eq('list_id', id!)
-  )
-    .then((r) => r.count ?? 0)
+  // fetchListMeta does not carry a like count and the design shows one.
+  // Counted by list_like_summary (0207): the like rows say who liked it.
+  fetchListLikes(supabase, id!, null)
+    .then((r) => r.count)
     .catch(() => 0),
   // Item rows carry a category slug but not its name.
   fetchCategoryCounts(supabase).catch((): Awaited<ReturnType<typeof fetchCategoryCounts>> => []),

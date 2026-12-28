@@ -143,15 +143,15 @@ async function fetchLikeInfo(
   listIds: string[],
   userId: string
 ): Promise<Map<string, { count: number; likedByMe: boolean }>> {
-  const { data, error } = await client.from("list_likes").select("list_id, user_id").in("list_id", listIds);
-  if (error) throw error;
-
+  // Counts from list_like_summary (0207), not the like rows, which say who
+  // liked what. The function knows the caller, so userId is no longer needed.
+  void userId;
   const byList = new Map<string, { count: number; likedByMe: boolean }>();
-  for (const row of (data ?? []) as { list_id: string; user_id: string }[]) {
-    const existing = byList.get(row.list_id) ?? { count: 0, likedByMe: false };
-    existing.count += 1;
-    if (row.user_id === userId) existing.likedByMe = true;
-    byList.set(row.list_id, existing);
+  if (listIds.length === 0) return byList;
+  const { data, error } = await client.rpc("list_like_summary", { p_list_ids: listIds });
+  if (error) throw error;
+  for (const row of (data ?? []) as { list_id: string; likes: number; liked_by_me: boolean }[]) {
+    byList.set(row.list_id, { count: row.likes, likedByMe: row.liked_by_me });
   }
   return byList;
 }
@@ -734,10 +734,11 @@ export async function fetchListLikes(
   listId: string,
   viewerId: string | null
 ): Promise<{ count: number; likedByMe: boolean }> {
-  const { data, error } = await client.from("list_likes").select("user_id").eq("list_id", listId);
+  // See fetchLikeInfo: counted by list_like_summary (0207).
+  const { data, error } = await client.rpc("list_like_summary", { p_list_ids: [listId] });
   if (error) throw error;
-  const rows = (data ?? []) as { user_id: string }[];
-  return { count: rows.length, likedByMe: viewerId !== null && rows.some((r) => r.user_id === viewerId) };
+  const row = ((data ?? []) as { likes: number; liked_by_me: boolean }[])[0];
+  return { count: row?.likes ?? 0, likedByMe: viewerId !== null && Boolean(row?.liked_by_me) };
 }
 
 /**

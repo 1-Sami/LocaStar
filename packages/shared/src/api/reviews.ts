@@ -29,7 +29,6 @@ type ReviewRow = {
   body: string | null;
   created_at: string;
   profiles: { username: string | null; display_name: string | null; avatar_url: string | null; role: UserRole | null; featured_badges: string[] | null } | null;
-  review_likes: { count: number }[];
   review_photos: { storage_path: string; hidden_at: string | null; removed_at: string | null }[];
 };
 
@@ -41,7 +40,7 @@ export async function fetchReviews(
   const { data, error } = await client
     .from("reviews")
     .select(
-      "id, user_id, rating, title, body, created_at, profiles(username, display_name, avatar_url, role, featured_badges), review_likes(count), review_photos(storage_path, hidden_at, removed_at)"
+      "id, user_id, rating, title, body, created_at, profiles(username, display_name, avatar_url, role, featured_badges), review_photos(storage_path, hidden_at, removed_at)"
     )
     .eq("location_id", locationId)
     .eq("status", "visible")
@@ -49,6 +48,20 @@ export async function fetchReviews(
   if (error) throw error;
 
   const rows = (data ?? []) as unknown as ReviewRow[];
+
+  /*
+   * Counts from review_like_counts (0207), not from the like rows: the rows
+   * say who liked what, and are to be readable only by whoever gave the like.
+   * Your own likes are still read directly, and stay readable.
+   */
+  const likeCounts = new Map<string, number>();
+  if (rows.length > 0) {
+    const { data: counts, error: countError } = await client.rpc("review_like_counts", {
+      p_review_ids: rows.map((row) => row.id),
+    });
+    if (countError) throw countError;
+    for (const c of (counts ?? []) as { review_id: string; likes: number }[]) likeCounts.set(c.review_id, c.likes);
+  }
 
   let likedReviewIds = new Set<string>();
   if (currentUserId && rows.length > 0) {
@@ -84,7 +97,7 @@ export async function fetchReviews(
     author_avatar_url: row.profiles?.avatar_url ?? null,
     author_mark: markForRole(row.profiles?.role),
     author_badges: row.profiles?.featured_badges ?? [],
-    likeCount: row.review_likes?.[0]?.count ?? 0,
+    likeCount: likeCounts.get(row.id) ?? 0,
     likedByMe: likedReviewIds.has(row.id),
     /*
      * A photo on hold or in the trash is not one of this review's photos any
