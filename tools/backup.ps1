@@ -6,6 +6,9 @@
   photos people have added. Run it once a month (the reminder email says
   when). Takes a minute or two.
 
+  Only the two newest backups are kept: once a new one is complete and
+  checked, older dated folders are deleted (owner, 2026-12-29).
+
   Run from PowerShell:
       powershell -ExecutionPolicy Bypass -File tools\backup.ps1
 
@@ -34,6 +37,20 @@ $ErrorActionPreference = 'Stop'
 $Project = 'qjhyxbfdmkegpjetnpbo'
 $Root = Join-Path $HOME 'LocaStar-backups'
 $Saved = Join-Path $Root 'connection.txt'
+
+# ---- keeping only the newest ----------------------------------------------------
+# Only folders named like a date (2026-12-29) are ever considered; anything
+# else under the backups folder, connection.txt included, is left alone.
+function Remove-OldBackups([string]$Root, [int]$Keep = 2) {
+  $dated = Get-ChildItem -Path $Root -Directory |
+    Where-Object { $_.Name -match '^\d{4}-\d{2}-\d{2}$' } |
+    Sort-Object Name -Descending
+  $old = @($dated | Select-Object -Skip $Keep)
+  foreach ($folder in $old) {
+    Remove-Item -Path $folder.FullName -Recurse -Force
+    Write-Host "Deleted the old backup $($folder.Name) (only the $Keep newest are kept)."
+  }
+}
 
 # ---- tools --------------------------------------------------------------------
 function Find-Tool($name) {
@@ -123,6 +140,19 @@ Restore: pg_restore --no-owner --dbname=<new database> db.dump
   Write-Host "`n$summary"
   Write-Host "`nSaved to $Dest"
   if ($failed.Count -gt 0) { Write-Warning "$($failed.Count) photo(s) failed. Run the script again to retry." }
+
+  # ---- keep the two newest --------------------------------------------------------
+  # The privacy policy says backups are kept only a short time, so that what a
+  # deleted account left behind does not live on in old copies (owner,
+  # 2026-12-29). Older backups go only after this one is complete and checked:
+  # a readable dump with tables in it, and every photo downloaded. Anything
+  # less and nothing is deleted.
+  $complete = (Test-Path $dump) -and ((Get-Item $dump).Length -gt 0) -and ($tables -gt 0) -and ($failed.Count -eq 0)
+  if ($complete) {
+    Remove-OldBackups -Root $Root -Keep 2
+  } else {
+    Write-Warning 'This backup is not complete, so no older backup was deleted.'
+  }
 }
 finally {
   # The password leaves memory when the script ends, whatever happened above.
