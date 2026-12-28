@@ -10,6 +10,7 @@ import {
   fetchCategories,
   fetchLocationById,
   fetchLocationCategoryIds,
+  markReportFixed,
   setLocationCategories,
   updateLocation,
   type Category,
@@ -37,6 +38,7 @@ import { usePalette } from '@/hooks/use-palette';
 import { startOfLocalDay } from '@/lib/activity-dates';
 import { formatCityLine, formatStreetLine, resolveCity } from '@/lib/address-format';
 import { useAuth } from '@/lib/auth-context';
+import { leaveCorrectedToast } from '@/lib/corrected-toast';
 import { categoryLabel } from '@/lib/categories';
 import { locationPhotoPath } from '@/lib/media-path';
 import { uploadImageToMedia } from '@/lib/media-upload';
@@ -55,7 +57,8 @@ const localDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).pad
 
 export default function EditLocationScreen() {
   const { t, i18n } = useTranslation();
-  const { id } = useLocalSearchParams<{ id: string }>();
+  // fixReport: opened from "Correct it" on a report; saving closes it (admin-reports).
+  const { id, fixReport, toast } = useLocalSearchParams<{ id: string; fixReport?: string; toast?: string }>();
   const router = useRouter();
   const palette = usePalette();
   const { resolvedScheme } = useThemeMode();
@@ -517,6 +520,20 @@ export default function EditLocationScreen() {
         // second save that would add them all again.
         setPhotoUris([]);
         uploadedPhotoCount.current = 0;
+      }
+
+      if (fixReport) {
+        // After the place is saved, never before: a report closed by a save
+        // that failed would pay for a correction that did not happen.
+        try {
+          await markReportFixed(supabase, fixReport, null);
+        } catch {
+          setError(t('redesign.savedReportNotClosed'));
+          return;
+        }
+        if (toast) leaveCorrectedToast(toast);
+        router.back();
+        return;
       }
 
       setSaved(true);

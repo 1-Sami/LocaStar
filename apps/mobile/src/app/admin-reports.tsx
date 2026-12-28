@@ -20,7 +20,6 @@ import {
   updateReviewStatus,
   verifyLocationOwner,
   placeholderImageUrl,
-  markReportFixed,
   removeList,
   removeLocationWithReason,
   restoreLocation,
@@ -46,6 +45,7 @@ import { Toast } from '@/components/redesign/toast';
 import { Fonts } from '@/constants/design';
 import { usePalette } from '@/hooks/use-palette';
 import { useAuth } from '@/lib/auth-context';
+import { takeCorrectedToast } from '@/lib/corrected-toast';
 import { supabase } from '@/lib/supabase';
 
 /*
@@ -152,6 +152,25 @@ export default function AdminReportsScreen() {
   // Business claims are admin-only in RLS, so superusers must not be offered
   // that tab — they'd see an empty list and their actions would silently fail.
   const [isAdmin, setIsAdmin] = useState(false);
+  const [myName, setMyName] = useState<string | null>(null);
+
+  /*
+   * Whether the reporter gets points, as credit_right_report (0201) decides
+   * it: not for reporting something they added themselves, not for a report
+   * the moderator handles themselves, and not when the reporter's account is
+   * gone. Compared by username because that is what a report row carries; who
+   * resolved a report is not readable (0187). The database is what pays, so
+   * a wrong guess here only misstates a sentence.
+   */
+  const pays = (reporter: string, author: string | null | undefined) =>
+    reporter !== 'Anonymous' && reporter !== myName && reporter !== author;
+  const withPoints = (text: string, reporter: string, author: string | null | undefined, key: string) =>
+    pays(reporter, author) ? `${text} ${t(key, { name: reporter })}` : text;
+  // Toasts end without a full stop, so the points join as a second sentence.
+  const toastWithPoints = (text: string, reporter: string, author: string | null | undefined) =>
+    pays(reporter, author) ? `${text}. ${t('redesign.toastGetsPoints', { name: reporter })}` : text;
+  const withNoPoints = (text: string, reporter: string) =>
+    reporter !== 'Anonymous' ? `${text} ${t('redesign.getsNoPoints', { name: reporter })}` : text;
 
   const [pending, setPendingRaw] = useState<PendingDecision | null>(null);
   // Every decision starts with an empty reason.
@@ -184,9 +203,16 @@ export default function AdminReportsScreen() {
     setLoading(true);
     if (session) {
       fetchProfile(supabase, session.user.id)
-        .then((profile) => setIsAdmin(profile.role === 'admin'))
+        .then((profile) => {
+          setIsAdmin(profile.role === 'admin');
+          setMyName(profile.username);
+        })
         .catch(() => setIsAdmin(false));
     }
+    // Said here because the place was corrected on the edit screen, which
+    // closed the report and came back (see correctLocation).
+    const corrected = takeCorrectedToast();
+    if (corrected) setToast(corrected);
     Promise.all([
       fetchOpenLocationReports(supabase),
       fetchHandledLocationReports(supabase),
@@ -237,19 +263,22 @@ export default function AdminReportsScreen() {
 
   /* ---------------------------------------------------- location reports --- */
 
-  const askFixLocation = (report: LocationReport) =>
-    setPending({
-      reportId: report.id,
-      title: t('redesign.isItFixed'),
-      consequence: t('redesign.isItFixedBody', { name: report.reporterName }),
-      noteLabel: t('redesign.whatDidYouChange'),
-      placeholder: t('redesign.whatDidYouChangeExample'),
-      confirmLabel: t('redesign.markAsFixed'),
-      destructive: false,
-      toast: t('redesign.fixedToast', { name: report.reporterName }),
-      // The reporter gets a notification and the points (mark_report_fixed, 0192).
-      run: async (note) => {
-        await markReportFixed(supabase, report.id, note || null);
+  /*
+   * "Correct it" opens the place's edit form, and saving it closes the report
+   * (mark_report_fixed, from edit-location). It used to be a dialog asking
+   * whether it was fixed after the moderator had gone and fixed it, which let
+   * a report be marked fixed with nothing changed. The reporter is told, and
+   * gets the points (0201).
+   */
+  const correctLocation = (report: LocationReport) =>
+    router.push({
+      pathname: '/edit-location',
+      params: {
+        id: report.locationId,
+        fixReport: report.id,
+        toast: pays(report.reporterName, report.locationCreatorName)
+          ? t('redesign.correctedToast', { name: report.reporterName })
+          : t('redesign.correctedToastNoPoints'),
       },
     });
 
@@ -257,12 +286,15 @@ export default function AdminReportsScreen() {
     setPending({
       reportId: report.id,
       title: t('redesign.removeListQ'),
-      consequence: isAdmin ? t('redesign.removeListBodyAdmin') : t('redesign.removeListBodyAmb'),
+      consequence: withPoints(
+        isAdmin ? t('redesign.removeListBodyAdmin') : t('redesign.removeListBodyAmb'),
+        report.reporterName, report.ownerName, 'redesign.getsPointsForHelp'
+      ),
       noteLabel: t('redesign.whyQ'),
       placeholder: t('redesign.breaksRulesExample'),
       confirmLabel: t('redesign.removeListAction'),
       destructive: true,
-      toast: t('redesign.listRemovedToast'),
+      toast: toastWithPoints(t('redesign.listRemovedToast'), report.reporterName, report.ownerName),
       // remove_list hides it, tells those who saved it, and closes its reports.
       run: async (note) => {
         await removeList(supabase, report.listId, note || null);
@@ -273,13 +305,14 @@ export default function AdminReportsScreen() {
     setPending({
       reportId: report.id,
       title: t('admin.dismissReportTitle'),
-      consequence: t('admin.dismissLocationBody', {
-        location: report.locationName,
-        creator: report.locationCreatorName,
-      }),
+      consequence: withNoPoints(
+        t('admin.dismissLocationBody', { location: report.locationName, creator: report.locationCreatorName }),
+        report.reporterName
+      ),
       noteLabel: t('admin.whyDismissing'),
       confirmLabel: t('admin.dismissReport'),
       destructive: false,
+      toast: t('redesign.dismissedToast'),
       run: async (note) => {
         if (!session) return;
         if (report.photoId) {
@@ -298,10 +331,14 @@ export default function AdminReportsScreen() {
     setPending({
       reportId: report.id,
       title: t('admin.warnPerson', { name: report.locationCreatorName }),
-      consequence: t('admin.warnLocationBody', { location: report.locationName }),
+      consequence: withPoints(
+        t('admin.warnLocationBody', { location: report.locationName }),
+        report.reporterName, report.locationCreatorName, 'redesign.getsPointsForHelp'
+      ),
       noteLabel: t('admin.warningNote'),
       confirmLabel: t('admin.sendWarning'),
       destructive: false,
+      toast: toastWithPoints(t('redesign.warnedToast', { name: report.locationCreatorName }), report.reporterName, report.locationCreatorName),
       run: async (note) => {
         if (!session || !report.locationCreatorId) return;
         await issueWarning(supabase, {
@@ -389,10 +426,14 @@ export default function AdminReportsScreen() {
     setPending({
       reportId: report.id,
       title: t('admin.removePhotoTitle'),
-      consequence: t('admin.removePhotoBody', { location: report.locationName }),
+      consequence: withPoints(
+        t('admin.removePhotoBody', { location: report.locationName }),
+        report.reporterName, null, 'redesign.getsPointsForHelp'
+      ),
       noteLabel: t('admin.whyRemoving'),
       confirmLabel: t('admin.removePhoto'),
       destructive: true,
+      toast: toastWithPoints(t('redesign.photoRemovedToast'), report.reporterName, null),
       run: async (note) => {
         if (!session || !report.photoId) return;
         await setPhotoRemoved(supabase, { locationPhotoId: report.photoId }, true);
@@ -403,10 +444,14 @@ export default function AdminReportsScreen() {
     setPending({
       reportId: report.id,
       title: t('admin.removePhotoTitle'),
-      consequence: t('admin.removePhotoBody', { location: report.locationName }),
+      consequence: withPoints(
+        t('admin.removePhotoBody', { location: report.locationName }),
+        report.reporterName, report.reviewAuthorName, 'redesign.getsPointsForHelp'
+      ),
       noteLabel: t('admin.whyRemoving'),
       confirmLabel: t('admin.removePhoto'),
       destructive: true,
+      toast: toastWithPoints(t('redesign.photoRemovedToast'), report.reporterName, report.reviewAuthorName),
       run: async (note) => {
         if (!session || !report.photoId || !report.photoPath) return;
         await setPhotoRemoved(supabase, { reviewPhotoId: report.photoId }, true);
@@ -418,15 +463,18 @@ export default function AdminReportsScreen() {
     setPending({
       reportId: report.id,
       title: t('admin.removeLocationTitle'),
-      consequence: t('admin.removeLocationBody', { location: report.locationName }),
+      consequence: withPoints(
+        t('admin.removeLocationBody', { location: report.locationName }),
+        report.reporterName, report.locationCreatorName, 'redesign.getsPointsForHelp'
+      ),
       noteLabel: t('redesign.whyQ'),
       placeholder: t('redesign.writeMoreOptional'),
       confirmLabel: t('redesign.removePlace'),
       destructive: true,
       reasons: true,
-      toast: t('redesign.placeRemovedToast'),
-      // remove_location closes every open report on the place, and gives each
-      // reporter points when the reason is that it no longer exists.
+      toast: toastWithPoints(t('redesign.placeRemovedToast'), report.reporterName, report.locationCreatorName),
+      // remove_location closes every open report on the place, and the trigger
+      // from 0201 pays each right reporter, whatever the reason.
       run: async (note, reason) => {
         if (!session || !reason) return;
         await removeLocationWithReason(supabase, report.locationId, reason, note || null);
@@ -439,10 +487,11 @@ export default function AdminReportsScreen() {
     setPending({
       reportId: report.id,
       title: t('admin.dismissReportTitle'),
-      consequence: t('admin.dismissReviewBody', { author: report.reviewAuthorName }),
+      consequence: withNoPoints(t('admin.dismissReviewBody', { author: report.reviewAuthorName }), report.reporterName),
       noteLabel: t('admin.whyDismissing'),
       confirmLabel: t('admin.dismissReport'),
       destructive: false,
+      toast: t('redesign.dismissedToast'),
       run: async (note) => {
         if (!session) return;
         // Undo whatever the report itself took down. A report about a photo
@@ -460,10 +509,14 @@ export default function AdminReportsScreen() {
     setPending({
       reportId: report.id,
       title: t('admin.warnPerson', { name: report.reviewAuthorName }),
-      consequence: t('admin.warnReviewBody', { location: report.locationName }),
+      consequence: withPoints(
+        t('admin.warnReviewBody', { location: report.locationName }),
+        report.reporterName, report.reviewAuthorName, 'redesign.getsPointsForHelp'
+      ),
       noteLabel: t('admin.warningNote'),
       confirmLabel: t('admin.sendWarning'),
       destructive: false,
+      toast: toastWithPoints(t('redesign.warnedToast', { name: report.reviewAuthorName }), report.reporterName, report.reviewAuthorName),
       run: async (note) => {
         if (!session || !report.reviewAuthorId) return;
         await issueWarning(supabase, {
@@ -481,13 +534,14 @@ export default function AdminReportsScreen() {
     setPending({
       reportId: report.id,
       title: t('admin.removeReviewTitle'),
-      consequence: t('admin.removeReviewBody', {
-        author: report.reviewAuthorName,
-        location: report.locationName,
-      }),
+      consequence: withPoints(
+        t('admin.removeReviewBody', { author: report.reviewAuthorName, location: report.locationName }),
+        report.reporterName, report.reviewAuthorName, 'redesign.getsPointsForHelp'
+      ),
       noteLabel: t('admin.whyRemoving'),
       confirmLabel: t('common.remove'),
       destructive: true,
+      toast: toastWithPoints(t('redesign.reviewRemovedToast'), report.reporterName, report.reviewAuthorName),
       run: async (note) => {
         if (!session) return;
         await updateReviewStatus(supabase, report.reviewId, 'removed');
@@ -516,11 +570,15 @@ export default function AdminReportsScreen() {
           : t('admin.dismissListTitle'),
       consequence:
         action === 'warned'
-          ? t('admin.warnListBody', { list: report.listName })
-          : t('admin.dismissListBody', { list: report.listName }),
+          ? withPoints(t('admin.warnListBody', { list: report.listName }), report.reporterName, report.ownerName, 'redesign.getsPointsForHelp')
+          : withNoPoints(t('admin.dismissListBody', { list: report.listName }), report.reporterName),
       noteLabel: action === 'warned' ? t('admin.warningNote') : t('admin.whyDismissing'),
       confirmLabel: action === 'warned' ? t('admin.sendWarning') : t('admin.legendDismiss'),
       destructive: false,
+      toast:
+        action === 'warned'
+          ? toastWithPoints(t('redesign.warnedToast', { name: report.ownerName }), report.reporterName, report.ownerName)
+          : t('redesign.dismissedToast'),
       run: async (note) => {
         if (!session) return;
         if (action === 'warned' && report.ownerId) {
@@ -620,14 +678,21 @@ export default function AdminReportsScreen() {
         actions: [
           { key: 'dismiss', label: t('redesign.dismiss'), detail: r.locationStatus === 'flagged' || r.photoId ? t('redesign.dismissSeenAgain') : t('redesign.dismissClosed'), run: () => askDismissLocation(r) },
           ...(wrongInfo(r.reason) && !r.fromBlock
-            ? [{ key: 'fix', label: t('redesign.markAsFixed'), detail: t('redesign.fixedDetail', { name: r.reporterName }), run: () => askFixLocation(r) }]
+            ? [{
+                key: 'fix',
+                label: t('redesign.correctIt'),
+                detail: pays(r.reporterName, r.locationCreatorName)
+                  ? t('redesign.correctItDetail', { name: r.reporterName })
+                  : t('redesign.correctItDetailNoPoints'),
+                run: () => correctLocation(r),
+              }]
             : []),
           ...(r.locationCreatorId
-            ? [{ key: 'warn', label: t('redesign.warn'), detail: t('redesign.warnDetail', { name: r.locationCreatorName }), run: () => askWarnLocationAuthor(r) }]
+            ? [{ key: 'warn', label: t('redesign.warn'), detail: withPoints(t('redesign.warnDetailPlace', { name: r.locationCreatorName }), r.reporterName, r.locationCreatorName, 'redesign.getsPoints'), run: () => askWarnLocationAuthor(r) }]
             : []),
-          ...(r.photoId ? [{ key: 'photo', label: t('redesign.removePhotoAction'), detail: t('redesign.removePhotoDetail'), danger: true, run: () => askRemoveLocationPhoto(r) }] : []),
+          ...(r.photoId ? [{ key: 'photo', label: t('redesign.removePhotoAction'), detail: withPoints(t('redesign.removePhotoDetail'), r.reporterName, null, 'redesign.getsPoints'), danger: true, run: () => askRemoveLocationPhoto(r) }] : []),
           ...(!r.fromBlock
-            ? [{ key: 'remove', label: t('redesign.remove'), detail: isAdmin ? t('redesign.removeDetailAdmin') : t('redesign.removeDetailAmb'), danger: true, run: () => askRemoveLocation(r) }]
+            ? [{ key: 'remove', label: t('redesign.remove'), detail: withPoints(isAdmin ? t('redesign.removeDetailAdmin') : t('redesign.removeDetailAmb'), r.reporterName, r.locationCreatorName, 'redesign.getsPoints'), danger: true, run: () => askRemoveLocation(r) }]
             : []),
         ],
       }));
@@ -646,9 +711,9 @@ export default function AdminReportsScreen() {
         open: () => router.push({ pathname: '/location/[id]', params: { id: r.locationId } }),
         actions: [
           { key: 'dismiss', label: t('redesign.dismiss'), detail: r.reviewStatus === 'hidden' || r.photoId ? t('redesign.dismissSeenAgain') : t('redesign.dismissClosed'), run: () => askDismissReview(r) },
-          ...(r.reviewAuthorId ? [{ key: 'warn', label: t('redesign.warn'), detail: t('redesign.warnDetail', { name: r.reviewAuthorName }), run: () => askWarnReviewAuthor(r) }] : []),
-          ...(r.photoId ? [{ key: 'photo', label: t('redesign.removePhotoAction'), detail: t('redesign.removePhotoDetail'), danger: true, run: () => askRemoveReviewPhoto(r) }] : []),
-          ...(!r.fromBlock ? [{ key: 'remove', label: t('redesign.remove'), detail: isAdmin ? t('redesign.removeDetailAdmin') : t('redesign.removeDetailAmb'), danger: true, run: () => askRemoveReview(r) }] : []),
+          ...(r.reviewAuthorId ? [{ key: 'warn', label: t('redesign.warn'), detail: withPoints(t('redesign.warnDetailReview', { name: r.reviewAuthorName }), r.reporterName, r.reviewAuthorName, 'redesign.getsPoints'), run: () => askWarnReviewAuthor(r) }] : []),
+          ...(r.photoId ? [{ key: 'photo', label: t('redesign.removePhotoAction'), detail: withPoints(t('redesign.removePhotoDetail'), r.reporterName, r.reviewAuthorName, 'redesign.getsPoints'), danger: true, run: () => askRemoveReviewPhoto(r) }] : []),
+          ...(!r.fromBlock ? [{ key: 'remove', label: t('redesign.remove'), detail: withPoints(isAdmin ? t('redesign.removeDetailAdmin') : t('redesign.removeDetailAmb'), r.reporterName, r.reviewAuthorName, 'redesign.getsPoints'), danger: true, run: () => askRemoveReview(r) }] : []),
         ],
       }));
     }
@@ -666,8 +731,8 @@ export default function AdminReportsScreen() {
         open: () => router.push({ pathname: '/lists/[id]', params: { id: r.listId } }),
         actions: [
           { key: 'dismiss', label: t('redesign.dismiss'), detail: t('redesign.dismissClosed'), run: () => askResolveList(r, 'dismissed') },
-          ...(r.ownerId ? [{ key: 'warn', label: t('redesign.warn'), detail: t('redesign.warnDetail', { name: r.ownerName }), run: () => askResolveList(r, 'warned') }] : []),
-          ...(!r.fromBlock ? [{ key: 'remove', label: t('redesign.remove'), detail: isAdmin ? t('redesign.removeDetailAdmin') : t('redesign.removeDetailAmb'), danger: true, run: () => askRemoveList(r) }] : []),
+          ...(r.ownerId ? [{ key: 'warn', label: t('redesign.warn'), detail: withPoints(t('redesign.warnDetailList', { name: r.ownerName }), r.reporterName, r.ownerName, 'redesign.getsPoints'), run: () => askResolveList(r, 'warned') }] : []),
+          ...(!r.fromBlock ? [{ key: 'remove', label: t('redesign.remove'), detail: withPoints(isAdmin ? t('redesign.removeDetailAdmin') : t('redesign.removeDetailAmb'), r.reporterName, r.ownerName, 'redesign.getsPoints'), danger: true, run: () => askRemoveList(r) }] : []),
         ],
       }));
     }

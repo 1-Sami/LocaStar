@@ -16,7 +16,7 @@ import { DELETE_ACCOUNT_INFO, PRIVACY_POLICY, TERMS_OF_SERVICE, type LegalDocume
 export const PRIVACY_POLICY_SV: LegalDocument = {
   slug: "privacy",
   title: "Integritetspolicy",
-  lastUpdated: "18 december 2026",
+  lastUpdated: "28 december 2026",
   sections: [
     {
       title: "Vilka vi är",
@@ -105,7 +105,7 @@ export const PRIVACY_POLICY_SV: LegalDocument = {
         },
         {
           kind: "text",
-          text: "Uppgifter om modereringsbeslut — till exempel en borttagen plats eller en avstängning — sparas i upp till två år, så att vi kan tillämpa reglerna på samma sätt och hantera överklaganden, även när ett konto är borta.",
+          text: "Uppgifter om modereringsbeslut — till exempel en borttagen plats eller en avstängning — sparas i upp till två år, så att vi kan tillämpa reglerna på samma sätt och hantera överklaganden, även när ett konto är borta. En avstängning som fortfarande gäller sparas så länge den gäller.",
         },
         {
           kind: "text",
