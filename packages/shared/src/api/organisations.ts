@@ -11,7 +11,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
  */
 
 export type OrganisationKind = "kommun" | "company" | "association" | "other";
-export type OrganisationPlan = "pilot" | "paid" | "ended";
+// Active or Ended, nothing else, and never on a date (0210). Still called
+// "plan" because the column is, and the app on phones reads it.
+export type OrganisationPlan = "active" | "ended";
 export type OrganisationRole = "admin" | "staff";
 
 /** What anyone may see. */
@@ -218,13 +220,12 @@ export async function adminCreateOrganisation(
 export async function adminSetOrganisationPlan(
   client: SupabaseClient,
   organisationId: string,
-  plan: OrganisationPlan,
-  until: string | null
+  plan: OrganisationPlan
 ): Promise<void> {
   const { error } = await client.rpc("admin_set_organisation_plan", {
     p_org: organisationId,
     p_plan: plan,
-    p_until: until,
+    p_until: null,
   });
   if (error) throw error;
 }

@@ -99,9 +99,8 @@ if (Astro.request.method === 'POST') {
       actionError = c.errResend;
     }
     if (intent === 'plan') {
-      const plan = String(form.get('plan') ?? 'pilot') as OrganisationPlan;
-      const until = String(form.get('until') ?? '') || null;
-      await adminSetOrganisationPlan(supabase, id, plan, until);
+      const plan = (form.get('plan') === 'ended' ? 'ended' : 'active') as OrganisationPlan;
+      await adminSetOrganisationPlan(supabase, id, plan);
       return Astro.redirect(`${here}?done=saved`);
     }
     if (intent === 'member') {
@@ -252,12 +251,11 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
         <div class="grid">
           <label class="field">{c.planTitle}
             <select name="plan">
-              {(['pilot', 'paid', 'ended'] as const).map((pl) => (
+              {(['active', 'ended'] as const).map((pl) => (
                 <option value={pl} selected={summary?.plan === pl}>{c.plans[pl]}</option>
               ))}
             </select>
           </label>
-          <label class="field">{c.planUntil}<input type="date" name="until" value={summary?.plan_until ?? ''} /></label>
         </div>
         <p class="note-line">{c.planNote}</p>
         <button class="btn" type="submit">{c.savePlan}</button>

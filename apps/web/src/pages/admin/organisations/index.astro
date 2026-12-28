@@ -215,7 +215,7 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
                 <a class="name" href={p(`/admin/organisations/${o.id}`)}>{o.name}</a>
                 <p class="meta">{c.kinds[o.kind]} · {o.place_count} {c.places} · {o.member_count} {c.members}</p>
               </div>
-              <span class:list={['mono tag', { ok: o.plan === 'paid', warn: o.plan === 'pilot', bad: o.plan === 'ended' }]}>
+              <span class:list={['mono tag', { ok: o.plan === 'active', bad: o.plan === 'ended' }]}>
                 {c.plans[o.plan]}
               </span>
             </li>

@@ -236,7 +236,7 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
       <h1>{membership.name}</h1>
       <p class="inline">
         <span class="mono tag">{isOrgAdmin ? c.roleAdmin : c.roleStaff}</span>
-        <span class:list={['mono tag', { warn: membership.plan === 'pilot', ok: membership.plan === 'paid', bad: membership.plan === 'ended' }]}>
+        <span class:list={['mono tag', { ok: membership.plan === 'active', bad: membership.plan === 'ended' }]}>
           {c.plans[membership.plan]}
         </span>
         <a href={p(`/org/${membership.slug}`)}>{c.publicPage} →</a>
