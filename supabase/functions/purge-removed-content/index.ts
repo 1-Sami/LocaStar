@@ -3,7 +3,7 @@
 // The database decides what is due — expired_removed_content() is the only
 // place the retention window and the "removed, and stamped, and not already
 // disappearing by cascade" rules live. This function carries out what it is
-// told and does not second-guess it.
+// told, with one exception: it never deletes a file still in use (below).
 //
 // Order matters and is the whole reason this is not a cron DELETE. Storage
 // objects go first, rows second. The media bucket is public, so a row deleted
@@ -13,7 +13,16 @@
 // middle leaves rows that are still due, and the next run repeats the work;
 // removing an object twice is a no-op.
 
+import { SUPPORT_EMAIL, sendMail } from '../_shared/brevo.ts';
+
 const RETENTION_NOTE = '30 days, enforced in expired_removed_content()';
+
+// Two safety rules from the owner (2026-12-29). A run that would delete more
+// files than this deletes nothing and emails support: on a site this size a
+// big batch means something upstream is wrong, not a busy month. And a file
+// still in use on a live place or review (media_paths_in_use, 0212) is never
+// deleted, whatever expired_removed_content() said.
+const MAX_FILES_PER_RUN = 20;
 
 // Every photo has a small copy next to it (packages/shared/src/thumbnails.ts,
 // mirrored here because edge functions cannot import the shared package), and
@@ -47,6 +56,14 @@ function json(body: unknown, status: number) {
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'method not allowed' }, 405);
 
+  // {"dryRun": true} reports what would go and deletes nothing.
+  let dryRun = false;
+  try {
+    dryRun = (await req.json())?.dryRun === true;
+  } catch {
+    // An empty body is the nightly call.
+  }
+
   const supabaseUrl = Deno.env.get('SUPABASE_URL');
   const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
   if (!supabaseUrl || !serviceKey) {
@@ -69,10 +86,33 @@ Deno.serve(async (req) => {
   }
 
   const due = (await dueRes.json()) as Expired[];
-  if (due.length === 0) return json({ retention: RETENTION_NOTE, due: 0, objects: 0, rows: 0 }, 200);
+  if (due.length === 0) return json({ retention: RETENTION_NOTE, due: 0, objects: 0, rows: 0, dryRun }, 200);
 
   // Every path under everything due, including what would go by cascade.
-  const paths = [...new Set(withThumbnails(due.flatMap((row) => row.storage_paths ?? []).filter(Boolean)))];
+  const wanted = [...new Set(withThumbnails(due.flatMap((row) => row.storage_paths ?? []).filter(Boolean)))];
+
+  const inUseRes = await fetch(`${supabaseUrl}/rest/v1/rpc/media_paths_in_use`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ p_paths: wanted }),
+  });
+  if (!inUseRes.ok) {
+    return json({ error: 'could not check which files are in use', status: inUseRes.status }, 502);
+  }
+  const inUse = new Set((await inUseRes.json()) as string[]);
+  const paths = wanted.filter((p) => !inUse.has(p));
+
+  if (dryRun) {
+    return json({ dryRun: true, retention: RETENTION_NOTE, due, wouldDeleteFiles: paths, keptBecauseInUse: [...inUse] }, 200);
+  }
+
+  if (paths.length > MAX_FILES_PER_RUN) {
+    const text =
+      `The nightly trash-emptying job would have deleted ${paths.length} files, more than its limit of ${MAX_FILES_PER_RUN}, so it deleted nothing.\n\n` +
+      `Look at what is due before letting it run: call purge-removed-content with {"dryRun": true}.\n\nFirst files:\n${paths.slice(0, 30).join('\n')}`;
+    const mailed = await sendMail({ to: SUPPORT_EMAIL, subject: 'LocaStar: trash job stopped itself', text, html: `<pre>${text.replace(/</g, '&lt;')}</pre>` });
+    return json({ stopped: true, wouldDelete: paths.length, limit: MAX_FILES_PER_RUN, mailed: mailed.ok }, 409);
+  }
 
   let objectsRemoved = 0;
   if (paths.length > 0) {
