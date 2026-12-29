@@ -15,7 +15,9 @@
 // has a small CPU budget per request.
 //
 // {"selftest": true} proves the cycle on a dummy image under selftest/ and
-// cleans up after itself; no real photo is involved.
+// cleans up after itself; no real photo is involved. {"selftest": "stop"}
+// proves the 20-file stop the same way, and {"dryRun": true} lists what a run
+// would delete and create without doing either.
 
 import { Image, decode } from 'https://deno.land/x/imagescript@1.3.0/mod.ts';
 import { SUPPORT_EMAIL, sendMail } from '../_shared/brevo.ts';
@@ -44,7 +46,10 @@ type Ctx = { url: string; auth: Record<string, string> };
 async function upload(ctx: Ctx, path: string, bytes: Uint8Array) {
   const res = await fetch(`${ctx.url}/storage/v1/object/media/${encodePath(path)}`, {
     method: 'POST',
-    headers: { ...ctx.auth, 'Content-Type': 'image/jpeg', 'x-upsert': 'true' },
+    // The same hour the app's uploads get (the supabase-js default). Without
+    // it storage answers no-cache, and every view of a list goes back to
+    // Supabase instead of the CDN: the egress quota the copies exist to save.
+    headers: { ...ctx.auth, 'Content-Type': 'image/jpeg', 'x-upsert': 'true', 'cache-control': 'max-age=3600' },
     body: bytes,
   });
   if (!res.ok) throw new Error(`upload ${res.status} ${(await res.text()).slice(0, 120)}`);
@@ -115,6 +120,29 @@ async function stopAndAlert(orphans: string[], limit: number) {
   return { stopped: true, wouldDelete: orphans.length, limit, mailed: mailed.ok };
 }
 
+// {"recache": [names]}: saves existing small copies again, unchanged, so they
+// get the cache header above. For the first 57, made before it was there.
+async function recache(ctx: Ctx, names: unknown) {
+  if (!Array.isArray(names) || names.length > 100) throw new Error('recache wants a list of at most 100 names');
+  let done = 0;
+  const failures: string[] = [];
+  for (const name of names) {
+    if (typeof name !== 'string' || !name.endsWith(THUMB_SUFFIX)) {
+      failures.push(`${String(name)}: not a small copy`);
+      continue;
+    }
+    try {
+      const res = await fetch(`${ctx.url}/storage/v1/object/media/${encodePath(name)}`, { headers: ctx.auth });
+      if (!res.ok) throw new Error(`download ${res.status}`);
+      await upload(ctx, name, new Uint8Array(await res.arrayBuffer()));
+      done++;
+    } catch (error) {
+      failures.push(`${name}: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+  return { recached: done, failures };
+}
+
 // {"selftest": "stop"}: the same dummy cycle, but the sweep runs with a limit
 // of 0, so the stop must trigger, email support and leave the copy alone;
 // then the copy is cleaned up.
@@ -171,7 +199,7 @@ Deno.serve(async (req) => {
   const ctx: Ctx = { url: supabaseUrl, auth: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` } };
 
   let perRun = DEFAULT_PER_RUN;
-  let body: { limit?: unknown; selftest?: unknown; dryRun?: unknown } = {};
+  let body: { limit?: unknown; selftest?: unknown; dryRun?: unknown; recache?: unknown } = {};
   try {
     body = await req.json();
   } catch {
@@ -179,6 +207,13 @@ Deno.serve(async (req) => {
   }
   if (body?.selftest === true) return json(await selftest(ctx), 200);
   if (body?.selftest === 'stop') return json(await selftestStop(ctx), 200);
+  if (body?.recache !== undefined) {
+    try {
+      return json(await recache(ctx, body.recache), 200);
+    } catch (error) {
+      return json({ error: String(error) }, 400);
+    }
+  }
   if (typeof body?.limit === 'number') perRun = Math.max(0, Math.min(MAX_PER_RUN, Math.floor(body.limit)));
 
   let items: { kind: 'missing' | 'orphan'; name: string }[];
