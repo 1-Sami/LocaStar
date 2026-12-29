@@ -12,6 +12,10 @@
 // failure worth designing against. Doing storage first means a crash in the
 // middle leaves rows that are still due, and the next run repeats the work;
 // removing an object twice is a no-op.
+//
+// It also deletes left-over files: photos and profile pictures that no row
+// names any more (leftover_media, 0214), mostly because whoever deleted the
+// row was not allowed to delete someone else's file. Same stop, same check.
 
 import { SUPPORT_EMAIL, sendMail } from '../_shared/brevo.ts';
 
@@ -86,10 +90,22 @@ Deno.serve(async (req) => {
   }
 
   const due = (await dueRes.json()) as Expired[];
-  if (due.length === 0) return json({ retention: RETENTION_NOTE, due: 0, objects: 0, rows: 0, dryRun }, 200);
 
-  // Every path under everything due, including what would go by cascade.
-  const wanted = [...new Set(withThumbnails(due.flatMap((row) => row.storage_paths ?? []).filter(Boolean)))];
+  const leftoverRes = await fetch(`${supabaseUrl}/rest/v1/rpc/leftover_media`, { method: 'POST', headers, body: '{}' });
+  if (!leftoverRes.ok) {
+    return json({ error: 'could not read left-over files', status: leftoverRes.status, body: await leftoverRes.text() }, 502);
+  }
+  const leftovers = ((await leftoverRes.json()) as { name: string }[]).map((row) => row.name);
+
+  if (due.length === 0 && leftovers.length === 0) {
+    return json({ retention: RETENTION_NOTE, due: 0, leftovers: 0, objects: 0, rows: 0, dryRun }, 200);
+  }
+
+  // Every path under everything due, including what would go by cascade, and
+  // every left-over file, each with its small copy.
+  const wanted = [
+    ...new Set(withThumbnails([...due.flatMap((row) => row.storage_paths ?? []), ...leftovers].filter(Boolean))),
+  ];
 
   const inUseRes = await fetch(`${supabaseUrl}/rest/v1/rpc/media_paths_in_use`, {
     method: 'POST',
@@ -103,7 +119,7 @@ Deno.serve(async (req) => {
   const paths = wanted.filter((p) => !inUse.has(p));
 
   if (dryRun) {
-    return json({ dryRun: true, retention: RETENTION_NOTE, due, wouldDeleteFiles: paths, keptBecauseInUse: [...inUse] }, 200);
+    return json({ dryRun: true, retention: RETENTION_NOTE, due, leftovers, wouldDeleteFiles: paths, keptBecauseInUse: [...inUse] }, 200);
   }
 
   if (paths.length > MAX_FILES_PER_RUN) {
@@ -149,7 +165,7 @@ Deno.serve(async (req) => {
   }
 
   return json(
-    { retention: RETENTION_NOTE, due: due.length, objects: objectsRemoved, rows: rowsDeleted, failures },
+    { retention: RETENTION_NOTE, due: due.length, leftovers: leftovers.length, objects: objectsRemoved, rows: rowsDeleted, failures },
     failures.length > 0 ? 500 : 200
   );
 });

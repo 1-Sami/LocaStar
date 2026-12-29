@@ -238,8 +238,16 @@ export async function reportReview(client: SupabaseClient, input: ReviewReportIn
  * `setReviewStatus` instead — see the note there.
  */
 export async function deleteReview(client: SupabaseClient, reviewId: string): Promise<void> {
+  // The review_photos rows go by cascade, and with them the only record of
+  // where the files are, so collect the paths first. The app used to leave
+  // every photo of a deleted review behind (found 2026-12-29); the nightly
+  // leftover sweep (0214) is the backstop, this is the first line.
+  const { data: photos } = await client.from("review_photos").select("storage_path").eq("review_id", reviewId);
   const { error } = await client.from("reviews").delete().eq("id", reviewId);
   if (error) throw error;
+  const paths = ((photos ?? []) as { storage_path: string | null }[]).map((p) => p.storage_path).filter(Boolean) as string[];
+  // Best effort, like deleteLocation: the review is already gone from view.
+  if (paths.length > 0) await client.storage.from("media").remove(withThumbnails(paths));
 }
 
 /**
