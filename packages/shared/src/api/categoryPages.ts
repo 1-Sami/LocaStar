@@ -24,6 +24,9 @@ export type CategoryPlace = {
   coverPhotoPath: string | null;
   categorySlug?: string | null;
   categoryName?: string | null;
+  /** Where it is, for a Directions link. Only some lists carry it. */
+  lat?: number | null;
+  lng?: number | null;
 };
 
 export type CategorySummary = {
@@ -127,20 +130,23 @@ export function citySlug(city: string): string {
 export async function fetchCategoryPlaces(
   client: SupabaseClient,
   categoryId: string,
-  options: { city?: string; kommunCode?: string; limit?: number; offset?: number } = {}
+  /** sort: most reviewed first (the default, as before), or best rated first. */
+  options: { city?: string; kommunCode?: string; limit?: number; offset?: number; sort?: "reviews" | "rating" } = {}
 ): Promise<{ places: CategoryPlace[]; total: number }> {
-  const { city, kommunCode, limit = CATEGORY_PAGE_SIZE, offset = 0 } = options;
+  const { city, kommunCode, limit = CATEGORY_PAGE_SIZE, offset = 0, sort = "reviews" } = options;
 
   let query = client
     .from("locations")
     .select(
-      "id, name, address, city, avg_rating, review_count, location_categories!inner(category_id), location_photos(storage_path)",
+      "id, name, address, city, lat, lng, avg_rating, review_count, location_categories!inner(category_id), location_photos(storage_path)",
       { count: "exact" }
     )
-    .eq("location_categories.category_id", categoryId)
-    .order("review_count", { ascending: false })
-    .order("name", { ascending: true })
-    .range(offset, offset + limit - 1);
+    .eq("location_categories.category_id", categoryId);
+  query =
+    sort === "rating"
+      ? query.order("avg_rating", { ascending: false, nullsFirst: false }).order("review_count", { ascending: false })
+      : query.order("review_count", { ascending: false });
+  query = query.order("name", { ascending: true }).range(offset, offset + limit - 1);
 
   if (city) query = query.eq("city", city);
   // A kommun page's category list (0177). The column follows the pin.
@@ -156,6 +162,8 @@ export async function fetchCategoryPlaces(
     city: string | null;
     avg_rating: number;
     review_count: number;
+    lat: number | null;
+    lng: number | null;
     location_photos: { storage_path: string }[] | null;
   };
 
@@ -164,6 +172,8 @@ export async function fetchCategoryPlaces(
     name: row.name,
     address: row.address,
     city: row.city,
+    lat: row.lat,
+    lng: row.lng,
     avgRating: row.avg_rating,
     reviewCount: row.review_count,
     coverPhotoPath: row.location_photos?.[0]?.storage_path ?? null,

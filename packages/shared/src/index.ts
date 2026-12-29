@@ -140,8 +140,14 @@ export {
   fetchKommunSummaries,
   fetchKommunCategoryCounts,
   fetchNewestPlaces,
+  fetchKommunTowns,
+  fetchKommunTopOrganisation,
+  fetchTownCategoryCounts,
+  fetchTownPlaces,
+  fetchKommunCodeAt,
   type KommunSummary,
   type KommunCategoryCount,
+  type KommunTown,
 } from "./api/kommuner";
 export {
   fetchMyPendingRoleInvitation,

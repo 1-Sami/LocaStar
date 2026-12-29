@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { fetchNearbyLocations } from "./locations";
 
 import type { CategoryPlace } from "./categoryPages";
 
@@ -127,4 +128,75 @@ function toPlaces(data: unknown): CategoryPlace[] {
     categorySlug: row.location_categories?.[0]?.categories?.slug ?? null,
     categoryName: row.location_categories?.[0]?.categories?.name ?? null,
   }));
+}
+
+/* ---- The 2027 website's municipality and town pages (0220) ---- */
+
+export type KommunTown = { city: string; places: number; lat: number | null; lng: number | null };
+
+/** The towns in a municipality, with their place counts and middles. */
+export async function fetchKommunTowns(client: SupabaseClient, kommunCode: string): Promise<KommunTown[]> {
+  const { data, error } = await client.rpc("kommun_towns", { p_code: kommunCode });
+  if (error) throw error;
+  return (data ?? []) as KommunTown[];
+}
+
+/** The organisation that looks after the most places in a municipality, if any. */
+export async function fetchKommunTopOrganisation(
+  client: SupabaseClient,
+  kommunCode: string
+): Promise<{ slug: string; name: string; places: number } | null> {
+  const { data, error } = await client.rpc("kommun_top_organisation", { p_code: kommunCode });
+  if (error) throw error;
+  return ((data ?? []) as { slug: string; name: string; places: number }[])[0] ?? null;
+}
+
+/** The categories in one town, most common first. */
+export async function fetchTownCategoryCounts(
+  client: SupabaseClient,
+  kommunCode: string,
+  city: string
+): Promise<{ slug: string; name: string; places: number }[]> {
+  const { data, error } = await client.rpc("town_category_counts", { p_code: kommunCode, p_city: city });
+  if (error) throw error;
+  return (data ?? []) as { slug: string; name: string; places: number }[];
+}
+
+/** Every place in one town of a municipality, most reviewed first, a page at a time. */
+export async function fetchTownPlaces(
+  client: SupabaseClient,
+  kommunCode: string,
+  city: string,
+  options: { limit?: number; offset?: number } = {}
+): Promise<{ places: (CategoryPlace & { isFree: boolean | null })[]; total: number }> {
+  const { limit = 24, offset = 0 } = options;
+  const { data, error, count } = await client
+    .from("locations")
+    .select(
+      "id, name, address, city, lat, lng, is_free, avg_rating, review_count, location_photos(storage_path), location_categories(categories(slug, name))",
+      { count: "exact" }
+    )
+    .eq("kommun_code", kommunCode)
+    .ilike("city", city)
+    .eq("kind", "place")
+    .order("review_count", { ascending: false })
+    .order("name", { ascending: true })
+    .range(offset, offset + limit - 1);
+  if (error) throw error;
+  const rows = (data ?? []) as (PlaceRow & { lat: number | null; lng: number | null; is_free: boolean | null })[];
+  const places = toPlaces(rows).map((p, i) => ({ ...p, lat: rows[i].lat, lng: rows[i].lng, isFree: rows[i].is_free }));
+  return { places, total: count ?? places.length };
+}
+
+/**
+ * The municipality around a point: the one the nearest public place lies in.
+ * For "Use my location" on the municipality list; nothing is stored.
+ */
+export async function fetchKommunCodeAt(client: SupabaseClient, lat: number, lng: number): Promise<string | null> {
+  const rows = await fetchNearbyLocations(client, { lat, lng, radiusM: 60000, sort: "distance", maxResults: 1 });
+  const id = rows[0]?.id;
+  if (!id) return null;
+  const { data: row, error: rowError } = await client.from("locations").select("kommun_code").eq("id", id).maybeSingle();
+  if (rowError) throw rowError;
+  return (row as { kommun_code: string | null } | null)?.kommun_code ?? null;
 }

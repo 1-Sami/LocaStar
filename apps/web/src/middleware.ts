@@ -22,6 +22,26 @@ export const onRequest = defineMiddleware(async (context, next) => {
   const { pathname } = context.url;
 
   /*
+   * The test address is locked (owner, 2026-12-29: robots and people with the
+   * link must not be able to use the data quota). Anything that is not the
+   * live site or this computer must come through Cloudflare Access, which
+   * signs the visitor in before the Worker runs and adds this header. Without
+   * it the page is refused — so the copy stays shut even before Access is
+   * switched on, and if Access is ever switched off by mistake.
+   */
+  const testHost = !/^(www\.)?locastar\.se$/.test(context.url.hostname) && !['localhost', '127.0.0.1'].includes(context.url.hostname);
+  // Access adds the header on its way in, and leaves its CF_Authorization
+  // cookie in the browser; a site with static assets may only see the cookie.
+  const throughAccess =
+    context.request.headers.has('cf-access-jwt-assertion') || /(?:^|;\s*)CF_Authorization=/.test(context.request.headers.get('cookie') ?? '');
+  if (testHost && !throughAccess) {
+    return new Response('This is a closed test copy of locastar.se.', {
+      status: 403,
+      headers: { 'Content-Type': 'text/plain; charset=utf-8', 'X-Robots-Tag': 'noindex, nofollow', 'Cache-Control': 'no-store' },
+    });
+  }
+
+  /*
    * One hostname, not two.
    *
    * Both www and the apex are attached to this Worker as custom domains, so
@@ -139,7 +159,7 @@ const isSignedIn = (request: Request) => (request.headers.get('cookie') ?? '').i
  * them (lib/home.ts), so it must neither come from nor go into the shared
  * copy every stranger gets.
  */
-const isPersonal = (request: Request) => /(?:^|;\s*)ls_(?:town|near)=/.test(request.headers.get('cookie') ?? '');
+const isPersonal = (request: Request) => /(?:^|;\s*)(?:ls_town|ls_near|theme)=/.test(request.headers.get('cookie') ?? '');
 
 const isPrivate = (url: URL, request: Request) =>
   isSignedIn(request) || isPersonal(request) || PRIVATE_PATHS.some((prefix) => stripLocale(url.pathname).startsWith(prefix));

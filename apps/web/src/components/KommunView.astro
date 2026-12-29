@@ -1,44 +1,81 @@
 ---
-import {
-  mediaUrl, categoryName, type KommunSummary } from '@locastar/shared';
-
+import { categoryName, citySlug, mediaUrl, placeholderImageUrl, thumbnailUrl, type CategoryPlace, type KommunSummary } from '@locastar/shared';
 import Base from '../layouts/Base.astro';
-import PlaceCard from './PlaceCard.astro';
 import SiteFooter from './SiteFooter.astro';
 import SiteHeader from './SiteHeader.astro';
-import { useTranslations } from '../i18n/ui';
+import CategoryGrid from './v2/CategoryGrid.astro';
+import EventCard from './v2/EventCard.astro';
+import Pager from './v2/Pager.astro';
+import PlaceTile from './v2/PlaceTile.astro';
+import ResultCard, { type ResultItem } from './v2/ResultCard.astro';
+import Row from './v2/Row.astro';
+import { localePath, useTranslations } from '../i18n/ui';
 import { kommunBase, type KommunPage } from '../lib/kommunPage';
+import { viewerMarks } from '../lib/marks';
 import { anonClient } from '../lib/supabase';
+import type { EventCard as EventCardData, Tile } from '../lib/home';
 
 /*
- * The kommun pages, for both of their addresses (see lib/kommunPage.ts).
- *
- * No map: the website has none (LeafletMap.astro says why), so a kommun page
- * is lists — which is also what Google reads. No store badges either: the
- * footer already carries them on every page (owner, 2026-12-17). Automatic and the same for everyone: no organisation can edit it
- * (owner, 2026-12-17); places a kommun or company manages will say so on
- * their own pages once organisation accounts exist.
+ * The municipality pages of the 2027 design (website mockup: Municipalities,
+ * One municipality, One town), for both addresses — /municipality/... in
+ * English and /sv/kommun/... in Swedish — from the one loader in
+ * lib/kommunPage.ts, so the two languages cannot drift apart.
  */
 interface Props {
   data: Exclude<KommunPage, { kind: 'notfound' } | { kind: 'redirect' } | { kind: 'unavailable' }>;
 }
-
 const { data } = Astro.props;
 const lang = (Astro.locals.lang ?? 'en') as 'en' | 'sv';
 const t = useTranslations(lang);
+const p = (href: string) => localePath(href, lang);
 const origin = Astro.site?.origin ?? Astro.url.origin;
 const supabase = anonClient();
-const publicUrl = (path: string | null) =>
-  path ? mediaUrl(supabase, path) : null;
-
 const base = kommunBase(lang);
 const enBase = kommunBase('en');
 const svBase = kommunBase('sv');
+const nf = (n: number) => n.toLocaleString(lang === 'sv' ? 'sv-SE' : 'en-GB');
 
-/** "Huddinge kommun" in Swedish, "Huddinge Municipality" in English. */
 const kommunName = (k: KommunSummary) => (lang === 'sv' ? k.officialName : t('kom.nameEn', { name: k.name }));
 const lanName = (k: KommunSummary) => (lang === 'sv' ? k.lanNameSv : k.lanNameEn);
-const catLabel = (slug: string, fallback: string) => categoryName(slug, lang) ?? fallback;
+const catLabel = (slug: string | null | undefined, fallback: string | null | undefined) => categoryName(slug ?? null, lang) ?? fallback ?? '';
+const small = (path: string | null, slug: string | null | undefined) => {
+  if (!path) return placeholderImageUrl(slug ?? null);
+  const u = mediaUrl(supabase, path);
+  return thumbnailUrl(u) ?? u;
+};
+const toTile = (pl: CategoryPlace): Tile => ({
+  id: pl.id,
+  name: pl.name,
+  categorySlug: pl.categorySlug ?? null,
+  categoryLabel: catLabel(pl.categorySlug, pl.categoryName),
+  image: small(pl.coverPhotoPath, pl.categorySlug),
+  rating: pl.avgRating,
+  reviews: pl.reviewCount,
+  place: pl.city ?? '',
+});
+const toItem = (pl: CategoryPlace & { isFree?: boolean | null }, slug?: string | null, label?: string): ResultItem => ({
+  id: pl.id,
+  name: pl.name,
+  categorySlug: slug ?? pl.categorySlug ?? null,
+  categoryLabel: label ?? catLabel(pl.categorySlug, pl.categoryName),
+  image: small(pl.coverPhotoPath, slug ?? pl.categorySlug),
+  rating: pl.avgRating,
+  reviews: pl.reviewCount,
+  address: pl.address,
+  city: pl.city,
+  distanceM: null,
+  lat: pl.lat ?? null,
+  lng: pl.lng ?? null,
+  note: pl.isFree === true ? t('v.search.free') : null,
+});
+const toEvent = (e: { id: string; name: string; categorySlug?: string | null; coverPhotoPath: string | null; startsAt: string | null; expiresAt: string | null }): EventCardData => ({
+  id: e.id,
+  name: e.name,
+  categorySlug: e.categorySlug ?? null,
+  image: small(e.coverPhotoPath, e.categorySlug),
+  startsAt: e.startsAt,
+  expiresAt: e.expiresAt,
+});
 
 let title = '';
 let description = '';
@@ -47,7 +84,7 @@ let pageSuffix = '';
 if (data.kind === 'index') {
   const total = data.kommuner.reduce((sum, k) => sum + k.places, 0);
   title = t('kom.indexTitle');
-  description = t('kom.indexDesc', { count: total.toLocaleString(lang === 'sv' ? 'sv-SE' : 'en-GB') });
+  description = t('kom.indexDesc', { count: nf(total) });
 } else if (data.kind === 'kommun') {
   const heading = t('kom.heading', { name: kommunName(data.kommun) });
   title = t('kom.title', { heading, count: data.kommun.places });
@@ -56,24 +93,23 @@ if (data.kind === 'index') {
     t('kom.lead', { count: data.kommun.places, name: kommunName(data.kommun), lan: lanName(data.kommun) }) +
     (top.length ? t('kom.commonest', { cats: top.join(', ') }) : '');
   suffix = `/${data.kommun.slug}`;
+} else if (data.kind === 'town') {
+  title = `${t('v.town.heading', { town: data.town.city })} — ${t('v.town.part', { kommun: data.kommun.name })} | LocaStar`;
+  description = t('v.town.lead', { n: String(data.town.places), town: data.town.city, kommun: data.kommun.name });
+  suffix = `/${data.kommun.slug}/${citySlug(data.town.city)}`;
+  pageSuffix = data.page > 1 ? `?page=${data.page}` : '';
 } else {
   const heading = t('activity.headingIn', { name: catLabel(data.category.slug, data.category.name), where: kommunName(data.kommun) });
   title = `${heading} — ${t('activity.titleSuffix', { count: data.total })} | LocaStar`;
   if (data.page > 1) title = t('activity.titlePaged', { title, page: data.page });
-  description = t('activity.metaLead', {
-    count: data.total,
-    name: catLabel(data.category.slug, data.category.name),
-    where: kommunName(data.kommun),
-  }) + t('activity.leadTail');
+  description = t('activity.metaLead', { count: data.total, name: catLabel(data.category.slug, data.category.name), where: kommunName(data.kommun) }) + t('activity.leadTail');
   suffix = `/${data.kommun.slug}/${data.category.slug}`;
   pageSuffix = data.page > 1 ? `?page=${data.page}` : '';
 }
-
 const canonical = `${origin}${enBase}${suffix}${pageSuffix}`;
 const alternates = { en: `${enBase}${suffix}`, sv: `${svBase}${suffix}` };
 
-// The index, grouped by län. The list arrives in län-code order, which keeps
-// each län together; both levels are re-sorted alphabetically below.
+// The index: every kommun, grouped by län.
 const groups: { code: string; lan: string; places: number; kommuner: KommunSummary[] }[] = [];
 if (data.kind === 'index') {
   for (const k of data.kommuner) {
@@ -83,353 +119,641 @@ if (data.kind === 'index') {
       last.places += k.places;
     } else groups.push({ code: k.lanCode, lan: lanName(k), places: k.places, kommuner: [k] });
   }
-  // Swedish order within a län: the database sorts Å, Ä and Ö in with A and O,
-  // which put Älvkarleby first in Uppsala län and Österåker mid-list.
   for (const group of groups) group.kommuner.sort((a, b) => a.name.localeCompare(b.name, 'sv'));
-  // The län themselves alphabetically too, not in SCB code order (owner, 2026-12-17).
   groups.sort((a, b) => a.lan.localeCompare(b.lan, 'sv'));
 }
 
+const listItems: ResultItem[] =
+  data.kind === 'category'
+    ? data.places.map((pl) => toItem(pl, data.category.slug, catLabel(data.category.slug, data.category.name)))
+    : data.kind === 'town'
+      ? data.places.map((pl) => toItem(pl))
+      : data.kind === 'kommun'
+        ? data.newest.map((pl) => toItem(pl))
+        : [];
+const marks = await viewerMarks(Astro.cookies, Astro.request.headers, listItems.map((i) => i.id));
 const pageHref = (n: number) =>
-  data.kind === 'category' ? `${base}/${data.kommun.slug}/${data.category.slug}${n > 1 ? `?page=${n}` : ''}` : '';
+  data.kind === 'category'
+    ? `${base}/${data.kommun.slug}/${data.category.slug}${n > 1 ? `?page=${n}` : ''}`
+    : data.kind === 'town'
+      ? `${base}/${data.kommun.slug}/${citySlug(data.town.city)}${n > 1 ? `?page=${n}` : ''}`
+      : '';
+const townHref = (k: KommunSummary, city: string) => `${base}/${k.slug}/${citySlug(city)}`;
+const searchIn = (k: KommunSummary) => `${p('/search')}?q=${encodeURIComponent(k.name)}`;
+const plural = (n: number) => t(n === 1 ? 'v.home.onePlaceLower' : 'v.home.nPlacesLower', { n: nf(n) });
 ---
 
-<Base title={title} description={description} canonical={canonical} noindex={data.noindex} alternates={alternates} altSearch={pageSuffix}>
+<Base title={title} description={description} canonical={canonical} alternates={alternates} noindex={data.noindex}>
   <SiteHeader current="categories" />
 
-  <main id="main" class="kommun">
-    <div class="wrap intro">
-      <nav class="mono crumbs" aria-label="Breadcrumb">
-        <a href={lang === 'sv' ? '/sv/' : '/'}>LocaStar</a>
-        <span aria-hidden="true">/</span>
-        {data.kind === 'index' ? (
-          <span class="here">{t('kom.crumb')}</span>
-        ) : (
-          <>
-            <a href={base}>{t('kom.crumb')}</a>
+  <main id="main" class="wrap main2">
+    {
+      data.kind === 'index' && (
+        <>
+          <nav class="crumbs" aria-label={t('v.crumbs.label')}>
+            <a href={p('/categories')}>{t('nav.categories')}</a>
             <span aria-hidden="true">/</span>
-            {data.kind === 'kommun' ? (
-              <span class="here">{kommunName(data.kommun)}</span>
-            ) : (
-              <>
-                <a href={`${base}/${data.kommun.slug}`}>{kommunName(data.kommun)}</a>
-                <span aria-hidden="true">/</span>
-                <span class="here">{catLabel(data.category.slug, data.category.name)}</span>
-              </>
-            )}
-          </>
-        )}
-      </nav>
-
-      {data.kind === 'index' && (
-        <>
-          <h1>{t('kom.indexHeading')}</h1>
-          <p class="lead">{t('kom.indexLead')}</p>
-        </>
-      )}
-
-      {data.kind === 'kommun' && (
-        <>
-          <h1>{t('kom.heading', { name: kommunName(data.kommun) })}</h1>
-          <p class="lead">
-            {t('kom.lead', { count: data.kommun.places, name: kommunName(data.kommun), lan: lanName(data.kommun) })}
-          </p>
-        </>
-      )}
-
-      {data.kind === 'category' && (
-        <>
-          <h1>{t('activity.headingIn', { name: catLabel(data.category.slug, data.category.name), where: kommunName(data.kommun) })}</h1>
-          <p class="lead">
-            <a href={`${base}/${data.kommun.slug}`}>{t('kom.allIn', { name: kommunName(data.kommun) })}</a>
-          </p>
-        </>
-      )}
-    </div>
-
-    {/*
-      ---- the index: län on the left, that län's kommuner on the right ----
-
-      Every kommun is in the HTML, not fetched on click, so Google and a visitor
-      without JavaScript still get all 290 links. Without the script every
-      panel shows, one under the other, and the län list jumps to them. The
-      script hides all but the chosen one and keeps it in the address (#lan-01)
-      so Back and a shared link return to the same län.
-    */}
-    {data.kind === 'index' && (
-      <div class="wrap lans" data-lans>
-        <nav class="lan-list" aria-label={t('kom.lanLabel')}>
-          {groups.map((group, i) => (
-            <a href={`#lan-${group.code}`} data-lan={group.code} aria-current={i === 0 ? 'true' : undefined}>
-              <span>{group.lan}</span>
-              <span class="mono soft">{group.places}</span>
-            </a>
-          ))}
-        </nav>
-        {groups.map((group) => (
-          <section class="lan" id={`lan-${group.code}`} data-panel={group.code}>
-            <h2>{group.lan}</h2>
-            <ul>
-              {group.kommuner.map((k) => (
-                <li>
-                  {k.places > 0 ? (
-                    <a href={`${base}/${k.slug}`}>
-                      <span>{k.name}</span>
-                      <span class="mono soft">{k.places}</span>
-                    </a>
-                  ) : (
-                    <span class="empty-k">
-                      <span>{k.name}</span>
-                      <span class="mono soft">{t('kom.none')}</span>
-                    </span>
-                  )}
-                </li>
-              ))}
-            </ul>
-          </section>
-        ))}
-      </div>
-    )}
-
-    {/* ---- one kommun ---- */}
-    {data.kind === 'kommun' && (
-      <>
-        {data.categories.length > 0 && (
-          <section class="wrap block">
-            <h2>{t('kom.categories')}</h2>
-            <div class="chips">
-              {data.categories.map((c) => (
-                <a class="chip" href={`${base}/${data.kommun.slug}/${c.slug}`}>
-                  {catLabel(c.slug, c.name)} <span class="mono">{c.places}</span>
-                </a>
-              ))}
-            </div>
-          </section>
-        )}
-
-        {data.events.length > 0 && (
-          <section class="wrap block">
-            <h2>{t('kom.events')}</h2>
-            <div class="grid">
-              {data.events.map((e) => (
-                <PlaceCard
-                  href={lang === 'sv' ? `/sv/location/${e.id}` : `/location/${e.id}`}
-                  name={e.name}
-                  categorySlug={e.categorySlug}
-                  categoryName={e.categorySlug ? catLabel(e.categorySlug, e.categoryName ?? '') : e.categoryName}
-                  address={e.address}
-                  imageUrl={publicUrl(e.coverPhotoPath)}
-                  startsAt={e.startsAt}
-                />
-              ))}
-            </div>
-          </section>
-        )}
-
-        {data.best.length > 0 && (
-          <section class="wrap block">
-            <h2>{t('kom.best')}</h2>
-            <div class="grid">
-              {data.best.map((place) => (
-                <PlaceCard
-                  href={lang === 'sv' ? `/sv/location/${place.id}` : `/location/${place.id}`}
-                  name={place.name}
-                  categorySlug={place.categorySlug}
-                  categoryName={place.categorySlug ? catLabel(place.categorySlug, place.categoryName ?? '') : place.categoryName}
-                  avgRating={place.avgRating}
-                  reviewCount={place.reviewCount}
-                  address={place.address}
-                  imageUrl={publicUrl(place.coverPhotoPath)}
-                />
-              ))}
-            </div>
-          </section>
-        )}
-
-        {data.newest.length > 0 && (
-          <section class="wrap block">
-            <h2>{t('kom.newest')}</h2>
-            <div class="grid">
-              {data.newest.map((place) => (
-                <PlaceCard
-                  href={lang === 'sv' ? `/sv/location/${place.id}` : `/location/${place.id}`}
-                  name={place.name}
-                  categorySlug={place.categorySlug}
-                  categoryName={place.categorySlug ? catLabel(place.categorySlug, place.categoryName ?? '') : place.categoryName}
-                  avgRating={place.avgRating}
-                  reviewCount={place.reviewCount}
-                  address={place.address}
-                  imageUrl={publicUrl(place.coverPhotoPath)}
-                />
-              ))}
-            </div>
-          </section>
-        )}
-
-      </>
-    )}
-
-    {/* ---- one kommun, one category ---- */}
-    {data.kind === 'category' && (
-      <section class="wrap block">
-        {data.total > data.places.length && (
-          <p class="mono soft">
-            {t('activity.showing', { shown: data.places.length, total: data.total })}
-          </p>
-        )}
-        <div class="grid">
-          {data.places.map((place) => (
-            <PlaceCard
-              href={lang === 'sv' ? `/sv/location/${place.id}` : `/location/${place.id}`}
-              name={place.name}
-              categorySlug={data.category.slug}
-              categoryName={catLabel(data.category.slug, data.category.name)}
-              avgRating={place.avgRating}
-              reviewCount={place.reviewCount}
-              address={place.address}
-              imageUrl={publicUrl(place.coverPhotoPath)}
-            />
-          ))}
-        </div>
-        {data.pageCount > 1 && (
-          <nav class="pager" aria-label={t('activity.pagerLabel')}>
-            {data.page > 1 && <a href={pageHref(data.page - 1)} rel="prev">{t('activity.prev')}</a>}
-            <ol>
-              {Array.from({ length: data.pageCount }, (_, i) => i + 1).map((n) => (
-                <li>
-                  {n === data.page ? (
-                    <span aria-current="page">{n}</span>
-                  ) : (
-                    <a href={pageHref(n)}>{n}</a>
-                  )}
-                </li>
-              ))}
-            </ol>
-            {data.page < data.pageCount && <a href={pageHref(data.page + 1)} rel="next">{t('activity.next')}</a>}
+            <span class="here">{t('v.footer.municipalities')}</span>
           </nav>
-        )}
-      </section>
-    )}
+          <div class="titles">
+            <h1>{t('v.footer.municipalities')}</h1>
+            <p>{t('v.kom.indexLead')}</p>
+          </div>
+          <form class="findrow" method="get" action={base}>
+            <div class="field">
+              <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7" /><path d="M16.5 16.5L21 21" /></svg>
+              <input type="search" placeholder={t('v.kom.find')} aria-label={t('v.kom.find')} data-kom-find />
+            </div>
+            <button type="button" class="outline" data-kom-locate>
+              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--v-teal)" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="6.5" /><circle cx="12" cy="12" r="1.5" fill="var(--v-teal)" /><path d="M12 2v3.5M12 18.5V22M2 12h3.5M18.5 12H22" /></svg>
+              {t('v.home.useLocation')}
+            </button>
+          </form>
+          <p class="nomatch" hidden data-kom-none>{t('v.kom.noMatch')}</p>
 
-    <p class="wrap attribution mono soft">{t('kom.attribution')}</p>
+          <div class="desk lans">
+            {groups.map((g) => (
+              <section class="lan" data-kom-group>
+                <div class="lanhead">
+                  <h2>{g.lan}</h2>
+                  <span>{plural(g.places)}</span>
+                </div>
+                <div class="komgrid">
+                  {g.kommuner.map((k) => (
+                    <a href={`${base}/${k.slug}`} data-name={k.name.toLowerCase()}>
+                      <span>{k.name}</span>
+                      <span class="n">{nf(k.places)}</span>
+                    </a>
+                  ))}
+                </div>
+              </section>
+            ))}
+          </div>
+          <section class="phone lanacc">
+            {groups.map((g) => (
+              <details data-kom-group>
+                <summary>
+                  <span class="lname">{g.lan}</span>
+                  <span class="n">{plural(g.places)}</span>
+                  <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6" /></svg>
+                </summary>
+                <div class="accgrid">
+                  {g.kommuner.map((k) => (
+                    <a href={`${base}/${k.slug}`} data-name={k.name.toLowerCase()}>{k.name}</a>
+                  ))}
+                </div>
+              </details>
+            ))}
+          </section>
+        </>
+      )
+    }
+
+    {
+      data.kind === 'kommun' && (
+        <>
+          <nav class="crumbs" aria-label={t('v.crumbs.label')}>
+            <a href={base}>{t('v.footer.municipalities')}</a>
+            <span aria-hidden="true">/</span>
+            <span class="here">{data.kommun.name}</span>
+          </nav>
+          <div class="stack">
+            <div class="titles">
+              <h1>{t('v.kom.heading', { name: data.kommun.name })}</h1>
+              <p>{t('v.kom.lead', { n: nf(data.kommun.places), name: data.kommun.name, lan: lanName(data.kommun) })}</p>
+              {
+                data.org && (
+                  <div class="org">
+                    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="var(--v-teal)"><path d="M12 2 4 5v6c0 5 3.4 9.3 8 11 4.6-1.7 8-6 8-11V5l-8-3zm-1.2 14.2-3.5-3.5 1.4-1.4 2.1 2.1 4.6-4.6 1.4 1.4-6 6z" /></svg>
+                    <span>
+                      <a href={p(`/org/${data.org.slug}`)}>{data.org.name}</a> {t('v.kom.looksAfter', { n: nf(data.org.places) })}
+                    </span>
+                  </div>
+                )
+              }
+            </div>
+            <a class="outline" href={searchIn(data.kommun)}>
+              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7" /><path d="M16.5 16.5L21 21" /></svg>
+              {t('v.kom.searchIn', { name: data.kommun.name })}
+            </a>
+          </div>
+
+          {
+            data.events.length > 0 && (
+              <section class="block">
+                <div class="bhead">
+                  <h2>{t('v.kom.eventsIn', { name: data.kommun.name })}</h2>
+                  <a href={`${searchIn(data.kommun)}&kind=activity`}>{t('v.home.showMore')}</a>
+                </div>
+                <div class="evs">{data.events.map((e) => <EventCard event={toEvent(e)} />)}</div>
+              </section>
+            )
+          }
+
+          {
+            data.best.length > 0 && (
+              <Row title={t('v.home.popularIn', { town: data.kommun.name })} link={{ href: searchIn(data.kommun), label: t('v.home.showMore') }}>
+                {data.best.map((pl) => <PlaceTile tile={toTile(pl)} />)}
+              </Row>
+            )
+          }
+
+          {
+            listItems.length > 0 && (
+              <section class="block">
+                <div class="bhead"><h2>{t('v.kom.newest')}</h2></div>
+                <div class="grid">
+                  {listItems.map((item) => <ResultCard item={item} liked={marks.liked.has(item.id)} saved={marks.saved.has(item.id)} />)}
+                </div>
+              </section>
+            )
+          }
+
+          {
+            data.categories.length > 0 && (
+              <section class="block">
+                <div class="bhead"><h2>{t('v.home.browseActivity')}</h2></div>
+                <CategoryGrid
+                  categories={data.categories.slice(0, 9).map((c) => ({ slug: c.slug, name: catLabel(c.slug, c.name), count: c.places, href: `${base}/${data.kommun.slug}/${c.slug}` }))}
+                  more={Math.max(data.categories.length - 9, 0)}
+                  moreHref={searchIn(data.kommun)}
+                />
+              </section>
+            )
+          }
+
+          {
+            data.towns.length > 0 && (
+              <section class="block">
+                <div class="bhead"><h2>{t('v.kom.towns', { name: data.kommun.name })}</h2></div>
+                <div class="towns">
+                  {data.towns.map((tw) => (
+                    <a href={townHref(data.kommun, tw.city)}>
+                      {tw.city}
+                      <span>{nf(tw.places)}</span>
+                    </a>
+                  ))}
+                </div>
+              </section>
+            )
+          }
+        </>
+      )
+    }
+
+    {
+      data.kind === 'town' && (
+        <>
+          <nav class="crumbs" aria-label={t('v.crumbs.label')}>
+            <a href={base}>{t('v.footer.municipalities')}</a>
+            <span aria-hidden="true">/</span>
+            <a href={`${base}/${data.kommun.slug}`}>{data.kommun.name}</a>
+            <span aria-hidden="true">/</span>
+            <span class="here">{data.town.city}</span>
+          </nav>
+          <div class="stack">
+            <div class="titles">
+              <h1>{t('v.town.heading', { town: data.town.city })}</h1>
+              <p>
+                {t('v.town.leadBefore', { n: nf(data.town.places), town: data.town.city })}
+                <a class="inline" href={`${base}/${data.kommun.slug}`}>{data.kommun.name}</a>.
+              </p>
+            </div>
+            <a class="outline" href={`${p('/search')}?q=${encodeURIComponent(data.town.city)}`}>
+              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7" /><path d="M16.5 16.5L21 21" /></svg>
+              {t('v.kom.searchIn', { name: data.town.city })}
+            </a>
+          </div>
+
+          {
+            data.events.length > 0 && (
+              <section class="block">
+                <div class="bhead"><h2>{t('v.kom.eventsIn', { name: data.town.city })}</h2></div>
+                <div class="evs">{data.events.map((e) => <EventCard event={toEvent(e)} />)}</div>
+              </section>
+            )
+          }
+
+          {
+            listItems.length > 0 && (
+              <section class="block">
+                <div class="bhead"><h2>{t('v.town.allPlaces', { town: data.town.city })}</h2></div>
+                <div class="grid">
+                  {listItems.map((item) => <ResultCard item={item} liked={marks.liked.has(item.id)} saved={marks.saved.has(item.id)} />)}
+                </div>
+                <Pager page={data.page} pageCount={data.pageCount} href={pageHref} />
+              </section>
+            )
+          }
+
+          {
+            data.categories.length > 0 && (
+              <section class="block">
+                <div class="bhead"><h2>{t('v.home.browseActivity')}</h2></div>
+                <CategoryGrid
+                  categories={data.categories.slice(0, 9).map((c) => ({ slug: c.slug, name: catLabel(c.slug, c.name), count: c.places, href: `${base}/${data.kommun.slug}/${c.slug}` }))}
+                  more={Math.max(data.categories.length - 9, 0)}
+                  moreHref={`${base}/${data.kommun.slug}`}
+                />
+              </section>
+            )
+          }
+
+          {
+            data.nearby.length > 0 && (
+              <section class="block">
+                <div class="bhead"><h2>{t('v.town.closeTo', { town: data.town.city })}</h2></div>
+                <div class="towns">
+                  {data.nearby.map((tw) => (
+                    <a href={townHref(data.kommun, tw.city)}>
+                      {tw.city}
+                      <span>{nf(tw.places)}</span>
+                    </a>
+                  ))}
+                </div>
+              </section>
+            )
+          }
+        </>
+      )
+    }
+
+    {
+      data.kind === 'category' && (
+        <>
+          <nav class="crumbs" aria-label={t('v.crumbs.label')}>
+            <a href={base}>{t('v.footer.municipalities')}</a>
+            <span aria-hidden="true">/</span>
+            <a href={`${base}/${data.kommun.slug}`}>{data.kommun.name}</a>
+            <span aria-hidden="true">/</span>
+            <span class="here">{catLabel(data.category.slug, data.category.name)}</span>
+          </nav>
+          <h1>{t('activity.headingIn', { name: catLabel(data.category.slug, data.category.name), where: data.kommun.name })}</h1>
+          <span class="count">{t('v.cat.countTown', { n: nf(data.total) })}</span>
+          <div class="grid">
+            {listItems.map((item) => <ResultCard item={item} liked={marks.liked.has(item.id)} saved={marks.saved.has(item.id)} />)}
+          </div>
+          <Pager page={data.page} pageCount={data.pageCount} href={pageHref} />
+        </>
+      )
+    }
   </main>
 
   <SiteFooter />
 </Base>
 
-<script>
-  const root = document.querySelector<HTMLElement>('[data-lans]');
-  if (root) {
-    const links = [...root.querySelectorAll<HTMLAnchorElement>('[data-lan]')];
-    const panels = [...root.querySelectorAll<HTMLElement>('[data-panel]')];
-    const show = (code: string) => {
-      for (const p of panels) p.hidden = p.dataset.panel !== code;
-      for (const a of links) {
-        if (a.dataset.lan === code) a.setAttribute('aria-current', 'true');
-        else a.removeAttribute('aria-current');
-      }
-    };
-    root.classList.add('js');
-    const fromHash = location.hash.replace('#lan-', '');
-    show(panels.some((p) => p.dataset.panel === fromHash) ? fromHash : (links[0]?.dataset.lan ?? ''));
-    for (const a of links) {
-      a.addEventListener('click', (e) => {
-        e.preventDefault();
-        const code = a.dataset.lan ?? '';
-        show(code);
-        history.replaceState(null, '', `#lan-${code}`);
-        // On a phone the list sits above the kommuner; bring them into view.
-        if (window.matchMedia('(max-width: 760px)').matches) {
-          root.querySelector(`[data-panel="${code}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-        }
+<script is:inline>
+  (function () {
+    var find = document.querySelector('[data-kom-find]');
+    if (find) {
+      var none = document.querySelector('[data-kom-none]');
+      find.addEventListener('input', function () {
+        var q = find.value.trim().toLowerCase(), hits = 0;
+        document.querySelectorAll('[data-kom-group]').forEach(function (g) {
+          var shown = 0;
+          g.querySelectorAll('[data-name]').forEach(function (a) {
+            var hit = !q || a.dataset.name.indexOf(q) !== -1;
+            a.hidden = !hit;
+            if (hit) shown++;
+          });
+          g.hidden = shown === 0;
+          if (q && g.tagName === 'DETAILS') g.open = shown > 0;
+          hits += shown;
+        });
+        none.hidden = hits > 0;
       });
     }
-  }
+    // Use my location: the nearest place with a municipality decides which
+    // municipality page opens. The position goes into the address once,
+    // rounded to about a kilometre, and is not kept.
+    var locate = document.querySelector('[data-kom-locate]');
+    if (locate && navigator.geolocation) locate.addEventListener('click', function () {
+      locate.disabled = true;
+      navigator.geolocation.getCurrentPosition(function (pos) {
+        var u = new URL(location.href);
+        u.searchParams.set('lat', pos.coords.latitude.toFixed(2));
+        u.searchParams.set('lng', pos.coords.longitude.toFixed(2));
+        location.href = u.toString();
+      }, function () { locate.disabled = false; }, { maximumAge: 600000, timeout: 15000 });
+    });
+  })();
 </script>
 
 <style>
-  .kommun { padding-bottom: 48px; }
-  .intro { padding-top: 32px; display: flex; flex-direction: column; gap: 12px; }
-  .crumbs { display: flex; flex-wrap: wrap; gap: 8px; font-size: 12px; color: var(--text-55); }
-  .crumbs a { color: var(--text-55); text-decoration: none; }
-  .crumbs a:hover { color: var(--text); }
-  .crumbs .here { color: var(--text); }
-  h1 { margin: 0; font-family: var(--font-display); font-size: clamp(30px, 5vw, 44px); line-height: 1.1; }
-  .lead { margin: 0; font-size: 17px; line-height: 1.5; color: var(--text-55); max-width: 64ch; }
-  .lead a { color: var(--brand); }
-  .block { margin-top: 36px; display: flex; flex-direction: column; gap: 14px; }
-  h2 { margin: 0; font-family: var(--font-display); font-size: 22px; }
-
-  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
-  .chip {
-    display: inline-flex; align-items: center; gap: 8px;
-    padding: 8px 14px; border-radius: 999px;
-    border: 1px solid var(--hairline); background: var(--surface);
-    color: var(--text); text-decoration: none; font-size: 14px;
+  .main2 {
+    width: 100%;
+    max-width: 1440px;
+    margin: 0 auto;
+    box-sizing: border-box;
+    padding: 32px 64px 72px;
+    display: flex;
+    flex-direction: column;
+    gap: 28px;
   }
-  .chip:hover { border-color: var(--brand); }
-  .chip .mono { color: var(--text-55); font-size: 12px; }
-
-  .grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  .crumbs {
+    font-size: 14px;
+    line-height: 20px;
+    color: var(--v-muted);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .crumbs a {
+    text-decoration: none;
+  }
+  .here {
+    color: var(--v-text);
+  }
+  .stack {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 20px;
+  }
+  .titles {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  h1 {
+    margin: 0;
+    font-size: 32px;
+    line-height: 39px;
+    font-weight: 700;
+    letter-spacing: -0.025em;
+  }
+  .titles p {
+    margin: 0;
+    font-size: 16px;
+    line-height: 24px;
+    color: var(--v-muted);
+  }
+  .inline {
+    color: var(--v-teal) !important;
+    font-weight: 600;
+    text-decoration: none;
+  }
+  .org {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 15px;
+    line-height: 21px;
+  }
+  .org a {
+    color: var(--v-teal) !important;
+    font-weight: 600;
+    text-decoration: none;
+  }
+  .outline {
+    box-sizing: border-box;
+    height: 48px;
+    padding: 0 20px;
+    border: 1px solid var(--v-line2);
+    border-radius: 12px;
+    background: transparent;
+    color: var(--v-text) !important;
+    text-decoration: none;
+    font-size: 15px;
+    font-weight: 600;
+    white-space: nowrap;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+  }
+  .findrow {
+    display: flex;
+    gap: 10px;
+    max-width: 720px;
+  }
+  .findrow .outline {
+    height: 52px;
+  }
+  .field {
+    flex: 1;
+    min-width: 0;
+    height: 52px;
+    box-sizing: border-box;
+    border-radius: 15px;
+    border: 1px solid var(--v-line2);
+    background: var(--v-panel);
+    display: flex;
+    align-items: center;
+    padding-left: 15px;
+    gap: 11px;
+    overflow: hidden;
+    color: var(--v-muted);
+  }
+  .field input {
+    flex: 1;
+    min-width: 0;
+    height: 48px;
+    padding: 0;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: var(--v-text);
+    font-size: 16px;
+  }
+  .nomatch {
+    margin: 0;
+    color: var(--v-muted);
+  }
+  .lans {
+    display: flex;
+    flex-direction: column;
     gap: 16px;
   }
-
-  .lans {
-    margin-top: 32px;
+  .lan {
+    box-sizing: border-box;
+    padding: 22px 26px 26px;
+    border-radius: 18px;
+    background: var(--v-field);
+  }
+  .lan[hidden],
+  .komgrid a[hidden],
+  .lanacc [hidden] {
+    display: none !important;
+  }
+  .lanhead {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    padding-bottom: 12px;
+  }
+  .lanhead h2 {
+    margin: 0;
+    font-size: 22px;
+    line-height: 28px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+  .lanhead span,
+  .n {
+    font-size: 15px;
+    line-height: 21px;
+    color: var(--v-muted);
+  }
+  .komgrid {
     display: grid;
-    grid-template-columns: minmax(220px, 300px) 1fr;
-    gap: 28px 40px;
-    align-items: start;
+    grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+    gap: 0 28px;
   }
-  .lan-list {
-    display: flex; flex-direction: column;
-    position: sticky; top: 110px;
-    border-top: 1px solid var(--hairline);
+  .komgrid a {
+    min-height: 48px;
+    border-top: 1px solid var(--v-line5);
+    color: var(--v-text) !important;
+    text-decoration: none;
+    font-size: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
   }
-  .lan-list a {
-    display: flex; justify-content: space-between; gap: 12px;
-    padding: 9px 12px; border-bottom: 1px solid var(--hairline);
-    color: var(--text); text-decoration: none; font-size: 15px;
+  .komgrid .n {
+    font-size: 14px;
   }
-  .lan-list a:hover { color: var(--brand); }
-  .lan-list a[aria-current] { background: var(--surface); color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
-  /* Without the script every panel shows, stacked in the right-hand column. */
-  .lans:not(.js) .lan { grid-column: 2; }
-  .lans:not(.js) .lan + .lan { margin-top: 12px; }
-  .lan[hidden] { display: none; }
-  .lan h2 { font-size: 22px; margin-bottom: 12px; }
-  .lan ul {
-    list-style: none; margin: 0; padding: 0;
-    display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); column-gap: 32px;
+  .lanacc {
+    box-sizing: border-box;
+    padding: 0 20px;
+    border-radius: 18px;
+    background: var(--v-field);
+    flex-direction: column;
   }
-  .lan li a, .lan .empty-k {
-    display: flex; justify-content: space-between; gap: 12px;
-    padding: 6px 0; border-bottom: 1px solid var(--hairline);
-    color: var(--text); text-decoration: none; font-size: 15px;
+  .lanacc details {
+    border-top: 1px solid var(--v-line5);
   }
-  .lan li a:hover span:first-child { color: var(--brand); }
-  .lan .empty-k { color: var(--text-55); }
-  .soft { color: var(--text-55); font-size: 12px; }
-
-  /* A phone: the län become chips above the list rather than a column beside it. */
+  .lanacc details:first-child {
+    border-top: 0;
+  }
+  .lanacc summary {
+    min-height: 58px;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    list-style: none;
+    cursor: pointer;
+  }
+  .lanacc summary::-webkit-details-marker {
+    display: none;
+  }
+  .lname {
+    flex: 1;
+    font-size: 17px;
+    line-height: 23px;
+    font-weight: 600;
+  }
+  .lanacc .n {
+    font-size: 14px;
+  }
+  .accgrid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    padding: 0 0 18px;
+  }
+  .accgrid a {
+    min-height: 44px;
+    color: var(--v-text) !important;
+    text-decoration: none;
+    font-size: 15px;
+    display: flex;
+    align-items: center;
+  }
+  .block {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .bhead {
+    min-height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .bhead h2 {
+    margin: 0;
+    font-size: 22px;
+    line-height: 28px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+  .bhead a {
+    font-size: 14px;
+    line-height: 40px;
+    text-decoration: none;
+  }
+  .evs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+  }
+  .evs :global(.ev) {
+    width: auto;
+    min-width: 0;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 430px), 1fr));
+    gap: 14px;
+  }
+  .towns {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .towns a {
+    min-height: 48px;
+    box-sizing: border-box;
+    padding: 0 16px;
+    border-radius: 13px;
+    background: var(--v-field);
+    color: var(--v-text) !important;
+    text-decoration: none;
+    font-size: 15px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .towns span {
+    font-weight: 400;
+    color: var(--v-muted);
+  }
+  .count {
+    font-size: 15px;
+    line-height: 21px;
+    color: var(--v-muted);
+  }
   @media (max-width: 760px) {
-    .lans { grid-template-columns: 1fr; }
-    .lans:not(.js) .lan { grid-column: 1; }
-    .lan-list { position: static; flex-direction: row; flex-wrap: wrap; gap: 6px; border-top: 0; }
-    .lan-list a { border: 1px solid var(--hairline); border-radius: 999px; padding: 6px 12px; font-size: 14px; }
-    .lan-list a[aria-current] { box-shadow: none; border-color: var(--accent); }
-    .lan { scroll-margin-top: 90px; }
+    h1 {
+      font-size: 26px;
+      line-height: 32px;
+    }
+    .main2 {
+      padding-top: 18px;
+      padding-bottom: 44px;
+      gap: 22px;
+    }
+    .stack,
+    .findrow {
+      flex-direction: column;
+      align-items: stretch;
+    }
+    .evs {
+      display: flex;
+      overflow-x: auto;
+      margin: 0 -16px;
+      padding: 0 16px;
+    }
+    .evs > :global(*) {
+      flex: none;
+      width: 250px;
+    }
+    .towns {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
   }
-
-  .pager { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
-  .pager ol { list-style: none; display: flex; gap: 6px; margin: 0; padding: 0; flex-wrap: wrap; }
-  .pager a, .pager span {
-    display: inline-block; min-width: 34px; padding: 6px 10px; text-align: center;
-    border-radius: 8px; border: 1px solid var(--hairline); color: var(--text); text-decoration: none;
-  }
-  .pager span[aria-current] { background: var(--brand); border-color: var(--brand); color: #fff; }
-
-  .attribution { margin-top: 40px; }
 </style>

@@ -8,6 +8,13 @@ import {
   fetchMostLikedPlaces,
   fetchNewestPlaces,
   fetchUpcomingEvents,
+  fetchKommunTowns,
+  fetchKommunTopOrganisation,
+  fetchTownCategoryCounts,
+  fetchTownPlaces,
+  fetchKommunCodeAt,
+  citySlug,
+  type KommunTown,
   type CategoryPlace,
   type KommunCategoryCount,
   type KommunSummary,
@@ -39,6 +46,21 @@ export type KommunPage =
       events: UpcomingEvent[];
       best: CategoryPlace[];
       newest: CategoryPlace[];
+      towns: KommunTown[];
+      org: { slug: string; name: string; places: number } | null;
+      noindex: boolean;
+    }
+  | {
+      kind: 'town';
+      kommun: KommunSummary;
+      town: KommunTown;
+      places: (CategoryPlace & { isFree: boolean | null })[];
+      total: number;
+      page: number;
+      pageCount: number;
+      events: UpcomingEvent[];
+      categories: { slug: string; name: string; places: number }[];
+      nearby: KommunTown[];
       noindex: boolean;
     }
   | {
@@ -85,11 +107,13 @@ export async function loadKommunPage(segments: string[], rawPage: string | null)
 
   if (!categorySlug) {
     try {
-      const [categories, events, best, newest] = await Promise.all([
+      const [categories, events, best, newest, towns, org] = await Promise.all([
         fetchKommunCategoryCounts(supabase, kommun.code),
-        fetchUpcomingEvents(supabase, 4, null, kommun.code),
-        fetchMostLikedPlaces(supabase, 4, kommun.code),
-        fetchNewestPlaces(supabase, kommun.code, 8),
+        fetchUpcomingEvents(supabase, 3, null, kommun.code),
+        fetchMostLikedPlaces(supabase, 8, kommun.code),
+        fetchNewestPlaces(supabase, kommun.code, 4),
+        fetchKommunTowns(supabase, kommun.code).catch(() => []),
+        fetchKommunTopOrganisation(supabase, kommun.code).catch(() => null),
       ]);
       return {
         kind: 'kommun',
@@ -98,6 +122,8 @@ export async function loadKommunPage(segments: string[], rawPage: string | null)
         events,
         best,
         newest,
+        towns,
+        org,
         noindex: !KOMMUN_PAGES_LIVE || kommun.places < KOMMUN_PAGE_MIN_PLACES,
       };
     } catch (error) {
@@ -112,7 +138,7 @@ export async function loadKommunPage(segments: string[], rawPage: string | null)
 
   try {
     const category = await sharedCategoryBySlug(supabase, categorySlug);
-    if (!category) return { kind: 'notfound' };
+    if (!category) return loadTownPage(supabase, kommun, categorySlug, page);
     const listing = await fetchCategoryPlaces(supabase, category.id, {
       kommunCode: kommun.code,
       limit: CATEGORY_PAGE_SIZE,
@@ -138,5 +164,72 @@ export async function loadKommunPage(segments: string[], rawPage: string | null)
     if ((error as { code?: string } | null)?.code === 'PGRST103') return { kind: 'notfound' };
     console.error('Failed to load kommun category page', kommun.code, categorySlug, error);
     return { kind: 'unavailable' };
+  }
+}
+
+/*
+ * One town of a municipality (website mockup: One town), at
+ * /municipality/<kommun>/<town>. The second part of the address is a town
+ * whenever it is not a category: category slugs are English words and none
+ * matches a Swedish town name today (checked 2026-12-29).
+ */
+async function loadTownPage(
+  supabase: ReturnType<typeof anonClient>,
+  kommun: KommunSummary,
+  townSlug: string,
+  page: number
+): Promise<KommunPage> {
+  try {
+    const towns = await fetchKommunTowns(supabase, kommun.code);
+    const town = towns.find((row) => citySlug(row.city) === townSlug.toLowerCase());
+    if (!town) return { kind: 'notfound' };
+    if (townSlug !== citySlug(town.city)) return { kind: 'redirect', path: `/${kommun.slug}/${citySlug(town.city)}` };
+    const [listing, events, categories] = await Promise.all([
+      fetchTownPlaces(supabase, kommun.code, town.city, { limit: CATEGORY_PAGE_SIZE, offset: (page - 1) * CATEGORY_PAGE_SIZE }),
+      fetchUpcomingEvents(supabase, 12, null, kommun.code),
+      fetchTownCategoryCounts(supabase, kommun.code, town.city),
+    ]);
+    const pageCount = Math.max(1, Math.ceil(listing.total / CATEGORY_PAGE_SIZE));
+    if (page > pageCount) return { kind: 'notfound' };
+    const dist = (a: KommunTown) =>
+      a.lat === null || a.lng === null || town.lat === null || town.lng === null
+        ? Number.POSITIVE_INFINITY
+        : (a.lat - town.lat) ** 2 + ((a.lng - town.lng) * Math.cos((town.lat * Math.PI) / 180)) ** 2;
+    const nearby = towns.filter((row) => row.city !== town.city).sort((a, b) => dist(a) - dist(b)).slice(0, 3);
+    return {
+      kind: 'town',
+      kommun,
+      town,
+      places: listing.places,
+      total: listing.total,
+      page,
+      pageCount,
+      events: events.filter((e) => (e.city ?? '').trim().toLowerCase() === town.city.toLowerCase()).slice(0, 3),
+      categories,
+      nearby,
+      // As thin as a small category page: only a real list is worth indexing.
+      noindex: !KOMMUN_PAGES_LIVE || town.places < CITY_PAGE_MIN_PLACES,
+    };
+  } catch (error) {
+    if ((error as { code?: string } | null)?.code === 'PGRST103') return { kind: 'notfound' };
+    console.error('Failed to load town page', kommun.code, townSlug, error);
+    return { kind: 'unavailable' };
+  }
+}
+
+/** "Use my location" on the municipality list: the slug of the kommun around a point. */
+export async function kommunSlugAt(url: URL): Promise<string | null> {
+  const lat = Number.parseFloat(url.searchParams.get('lat') ?? '');
+  const lng = Number.parseFloat(url.searchParams.get('lng') ?? '');
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+  const supabase = anonClient();
+  try {
+    const code = await fetchKommunCodeAt(supabase, lat, lng);
+    if (!code) return null;
+    const kommuner = await sharedKommunSummaries(supabase);
+    return kommuner.find((k) => k.code === code)?.slug ?? null;
+  } catch (error) {
+    console.error('Could not find the kommun at a point', error);
+    return null;
   }
 }

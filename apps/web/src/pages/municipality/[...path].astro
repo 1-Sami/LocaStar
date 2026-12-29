@@ -1,6 +1,6 @@
 ---
 import KommunView from '../../components/KommunView.astro';
-import { kommunBase, loadKommunPage } from '../../lib/kommunPage';
+import { kommunBase, kommunSlugAt, loadKommunPage } from '../../lib/kommunPage';
 
 export const prerender = false;
 
@@ -14,6 +14,11 @@ const lang = Astro.locals.lang ?? 'en';
 const path = Astro.params.path ?? '';
 if (lang === 'sv') {
   return Astro.redirect(`${kommunBase('sv')}${path ? `/${path}` : ''}${Astro.url.search}`, 301);
+}
+
+if (!path && Astro.url.searchParams.has('lat')) {
+  const slug = await kommunSlugAt(Astro.url);
+  return Astro.redirect(slug ? `${kommunBase('en')}/${slug}` : kommunBase('en'), 303);
 }
 
 const data = await loadKommunPage(path.split('/').filter(Boolean), Astro.url.searchParams.get('page'));

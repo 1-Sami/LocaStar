@@ -353,7 +353,8 @@ const sortLabel = near
     ? t('v.search.sortReviews')
     : t('v.search.sortRating');
 const keep = (name: string) => url.searchParams.get(name);
-const allCats = filterCategories;
+// Chosen categories first, as in the mockup.
+const allCats = [...filterCategories.filter((c) => activity.includes(c.slug)), ...filterCategories.filter((c) => !activity.includes(c.slug))];
 ---
 
 <Base title={title} description={description} canonical={canonical}>
