@@ -10,6 +10,7 @@ import {
   removeList,
   removeLocationFromList,
   renameList,
+  reorderListItems,
   reportList,
   setListLiked,
   setListSaved,
@@ -22,9 +23,12 @@ import {
 import { Image } from 'expo-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState, type ComponentRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, TextInput, View, ScrollView as RNScrollView } from 'react-native';
+// The gesture handler's ScrollView, so dragging a place in Edit cancels the
+// page's scroll rather than fighting it (see list-order-editor.tsx).
+import { GestureHandlerRootView, ScrollView } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Path } from 'react-native-svg';
 
@@ -42,6 +46,7 @@ import {
   StarIcon,
   TrashIcon,
 } from '@/components/redesign/icons';
+import { ListOrderEditor } from '@/components/redesign/list-order-editor';
 import { LetterTile } from '@/components/redesign/private-event';
 import { tileColor } from '@/components/redesign/place-tile';
 import { ReportSheet } from '@/components/redesign/report-sheet';
@@ -101,6 +106,15 @@ export default function ListScreen() {
   const [editing, setEditing] = useState(false);
   const [draftName, setDraftName] = useState('');
   const [removing, setRemoving] = useState<Set<string>>(new Set());
+  // The order while editing (location ids, removed ones included) and a
+  // number being typed into one row's box.
+  const [order, setOrder] = useState<string[]>([]);
+  const [numDraft, setNumDraft] = useState<{ id: string; text: string } | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const scrollRef = useRef<ComponentRef<typeof RNScrollView>>(null);
+  const scrollY = useRef(0);
+  const contentHeight = useRef(0);
+  const viewportHeight = useRef(0);
   const [ask, setAsk] = useState<Ask>(null);
   const [shareOpen, setShareOpen] = useState(false);
   const [peopleOpen, setPeopleOpen] = useState(false);
@@ -165,15 +179,57 @@ export default function ListScreen() {
   const startEdit = () => {
     setDraftName(meta?.name ?? '');
     setRemoving(new Set());
+    setOrder(items.map((i) => i.locationId));
+    setNumDraft(null);
     setEditing(true);
   };
 
-  // Removals wait for Done, so Undo in the row costs nothing.
+  /**
+   * Puts a place at a position among the places that stay (0 = first), as the
+   * mockup's moveTo does: places marked for removal keep their rows, faded,
+   * but do not count, so the numbers close up around them.
+   */
+  const placeAt = (current: string[], locationId: string, to: number) => {
+    const rest = current.filter((x) => x !== locationId);
+    const kept = rest.filter((x) => !removing.has(x));
+    const at = to >= kept.length ? rest.length : rest.indexOf(kept[Math.max(0, to)]);
+    rest.splice(at, 0, locationId);
+    return rest;
+  };
+  const moveTo = (locationId: string, to: number) => setOrder((cur) => placeAt(cur, locationId, to));
+
+  /** The order with a typed number applied; Done uses it too, since tapping Done does not always blur the box first. */
+  const withDraft = (current: string[]) => {
+    const n = numDraft ? parseInt(numDraft.text, 10) : NaN;
+    return numDraft && n > 0 ? placeAt(current, numDraft.id, n - 1) : current;
+  };
+  const commitDraft = () => {
+    if (!numDraft) return;
+    setOrder((cur) => withDraft(cur));
+    setNumDraft(null);
+  };
+
+  const scrollBy = (dy: number) => {
+    const max = Math.max(0, contentHeight.current - viewportHeight.current);
+    const next = Math.min(max, Math.max(0, scrollY.current + dy));
+    const moved = next - scrollY.current;
+    if (moved !== 0) {
+      scrollRef.current?.scrollTo({ y: next, animated: false });
+      scrollY.current = next;
+    }
+    return moved;
+  };
+
+  // Removals and the new order wait for Done, so Undo in the row costs nothing.
   const finishEdit = async () => {
     const trimmed = draftName.trim();
+    const finalOrder = withDraft(order).filter((x) => !removing.has(x));
+    const before = items.map((i) => i.locationId).filter((x) => !removing.has(x));
+    setNumDraft(null);
     try {
       if (meta && trimmed && trimmed !== meta.name) await renameList(supabase, id, trimmed);
       for (const locationId of removing) await removeLocationFromList(supabase, id, locationId);
+      if (finalOrder.join() !== before.join()) await reorderListItems(supabase, id, finalOrder);
     } catch {
       setToast(t('common.somethingWentWrong'));
     }
@@ -239,7 +295,7 @@ export default function ListScreen() {
   const overlayButton = { backgroundColor: 'rgba(10,12,16,0.62)' };
 
   return (
-    <View style={[styles.screen, { backgroundColor: palette.background }]}>
+    <GestureHandlerRootView style={[styles.screen, { backgroundColor: palette.background }]}>
       {/* The photos run to the top of the screen with the buttons over them (mockup: ListOther, ListMine). */}
       <Stack.Screen options={{ headerShown: false, title: meta?.name ?? nameParam ?? '' }} />
       {loading ? (
@@ -252,7 +308,22 @@ export default function ListScreen() {
           <Text style={[styles.body, styles.center, { color: palette.textMuted, marginTop: 40 }]}>{t('common.somethingWentWrong')}</Text>
         </View>
       ) : (
-        <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 26 }} keyboardShouldPersistTaps="handled">
+        <ScrollView
+          ref={scrollRef}
+          scrollEnabled={!dragging}
+          onScroll={(e) => {
+            scrollY.current = e.nativeEvent.contentOffset.y;
+          }}
+          scrollEventThrottle={16}
+          onContentSizeChange={(_w, h) => {
+            contentHeight.current = h;
+          }}
+          onLayout={(e) => {
+            viewportHeight.current = e.nativeEvent.layout.height;
+          }}
+          keyboardDismissMode="on-drag"
+          contentContainerStyle={{ paddingBottom: insets.bottom + 26 }}
+          keyboardShouldPersistTaps="handled">
           {editing ? (
             /* Editing (mockup: ListMine, edit): back, Done, and the name. */
             <View style={[styles.editHead, { backgroundColor: colour, paddingTop: insets.top + 12 }]}>
@@ -420,8 +491,29 @@ export default function ListScreen() {
             )}
 
             {/* The places -------------------------------------------------------------- */}
+            {editing ? (
+              <ListOrderEditor
+                rows={order.map((x) => items.find((i) => i.locationId === x)).filter((i): i is ListItemLocation => i !== undefined)}
+                removing={removing}
+                onMove={moveTo}
+                onToggleRemove={(locationId) => {
+                  if (numDraft?.id === locationId) setNumDraft(null);
+                  setRemoving((cur) => {
+                    const next = new Set(cur);
+                    if (next.has(locationId)) next.delete(locationId);
+                    else next.add(locationId);
+                    return next;
+                  });
+                }}
+                draft={numDraft}
+                onDraft={setNumDraft}
+                onCommitDraft={commitDraft}
+                scrollBy={scrollBy}
+                onDragChange={setDragging}
+              />
+            ) : (
             <View style={{ gap: 12 }}>
-              {shown.map((item) => {
+              {shown.map((item, index) => {
                 const off = removing.has(item.locationId);
                 const distance = distanceTo(item);
                 return (
@@ -432,7 +524,13 @@ export default function ListScreen() {
                     accessibilityRole="button"
                     accessibilityLabel={item.name}
                     style={[styles.row, { backgroundColor: tileColor(item.categorySlug ?? 'default'), opacity: off ? 0.45 : 1 }]}>
-                    <SmallPhoto uri={item.imageUrl} style={styles.rowImage} contentFit="cover" />
+                    <View style={styles.rowImage}>
+                      <SmallPhoto uri={item.imageUrl} style={StyleSheet.absoluteFill} contentFit="cover" />
+                      {/* Its place in the list, for everyone who opens it (mockup: ListMine, ListOther). */}
+                      <View style={styles.numberBadge} accessible accessibilityLabel={t('redesign.placeNumber', { n: index + 1 })}>
+                        <Text style={styles.numberBadgeText}>{index + 1}</Text>
+                      </View>
+                    </View>
                     <View style={styles.rowText}>
                       <Text style={styles.rowName} numberOfLines={2}>
                         {item.name}
@@ -455,23 +553,7 @@ export default function ListScreen() {
                       ) : null}
                       <View style={styles.rowBottom}>
                         <Text style={styles.rowDistance}>{distance ?? ''}</Text>
-                        {editing ? (
-                          <Pressable
-                            onPress={() =>
-                              setRemoving((cur) => {
-                                const next = new Set(cur);
-                                if (next.has(item.locationId)) next.delete(item.locationId);
-                                else next.add(item.locationId);
-                                return next;
-                              })
-                            }
-                            accessibilityRole="button"
-                            accessibilityLabel={off ? t('redesign.undoRemoving', { name: item.name }) : t('redesign.removeFromList', { name: item.name })}
-                            style={styles.removePill}>
-                            <Text style={styles.removePillText}>{off ? t('redesign.undo') : t('common.remove')}</Text>
-                          </Pressable>
-                        ) : (
-                          <Pressable
+                        <Pressable
                             onPress={() =>
                               openDirections(item.lat !== null && item.lng !== null ? { lat: item.lat, lng: item.lng } : null, [item.name, item.city].filter(Boolean).join(', '))
                             }
@@ -482,7 +564,6 @@ export default function ListScreen() {
                             <DirectionsIcon color="#FFFFFF" size={15} />
                             <Text style={styles.dirText}>{t('components.directions')}</Text>
                           </Pressable>
-                        )}
                       </View>
                     </View>
                   </Pressable>
@@ -490,6 +571,7 @@ export default function ListScreen() {
               })}
               {items.length === 0 && <Text style={[styles.body, styles.center, { color: palette.textMuted, paddingVertical: 24 }]}>{t('listDetail.empty')}</Text>}
             </View>
+            )}
           </View>
         </ScrollView>
       )}
@@ -607,7 +689,7 @@ export default function ListScreen() {
       />
 
       <Toast message={toast} onHide={hideToast} />
-    </View>
+    </GestureHandlerRootView>
   );
 }
 
@@ -652,7 +734,20 @@ const styles = StyleSheet.create({
   editRow: { minHeight: 60, flexDirection: 'row', alignItems: 'center', gap: 14 },
   editRowTitle: { fontSize: 16, fontFamily: Fonts.semibold },
   row: { minHeight: 122, borderRadius: 18, overflow: 'hidden', flexDirection: 'row' },
-  rowImage: { width: 118 },
+  rowImage: { width: 118, overflow: 'hidden' },
+  numberBadge: {
+    position: 'absolute',
+    left: 8,
+    bottom: 8,
+    minWidth: 32,
+    height: 32,
+    paddingHorizontal: 8,
+    borderRadius: 16,
+    backgroundColor: 'rgba(10,12,16,0.82)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  numberBadgeText: { color: '#FFFFFF', fontSize: 16, lineHeight: 20, fontFamily: Fonts.bold },
   rowText: { flex: 1, paddingTop: 12, paddingRight: 13, paddingBottom: 3, paddingLeft: 14 },
   rowName: { color: '#FFFFFF', fontSize: 16, lineHeight: 21, fontFamily: Fonts.bold, letterSpacing: -0.2 },
   rowMeta: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 4 },
@@ -662,8 +757,6 @@ const styles = StyleSheet.create({
   rowDistance: { color: '#FFFFFF', fontSize: 14, fontFamily: Fonts.semibold },
   dirButton: { height: 40, flexDirection: 'row', alignItems: 'center', gap: 6 },
   dirText: { color: '#FFFFFF', fontSize: 14, fontFamily: Fonts.semibold },
-  removePill: { height: 34, paddingHorizontal: 14, borderRadius: 17, backgroundColor: '#FFFFFF', justifyContent: 'center', marginBottom: 6 },
-  removePillText: { color: '#14161A', fontSize: 14, fontFamily: Fonts.semibold },
   personRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 6 },
   personName: { flex: 1, fontSize: 16, fontFamily: Fonts.semibold },
   personAction: { minHeight: 44, paddingHorizontal: 6, justifyContent: 'center' },

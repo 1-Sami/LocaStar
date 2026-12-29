@@ -340,6 +340,7 @@ export {
   fetchListMeta,
   addLocationToList,
   removeLocationFromList,
+  reorderListItems,
   fetchListMembershipForLocation,
   shareList,
   fetchSharedListCounts,

@@ -78,6 +78,8 @@ async function fetchPreviewLocations(
       "list_id, location_id, location:locations(location_photos(storage_path, created_at), location_categories(categories(slug)))"
     )
     .in("list_id", listIds)
+    // The list's own order (0215), so a card shows places 1, 2 and 3.
+    .order("sort_order", { ascending: true })
     .order("added_at", { ascending: false });
   if (error) throw error;
 
@@ -339,6 +341,9 @@ export async function fetchListItems(client: SupabaseClient, listId: string): Pr
       "note, location:locations(id, name, description, address, city, country, avg_rating, review_count, kind, lat, lng, location_categories(categories(slug)), location_photos(storage_path))"
     )
     .eq("list_id", listId)
+    // The order the owner chose (0215). added_at only breaks a tie, which two
+    // places added in the same instant could make.
+    .order("sort_order", { ascending: true })
     .order("added_at", { ascending: false });
   if (error) throw error;
 
@@ -376,6 +381,20 @@ export async function addLocationToList(
   const { error } = await client
     .from("list_items")
     .insert({ list_id: listId, location_id: locationId });
+  if (error) throw error;
+}
+
+/**
+ * Saves the order the owner sees, first place first. Places of the list that
+ * are not named — one this screen could not show — keep their order after
+ * these. The database refuses anyone but the list's owner (0215).
+ */
+export async function reorderListItems(
+  client: SupabaseClient,
+  listId: string,
+  locationIds: string[]
+): Promise<void> {
+  const { error } = await client.rpc("reorder_list_items", { p_list_id: listId, p_location_ids: locationIds });
   if (error) throw error;
 }
 
