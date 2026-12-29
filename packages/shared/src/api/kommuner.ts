@@ -183,7 +183,7 @@ export async function fetchTownPlaces(
     .order("name", { ascending: true })
     .range(offset, offset + limit - 1);
   if (error) throw error;
-  const rows = (data ?? []) as (PlaceRow & { lat: number | null; lng: number | null; is_free: boolean | null })[];
+  const rows = (data ?? []) as unknown as (PlaceRow & { lat: number | null; lng: number | null; is_free: boolean | null })[];
   const places = toPlaces(rows).map((p, i) => ({ ...p, lat: rows[i].lat, lng: rows[i].lng, isFree: rows[i].is_free }));
   return { places, total: count ?? places.length };
 }
