@@ -32,10 +32,20 @@ const PUBLIC = 'media';
 const PRIVATE = 'media-private';
 const PREFIX = 'private:';
 
-// The owner's stop (2026-12-29), the same as the other file jobs: more than
-// this in one run and it moves nothing and emails support. Photos arrive here
-// one or two at a time; dozens at once means something upstream is wrong.
+// At most this many photos per run (owner, 2026-12-29). The two directions
+// are treated differently, on purpose:
+//   into private: never stopped. A private event can have more than 20
+//   photos, and staff can hide more than 20 at once; they must not stay
+//   public because the job stopped. They go in groups of 20, one group every
+//   five minutes, and support is told while more than 20 wait.
+//   out to public: stopped above 20, moving nothing, and support is told.
+//   That is the direction that would expose photos if something upstream
+//   went wrong. The undo switch (private_media_back) is the exception: it
+//   is meant to move everything, so it goes in groups of 20 too.
+// A lasting problem emails support once, then at most every six hours
+// (job_notices, 0218), not every five minutes.
 const MAX_MOVES_PER_RUN = 20;
+const NOTICE_EVERY_MS = 6 * 60 * 60 * 1000;
 
 // Mirrors packages/shared/src/thumbnails.ts: edge functions cannot import it.
 const thumbnailPath = (path: string) => path.replace(/\.[a-z0-9]+$/i, '') + '.thumb.jpg';
@@ -133,20 +143,54 @@ Deno.serve(async (req) => {
   if (!workRes.ok) return json({ error: 'could not read what to move', status: workRes.status }, 502);
   const work = (await workRes.json()) as Work[];
 
-  if (dryRun || work.length === 0) return json({ dryRun, back, wouldMove: work }, 200);
+  const intoPrivate = work.filter((w) => w.to_private);
+  const outToPublic = work.filter((w) => !w.to_private);
+  const publicStopped = !back && outToPublic.length > MAX_MOVES_PER_RUN;
+  const batch = [
+    ...intoPrivate.slice(0, MAX_MOVES_PER_RUN),
+    ...(publicStopped ? [] : outToPublic.slice(0, MAX_MOVES_PER_RUN)),
+  ];
 
-  if (work.length > MAX_MOVES_PER_RUN) {
-    const text =
-      `The private-photo mover would have moved ${work.length} photos, more than its limit of ${MAX_MOVES_PER_RUN}, so it moved nothing.\n\n` +
-      `Look before letting it run: call move-private-media with {"dryRun": true}.\n\nFirst photos:\n` +
-      work.slice(0, 30).map((w) => `${w.to_private ? 'to private' : 'to public'}  ${w.storage_path}`).join('\n');
-    const mailed = await sendMail({ to: SUPPORT_EMAIL, subject: 'LocaStar: photo mover stopped itself', text, html: `<pre>${text.replace(/</g, '&lt;')}</pre>` });
-    return json({ stopped: true, wouldMove: work.length, limit: MAX_MOVES_PER_RUN, mailed: mailed.ok }, 409);
+  if (dryRun || work.length === 0) {
+    return json({ dryRun, back, waiting: { intoPrivate: intoPrivate.length, outToPublic: outToPublic.length }, publicStopped, thisRun: batch }, 200);
+  }
+
+  // Tells support, at most once every six hours per kind of problem.
+  const notices: Record<string, boolean> = {};
+  const notify = async (notice: string, subject: string, text: string) => {
+    const seen = await fetch(`${url}/rest/v1/job_notices?notice=eq.${notice}&select=last_sent`, { headers });
+    const last = seen.ok ? ((await seen.json()) as { last_sent: string }[])[0]?.last_sent : undefined;
+    if (last && Date.now() - new Date(last).getTime() < NOTICE_EVERY_MS) return (notices[notice] = false);
+    const mailed = await sendMail({ to: SUPPORT_EMAIL, subject, text, html: `<pre>${text.replace(/</g, '&lt;')}</pre>` });
+    await fetch(`${url}/rest/v1/job_notices`, {
+      method: 'POST',
+      headers: { ...headers, Prefer: 'resolution=merge-duplicates,return=minimal' },
+      body: JSON.stringify({ notice, last_sent: new Date().toISOString() }),
+    }).then((r) => r.body?.cancel());
+    return (notices[notice] = mailed.ok);
+  };
+  const list = (rows: Work[]) => rows.slice(0, 30).map((w) => `${w.to_private ? 'to private' : 'to public'}  ${w.storage_path}`).join('\n');
+
+  if (publicStopped) {
+    await notify(
+      'move-private-media-public-stop',
+      'LocaStar: photo mover stopped moving photos to public',
+      `${outToPublic.length} photos are due to go back to the public area, more than the limit of ${MAX_MOVES_PER_RUN}, so none of them moved. ` +
+        `They stay private, which exposes nothing. Look before letting them go: call move-private-media with {"dryRun": true}.\n\nFirst photos:\n${list(outToPublic)}`
+    );
+  }
+  if (intoPrivate.length > MAX_MOVES_PER_RUN || (back && outToPublic.length > MAX_MOVES_PER_RUN)) {
+    await notify(
+      'move-private-media-backlog',
+      'LocaStar: many photos waiting to move',
+      `${work.length} photos are waiting to move between the public and private areas. They go ${MAX_MOVES_PER_RUN} every five minutes, so this clears by itself; ` +
+        `this is only so a sudden flood does not go unnoticed.\n\nFirst photos:\n${list(work)}`
+    );
   }
 
   const moved: string[] = [];
   const failures: string[] = [];
-  for (const item of work) {
+  for (const item of batch) {
     const name = item.storage_path.startsWith(PREFIX) ? item.storage_path.slice(PREFIX.length) : item.storage_path;
     const [from, to] = item.to_private ? [PUBLIC, PRIVATE] : [PRIVATE, PUBLIC];
 
@@ -170,5 +214,8 @@ Deno.serve(async (req) => {
     else failures.push(`row ${item.kind} ${item.row_id}: ${patch.status} ${(await patch.text()).slice(0, 120)}`);
   }
 
-  return json({ back, moved, failures }, failures.length > 0 ? 500 : 200);
+  return json(
+    { back, moved, failures, waitingAfter: work.length - moved.length, publicStopped, mailed: notices },
+    failures.length > 0 ? 500 : 200
+  );
 });
