@@ -1,5 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { mediaUrl } from "../media";
+
 import { placeholderImageUrl } from "../placeholderImages";
 import { coverPhotoPath } from "./saves";
 
@@ -104,7 +106,7 @@ async function fetchPreviewLocations(
       existing.push({
         locationId: row.location_id,
         imageUrl: path
-          ? client.storage.from("media").getPublicUrl(path).data.publicUrl
+          ? mediaUrl(client, path)
           : placeholderImageUrl(row.location.location_categories?.[0]?.categories?.slug),
       });
       byList.set(row.list_id, existing);
@@ -367,7 +369,7 @@ export async function fetchListItems(client: SupabaseClient, listId: string): Pr
         lat: row.location!.lat ?? null,
         lng: row.location!.lng ?? null,
         imageUrl: firstPhotoPath
-          ? client.storage.from("media").getPublicUrl(firstPhotoPath).data.publicUrl
+          ? mediaUrl(client, firstPhotoPath)
           : placeholderImageUrl(categorySlug),
       };
     });

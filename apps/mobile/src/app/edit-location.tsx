@@ -1,6 +1,8 @@
 import {
   ALWAYS_OPEN,
   addLocationPhoto,
+  PRIVATE_PATH_PREFIX,
+  privateMediaLive,
   fetchEventGuests,
   setGuestListVisible,
   setGuestsCanInvite,
@@ -530,12 +532,15 @@ export default function EditLocationScreen() {
         // report a save that did not happen.
         if (!session) throw new Error(t('editLocation.uploadSignedOut'));
 
+        // A private event's photos go straight to the private bucket once
+        // the owner has switched it on (packages/shared/src/media.ts).
+        const toPrivate = Boolean(isPrivate) && (await privateMediaLive(supabase));
         // Resume where a previous attempt stopped rather than starting over, so
         // a retry cannot attach the same picture twice.
         for (let index = uploadedPhotoCount.current; index < photoUris.length; index += 1) {
           const path = locationPhotoPath(id);
-          await uploadImageToMedia(path, photoUris[index]);
-          await addLocationPhoto(supabase, id, session.user.id, path);
+          await uploadImageToMedia(path, photoUris[index], { private: toPrivate });
+          await addLocationPhoto(supabase, id, session.user.id, toPrivate ? PRIVATE_PATH_PREFIX + path : path);
           uploadedPhotoCount.current = index + 1;
         }
         // Attached now, so clear the tray — leaving them selected invites a

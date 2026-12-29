@@ -199,6 +199,6 @@ export async function editFromForm(args: {
     }
   }
 
-  const photosFailed = photos.length > 0 && !(await uploadPhotos(supabase, location.id, userId, photos));
+  const photosFailed = photos.length > 0 && !(await uploadPhotos(supabase, location.id, userId, photos, isPrivate));
   return { ok: true, photosFailed, movedPin };
 }

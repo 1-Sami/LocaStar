@@ -1,5 +1,6 @@
 ---
 import {
+  mediaUrl,
   adminListPlaceRequests,
   fetchOpenBusinessClaims,
   resolveBusinessClaim,
@@ -147,7 +148,7 @@ if (Astro.request.method === 'POST') {
  * Reports carry the storage path, not a URL — building one needs the storage
  * client, which the shared layer deliberately does not hold.
  */
-const publicUrl = (path: string) => supabase.storage.from('media').getPublicUrl(path).data.publicUrl;
+const publicUrl = (path: string) => mediaUrl(supabase, path);
 
 const tab = Astro.url.searchParams.get('tab') ?? 'location';
 const done = Astro.url.searchParams.get('done') === '1';

@@ -1,5 +1,6 @@
 ---
 import {
+  mediaUrl,
   fetchMyOrgInvitations,
   fetchMyOrganisations,
   fetchOrganisationMembers,
@@ -360,7 +361,7 @@ const shareAside = (share: LocationShare) => {
 };
 
 const publicUrl = (path: string | null) =>
-  path ? supabase.storage.from('media').getPublicUrl(path).data.publicUrl : null;
+  path ? mediaUrl(supabase, path) : null;
 
 /*
  * The red numbers (owner, 2026-12-19): whatever put the dot on the header's

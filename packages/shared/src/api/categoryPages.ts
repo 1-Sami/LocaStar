@@ -1,5 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { mediaUrl } from "../media";
+
 /*
  * Queries behind /activity/<slug>, the website's category landing pages.
  *
@@ -381,7 +383,7 @@ export async function fetchSitemapEntries(
   const visiblePhotos = (row: LocationSitemapRow) =>
     (row.location_photos ?? [])
       .filter((photo) => photo.hidden_at === null && photo.removed_at === null)
-      .map((photo) => client.storage.from("media").getPublicUrl(photo.storage_path).data.publicUrl);
+      .map((photo) => mediaUrl(client, photo.storage_path));
 
   return {
     /*

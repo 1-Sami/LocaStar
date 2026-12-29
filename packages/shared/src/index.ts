@@ -43,6 +43,21 @@ export {
   withThumbnails,
 } from "./thumbnails";
 export {
+  MEDIA_BUCKET,
+  PRIVATE_MEDIA_BUCKET,
+  PRIVATE_PATH_PREFIX,
+  PRIVATE_URL_PREFIX,
+  SIGNED_URL_SECONDS,
+  isPrivateMediaPath,
+  isPrivateMediaUrl,
+  mediaBucket,
+  mediaObjectName,
+  mediaUrl,
+  privateMediaLive,
+  removeMediaFiles,
+  signPrivateMediaUrls,
+} from "./media";
+export {
   EMPTY_COUNTS,
   LEVELS,
   POINTS,

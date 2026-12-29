@@ -2,7 +2,15 @@ import { File } from 'expo-file-system';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 import * as ImagePicker from 'expo-image-picker';
 import { Platform } from 'react-native';
-import { THUMB_MAX_EDGE, hasThumbnail, thumbnailPath } from '@locastar/shared';
+import {
+  MEDIA_BUCKET,
+  PRIVATE_MEDIA_BUCKET,
+  PRIVATE_PATH_PREFIX,
+  THUMB_MAX_EDGE,
+  hasThumbnail,
+  mediaUrl,
+  thumbnailPath,
+} from '@locastar/shared';
 
 import { supabase } from '@/lib/supabase';
 
@@ -172,7 +180,14 @@ async function shrinkForUpload(uri: string, maxEdge: number): Promise<string> {
   }
 }
 
-export async function uploadImageToMedia(path: string, uri: string): Promise<string> {
+/**
+ * Uploads a photo and returns its address. With `private`, it goes to the
+ * private bucket instead (packages/shared/src/media.ts): a private event's
+ * photo, once the private_media switch is on. No small copy there — private
+ * photos are always shown full size, and there are few of them.
+ */
+export async function uploadImageToMedia(path: string, uri: string, opts: { private?: boolean } = {}): Promise<string> {
+  const bucket = opts.private ? PRIVATE_MEDIA_BUCKET : MEDIA_BUCKET;
   const upload = await shrinkForUpload(uri, path.startsWith('avatars/') ? MAX_AVATAR_EDGE : MAX_PHOTO_EDGE);
   const bytes = await readLocalImageBytes(upload);
   // Guard so a failed read can never silently become a corrupt upload again.
@@ -181,14 +196,14 @@ export async function uploadImageToMedia(path: string, uri: string): Promise<str
   }
 
   const { error } = await supabase.storage
-    .from('media')
+    .from(bucket)
     .upload(path, bytes, { contentType: 'image/jpeg', upsert: true });
   if (error) throw error;
 
   // The small copy for lists and cards (packages/shared/src/thumbnails.ts).
   // Best effort: until it exists the app shows the photo itself, and the
   // nightly job makes any copy this misses, so a failure here costs nothing.
-  if (hasThumbnail(path) && Platform.OS !== 'web') {
+  if (!opts.private && hasThumbnail(path) && Platform.OS !== 'web') {
     try {
       const small = await shrinkForUpload(upload, THUMB_MAX_EDGE);
       const smallBytes = await readLocalImageBytes(small);
@@ -202,6 +217,5 @@ export async function uploadImageToMedia(path: string, uri: string): Promise<str
     }
   }
 
-  const { data } = supabase.storage.from('media').getPublicUrl(path);
-  return data.publicUrl;
+  return mediaUrl(supabase, opts.private ? PRIVATE_PATH_PREFIX + path : path);
 }

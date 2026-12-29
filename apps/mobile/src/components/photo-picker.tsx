@@ -1,4 +1,4 @@
-import { Image } from 'expo-image';
+import { Image } from '@/components/media-image';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';

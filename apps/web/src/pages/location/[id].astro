@@ -1,5 +1,6 @@
 ---
 import {
+  mediaUrl,
   canManageOrganisation,
   CITY_PAGE_MIN_PLACES,
   fetchEventGuests,
@@ -207,7 +208,7 @@ const [nearbyRaw, townCounts] = await Promise.all([
 const nearby = nearbyRaw.filter((place) => place.id !== location.id).slice(0, 12);
 
 const publicUrl = (path: string | null) =>
-  path ? supabase.storage.from('media').getPublicUrl(path).data.publicUrl : null;
+  path ? mediaUrl(supabase, path) : null;
 
 const colour = categoryColor(location.category_slug);
 const rating = ratingLabel(location.avg_rating, location.review_count);

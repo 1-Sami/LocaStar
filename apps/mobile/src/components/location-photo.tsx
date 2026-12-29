@@ -1,5 +1,5 @@
 import { Ionicons } from '@expo/vector-icons';
-import { Image } from 'expo-image';
+import { Image } from '@/components/media-image';
 import { StyleSheet, View } from 'react-native';
 
 /**

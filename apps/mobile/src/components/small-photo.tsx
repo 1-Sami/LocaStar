@@ -1,6 +1,8 @@
 import { thumbnailUrl } from '@locastar/shared';
-import { Image, type ImageProps } from 'expo-image';
+import { type ImageProps } from 'expo-image';
 import { useState } from 'react';
+
+import { Image } from '@/components/media-image';
 
 /**
  * A photo shown small: in a list, a card, a tile, under a review.

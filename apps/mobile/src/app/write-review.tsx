@@ -6,7 +6,7 @@ import {
   submitReview,
   type ReviewPhoto,
 } from '@locastar/shared';
-import { Image } from 'expo-image';
+import { Image } from '@/components/media-image';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';

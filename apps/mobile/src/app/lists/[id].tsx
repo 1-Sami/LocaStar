@@ -20,7 +20,7 @@ import {
   type ListMeta,
   type ListShareRecipient,
 } from '@locastar/shared';
-import { Image } from 'expo-image';
+import { Image } from '@/components/media-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useRef, useState, type ComponentRef } from 'react';

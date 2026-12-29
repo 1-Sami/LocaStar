@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { withThumbnails } from "../thumbnails";
+import { mediaUrl, removeMediaFiles } from "../media";
 import { DELETED_ACCOUNT_NAME, markForRole, type PublicMark, type UserRole } from "./profile";
 
 export type Review = {
@@ -112,7 +112,7 @@ export async function fetchReviews(
      */
     photos: (row.review_photos ?? [])
       .filter((photo) => photo.hidden_at === null && photo.removed_at === null)
-      .map((photo) => client.storage.from("media").getPublicUrl(photo.storage_path).data.publicUrl),
+      .map((photo) => mediaUrl(client, photo.storage_path)),
   }));
 }
 
@@ -189,7 +189,7 @@ export async function fetchReviewPhotos(client: SupabaseClient, reviewId: string
   return ((data ?? []) as { id: string; storage_path: string }[]).map((row) => ({
     id: row.id,
     storagePath: row.storage_path,
-    url: client.storage.from("media").getPublicUrl(row.storage_path).data.publicUrl,
+    url: mediaUrl(client, row.storage_path),
   }));
 }
 
@@ -198,7 +198,7 @@ export async function deleteReviewPhoto(client: SupabaseClient, photo: ReviewPho
   if (error) throw error;
   // Best-effort storage cleanup — the row is what controls display, so an
   // orphaned object here shouldn't fail the user's save.
-  await client.storage.from("media").remove(withThumbnails([photo.storagePath]));
+  await removeMediaFiles(client, [photo.storagePath]);
 }
 
 export type ReviewReportInput = {
@@ -247,7 +247,7 @@ export async function deleteReview(client: SupabaseClient, reviewId: string): Pr
   if (error) throw error;
   const paths = ((photos ?? []) as { storage_path: string | null }[]).map((p) => p.storage_path).filter(Boolean) as string[];
   // Best effort, like deleteLocation: the review is already gone from view.
-  if (paths.length > 0) await client.storage.from("media").remove(withThumbnails(paths));
+  if (paths.length > 0) await removeMediaFiles(client, paths);
 }
 
 /**

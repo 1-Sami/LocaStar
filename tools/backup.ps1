@@ -27,6 +27,11 @@
               with pg_restore. Supabase's own internal schemas are left out on
               purpose; a new project already has them.
     photos\   every file in the public "media" bucket, at its own path.
+    photos-private\  every file in the private "media-private" bucket (photos on
+              private events, hidden photos, photos in the trash; 0216).
+              Those cannot be fetched by address, so the script writes a
+              one-time token into the database and the backup-private-media
+              function answers with ten-minute download links.
 
   WARNING: The dump holds email addresses and password hashes. Keep the folder on
   this PC or an encrypted drive, never in the git repo, never shared.
@@ -124,6 +129,36 @@ try {
     }
   }
 
+  # ---- private photos -------------------------------------------------------------
+  # The private bucket opens only through signed links. The script proves it
+  # holds the database password by writing a one-time token; the
+  # backup-private-media function takes the token back and signs a link for
+  # every private file. The key below is the public one every cron here uses.
+  Write-Host 'Downloading private photos...'
+  $PrivatePhotos = Join-Path $Dest 'photos-private'
+  New-Item -ItemType Directory -Force -Path $PrivatePhotos | Out-Null
+  $token = [guid]::NewGuid().ToString()
+  & $Psql $uri -At -c "insert into public.backup_tokens (token) values ('$token')" | Out-Null
+  if ($LASTEXITCODE -ne 0) { throw 'Could not start the private-photo download.' }
+  $anonKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InFqaHl4YmZkbWtlZ3BqZXRucGJvIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODM5NDYxODAsImV4cCI6MjA5OTUyMjE4MH0.pVPwVbEfh_kipmpBg60niW-eAcevowLFJ-OqkIWS60E'
+  $signed = Invoke-RestMethod -Method Post -Uri "https://$Project.supabase.co/functions/v1/backup-private-media" `
+      -Headers @{ Authorization = "Bearer $anonKey"; apikey = $anonKey } `
+      -ContentType 'application/json' -Body (@{ token = $token } | ConvertTo-Json)
+  $privateFiles = @($signed.files)
+  $privateOk = 0
+  foreach ($file in $privateFiles) {
+    if (-not $file.name) { continue }
+    $target = Join-Path $PrivatePhotos ($file.name -replace '/', '\')
+    New-Item -ItemType Directory -Force -Path (Split-Path $target) | Out-Null
+    try {
+      if (-not $file.url) { throw 'no link' }
+      Invoke-WebRequest -Uri $file.url -OutFile $target -UseBasicParsing
+      $privateOk++
+    } catch {
+      $failed += "private:$($file.name)"
+    }
+  }
+
   # ---- summary ------------------------------------------------------------------------
   $c = $counts -split '\|'
   $dumpMb = [math]::Round((Get-Item $dump).Length / 1MB, 1)
@@ -138,6 +173,7 @@ LocaStar backup $stamp
 Database: db.dump, $dumpMb MB, $tables tables with data
   places $($c[0]), reviews $($c[1]), accounts $($c[2]), lists $($c[3])
 Photos: $photoCount photos and $smallCount small copies; $ok of $($allNames.Count) files downloaded, $photoMb MB
+Private photos: $privateOk of $($privateFiles.Count) files downloaded (photos-private, bucket media-private)
 Restore: pg_restore --no-owner --dbname=<new database> db.dump
 "@
   if ($failed.Count -gt 0) { $summary += "`nFAILED photos:`n  " + ($failed -join "`n  ") }

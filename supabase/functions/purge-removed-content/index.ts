@@ -37,6 +37,11 @@ const withThumbnails = (paths: string[]) =>
     p.startsWith('avatars/') || p.endsWith('.thumb.jpg') ? [p] : [p, p.replace(/\.[a-z0-9]+$/i, '') + '.thumb.jpg']
   );
 
+// A row whose file sits in the private bucket says so with this mark in front
+// of storage_path (migration 0216; packages/shared/src/media.ts, mirrored).
+// leftover_media returns private left-overs marked the same way.
+const PRIVATE_PREFIX = 'private:';
+
 type Expired = {
   kind: 'location' | 'review' | 'location_photo' | 'review_photo';
   row_id: string;
@@ -131,11 +136,16 @@ Deno.serve(async (req) => {
   }
 
   let objectsRemoved = 0;
-  if (paths.length > 0) {
-    const storageRes = await fetch(`${supabaseUrl}/storage/v1/object/media`, {
+  const byBucket: [string, string[]][] = [
+    ['media', paths.filter((p) => !p.startsWith(PRIVATE_PREFIX))],
+    ['media-private', paths.filter((p) => p.startsWith(PRIVATE_PREFIX)).map((p) => p.slice(PRIVATE_PREFIX.length))],
+  ];
+  for (const [bucket, names] of byBucket) {
+    if (names.length === 0) continue;
+    const storageRes = await fetch(`${supabaseUrl}/storage/v1/object/${bucket}`, {
       method: 'DELETE',
       headers,
-      body: JSON.stringify({ prefixes: paths }),
+      body: JSON.stringify({ prefixes: names }),
     });
     if (!storageRes.ok) {
       // Deliberately fatal. Deleting the rows now would strand the objects
@@ -145,7 +155,7 @@ Deno.serve(async (req) => {
         502
       );
     }
-    objectsRemoved = paths.length;
+    objectsRemoved += names.length;
   }
 
   let rowsDeleted = 0;

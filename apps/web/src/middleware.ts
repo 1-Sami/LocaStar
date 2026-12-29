@@ -1,5 +1,6 @@
 import { defineMiddleware } from 'astro:middleware';
 
+import { signPrivatePhotos } from './lib/privateMedia';
 import { PRIVATE_PATHS } from './lib/site';
 
 /*
@@ -69,6 +70,9 @@ export const onRequest = defineMiddleware(async (context, next) => {
     context.locals.lang = 'en';
     response = await next();
   }
+
+  // Private photos become signed links, for signed-in visitors only.
+  response = await signPrivatePhotos(context.request, response);
 
   applyHeaders(context.url, context.request, response);
 

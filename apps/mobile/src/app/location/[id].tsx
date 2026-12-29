@@ -40,7 +40,7 @@ import {
 } from '@locastar/shared';
 import { Ionicons } from '@expo/vector-icons';
 import * as Clipboard from 'expo-clipboard';
-import { Image } from 'expo-image';
+import { Image } from '@/components/media-image';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ComponentRef } from 'react';
 import type { TFunction } from 'i18next';

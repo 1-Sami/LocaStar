@@ -1,5 +1,6 @@
 import {
   CATEGORY_NAMES,
+  mediaUrl,
   placeholderImageUrl,
   type ListItemLocation,
   type NearbyLocation,
@@ -19,7 +20,7 @@ import type { CardLocation } from '@/types/location';
  */
 export function photoUrl(storagePath: string | null, categorySlug: string | null): string | null {
   if (!storagePath) return placeholderImageUrl(categorySlug);
-  return supabase.storage.from('media').getPublicUrl(storagePath).data.publicUrl;
+  return mediaUrl(supabase, storagePath);
 }
 
 /*

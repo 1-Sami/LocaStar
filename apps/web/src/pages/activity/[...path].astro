@@ -1,5 +1,6 @@
 ---
 import {
+  mediaUrl,
   CATEGORY_PAGE_SIZE,
   CITY_PAGE_MIN_PLACES,
   categoryName,
@@ -142,7 +143,7 @@ if (cityParam && !townSegment) {
 }
 
 const publicUrl = (path: string | null) =>
-  path ? supabase.storage.from('media').getPublicUrl(path).data.publicUrl : null;
+  path ? mediaUrl(supabase, path) : null;
 
 const colour = categoryColor(slug);
 /*

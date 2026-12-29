@@ -1,5 +1,6 @@
 ---
-import { fetchLocationById, reportLocation, reportReview } from '@locastar/shared';
+import {
+  mediaUrl, fetchLocationById, reportLocation, reportReview } from '@locastar/shared';
 import SiteFooter from '../components/SiteFooter.astro';
 import SiteHeader from '../components/SiteHeader.astro';
 import Base from '../layouts/Base.astro';
@@ -149,7 +150,7 @@ if (photoId) {
   const table = isReview ? 'review_photos' : 'location_photos';
   const { data } = await anonClient().from(table).select('storage_path').eq('id', photoId).maybeSingle();
   const path = (data as { storage_path?: string } | null)?.storage_path ?? null;
-  if (path) photoUrl = anonClient().storage.from('media').getPublicUrl(path).data.publicUrl;
+  if (path) photoUrl = mediaUrl(anonClient(), path);
 }
 
 const reasons = isReview ? REVIEW_REASONS : LOCATION_REASONS;

@@ -1,4 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+
+import { mediaUrl } from "../media";
 import { placeholderImageUrl } from "../placeholderImages";
 
 export type ProfileStats = {
@@ -160,7 +162,7 @@ export async function fetchMyReviews(
       location_kind: row.locations!.kind,
       location_category_slug: row.locations!.location_categories?.[0]?.categories?.slug ?? null,
       location_image_url: row.locations!.location_photos?.[0]?.storage_path
-        ? client.storage.from("media").getPublicUrl(row.locations!.location_photos[0].storage_path).data.publicUrl
+        ? mediaUrl(client, row.locations!.location_photos[0].storage_path)
         : placeholderImageUrl(row.locations!.location_categories?.[0]?.categories?.slug ?? null),
     }));
 }

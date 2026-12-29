@@ -28,8 +28,9 @@ import {
   type LocationReport,
   type ResolutionAction,
   type ReviewReport,
+  mediaUrl as storedMediaUrl,
 } from '@locastar/shared';
-import { Image } from 'expo-image';
+import { Image } from '@/components/media-image';
 import { Stack, useFocusEffect, useRouter } from 'expo-router';
 import type { TFunction } from 'i18next';
 import { useCallback, useState } from 'react';
@@ -665,7 +666,7 @@ export default function AdminReportsScreen() {
   const when = (iso: string) => new Date(iso).toLocaleDateString(i18n.language === 'sv' ? 'sv-SE' : 'en-GB', { day: 'numeric', month: 'short' });
   const wrongInfo = (reason: string) => /wrong|incorrect|fel/i.test(reason);
 
-  const mediaUrl = (path: string | null) => (path ? supabase.storage.from('media').getPublicUrl(path).data.publicUrl : null);
+  const mediaUrl = (path: string | null) => (path ? storedMediaUrl(supabase, path) : null);
   const cardsFor = (which: Tab): Card[] => {
     if (which === 'locations') {
       return openLocationReports.map((r) => ({
@@ -811,7 +812,7 @@ export default function AdminReportsScreen() {
   const cards = cardsFor(activeTab);
   const done = doneFor(activeTab);
   const detail = cards.find((c) => c.id === openId) ?? null;
-  const photoUrl = (path: string | null) => (path ? supabase.storage.from('media').getPublicUrl(path).data.publicUrl : null);
+  const photoUrl = (path: string | null) => (path ? storedMediaUrl(supabase, path) : null);
 
   return (
     <View style={[styles.screen, { backgroundColor: palette.background }]}>

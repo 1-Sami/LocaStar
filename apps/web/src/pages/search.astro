@@ -1,5 +1,6 @@
 ---
 import {
+  mediaUrl,
   categoryName,
   fetchNearbyLocations,
   fetchSearchResults,
@@ -207,7 +208,7 @@ try {
 }
 
 const publicUrl = (path: string | null) =>
-  path ? supabase.storage.from('media').getPublicUrl(path).data.publicUrl : null;
+  path ? mediaUrl(supabase, path) : null;
 
 const withPlaces = categoryCounts.filter((row) => row.count > 0);
 

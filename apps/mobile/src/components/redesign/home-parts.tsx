@@ -1,5 +1,5 @@
 import type { PublicList } from '@locastar/shared';
-import { Image } from 'expo-image';
+import { Image } from '@/components/media-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, Text, View } from 'react-native';

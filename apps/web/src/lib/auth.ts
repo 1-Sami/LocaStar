@@ -70,3 +70,35 @@ export async function currentUser(cookies: AstroCookies, headers: Headers) {
   if (error) return { user: null, supabase };
   return { user: data.user ?? null, supabase };
 }
+
+/**
+ * The visitor's session for one read after the page is built — signing
+ * private photo links in middleware.ts. Never writes cookies: by then the
+ * response is made, and the page's own client has already refreshed an
+ * expired session and set the new cookies itself. (Supabase accepts the same
+ * refresh token again for a few seconds, so a second refresh here is fine.)
+ */
+export function readOnlySessionClient(headers: Headers): SupabaseClient {
+  const url = import.meta.env.PUBLIC_SUPABASE_URL?.trim();
+  const key = import.meta.env.PUBLIC_SUPABASE_ANON_KEY?.trim();
+  if (!url || !key) throw new Error('Missing PUBLIC_SUPABASE_URL or PUBLIC_SUPABASE_ANON_KEY');
+  return createServerClient(url, key, {
+    cookies: {
+      getAll() {
+        const raw = headers.get('cookie') ?? '';
+        if (!raw) return [];
+        return raw
+          .split(';')
+          .map((part) => part.trim())
+          .filter(Boolean)
+          .map((part) => {
+            const eq = part.indexOf('=');
+            return eq === -1
+              ? { name: part, value: '' }
+              : { name: part.slice(0, eq), value: decodeURIComponent(part.slice(eq + 1)) };
+          });
+      },
+      setAll() {},
+    },
+  }) as unknown as SupabaseClient;
+}

@@ -1,7 +1,9 @@
-import { Image, type ImageLoadEventData } from 'expo-image';
+import { type ImageLoadEventData } from 'expo-image';
 import { StyleSheet } from 'react-native';
 import { Gesture, GestureDetector } from 'react-native-gesture-handler';
 import Animated, { runOnJS, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+
+import { Image } from '@/components/media-image';
 
 const MAX_SCALE = 4;
 const DOUBLE_TAP_SCALE = 2.5;

@@ -1,5 +1,7 @@
 import {
   addLocationPhoto,
+  PRIVATE_PATH_PREFIX,
+  privateMediaLive,
   canEditAnyLocation,
   fetchCategories,
   fetchMyOrganisations,
@@ -481,12 +483,15 @@ export default function AddLocationScreen() {
         }));
       createdLocationId.current = locationId;
 
+      // A private event's photos go straight to the private bucket once the
+      // owner has switched it on (packages/shared/src/media.ts).
+      const toPrivate = isPrivate && photoUris.length > uploadedPhotoCount.current && (await privateMediaLive(supabase));
       // Resume at the photo that failed rather than re-uploading the ones that
       // already went up (which would attach them to the location twice).
       for (let index = uploadedPhotoCount.current; index < photoUris.length; index += 1) {
         const path = locationPhotoPath(locationId);
-        await uploadImageToMedia(path, photoUris[index]);
-        await addLocationPhoto(supabase, locationId, session.user.id, path);
+        await uploadImageToMedia(path, photoUris[index], { private: toPrivate });
+        await addLocationPhoto(supabase, locationId, session.user.id, toPrivate ? PRIVATE_PATH_PREFIX + path : path);
         uploadedPhotoCount.current = index + 1;
       }
 

@@ -1,6 +1,6 @@
 import { markForRole, type PublicMark, type UserRole } from "./profile";
 import { coverPhotoPath } from "./saves";
-import { withThumbnails } from "../thumbnails";
+import { mediaUrl, removeMediaFiles } from "../media";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 export type LocationKind = "place" | "activity";
@@ -483,7 +483,7 @@ export async function fetchLocationPhotos(
   if (locationPhotos.error) throw locationPhotos.error;
   if (reviewPhotos.error) throw reviewPhotos.error;
 
-  const publicUrl = (storagePath: string) => client.storage.from("media").getPublicUrl(storagePath).data.publicUrl;
+  const publicUrl = (storagePath: string) => mediaUrl(client, storagePath);
 
   type LocationPhotoRow = {
     id: string;
@@ -568,9 +568,10 @@ export async function deleteLocationPhoto(
   // Best effort, and deliberately unchecked: the row is what the gallery reads,
   // so the photo is already gone from view. An orphaned object is worth less
   // than leaving a moderator staring at an image they just took down.
-  // The small copy goes with it (withThumbnails); the nightly job removes any
+  // The small copy goes with it, from whichever bucket the photo is in
+  // (removeMediaFiles); the nightly job removes any
   // small copy this misses, so "deleted for good" holds either way.
-  if (storagePath) await client.storage.from("media").remove(withThumbnails([storagePath]));
+  if (storagePath) await removeMediaFiles(client, [storagePath]);
 }
 
 /**
@@ -795,7 +796,7 @@ export async function deleteLocation(client: SupabaseClient, locationId: string)
   // Best effort, and deliberately unchecked: the rows are gone, so the place is
   // already out of the app. An orphaned file is worth less than an error thrown
   // at someone whose delete actually succeeded.
-  if (paths.length > 0) await client.storage.from("media").remove(withThumbnails(paths));
+  if (paths.length > 0) await removeMediaFiles(client, paths);
 }
 
 export type LocationUpdate = {

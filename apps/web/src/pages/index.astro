@@ -1,5 +1,6 @@
 ---
 import {
+  mediaUrl,
   fetchMostLikedPlaces,
   fetchPublicLists,
   fetchUpcomingEvents,
@@ -149,7 +150,7 @@ const featured = await fetchMostLikedPlaces(supabase, 4).catch((error) => {
 });
 
 const publicUrl = (path: string | null) =>
-  path ? supabase.storage.from('media').getPublicUrl(path).data.publicUrl : null;
+  path ? mediaUrl(supabase, path) : null;
 
 const origin = Astro.site?.origin ?? Astro.url.origin;
 

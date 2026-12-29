@@ -1,4 +1,4 @@
-import { Image } from 'expo-image';
+import { Image } from '@/components/media-image';
 import { LinearGradient } from 'expo-linear-gradient';
 import type { PublicMark } from '@locastar/shared';
 import type { ReactNode } from 'react';

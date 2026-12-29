@@ -1,4 +1,12 @@
-import { addLocationPhoto, DAY_KEYS, type OpeningHours } from '@locastar/shared';
+import {
+  addLocationPhoto,
+  DAY_KEYS,
+  MEDIA_BUCKET,
+  PRIVATE_MEDIA_BUCKET,
+  PRIVATE_PATH_PREFIX,
+  privateMediaLive,
+  type OpeningHours,
+} from '@locastar/shared';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import type { AddFormCopy } from '../i18n/addForm';
@@ -143,21 +151,27 @@ export function checkPhotos(photos: File[], copy: AddFormCopy): string | null {
  * True means every one of them landed. A failure never undoes the place it
  * belongs to — the row exists either way, and the person is told what is
  * missing rather than being made to start again.
+ *
+ * A private event's photos go straight to the private bucket once the owner
+ * has switched it on (packages/shared/src/media.ts); until then, to public
+ * like every other photo.
  */
 export async function uploadPhotos(
   supabase: SupabaseClient,
   locationId: string,
   userId: string,
-  photos: File[]
+  photos: File[],
+  isPrivateEvent = false
 ): Promise<boolean> {
+  const toPrivate = isPrivateEvent && photos.length > 0 && (await privateMediaLive(supabase));
   for (const photo of photos) {
     try {
       const path = photoPath(locationId, EXTENSION.get(photo.type)!);
       const { error } = await supabase.storage
-        .from('media')
+        .from(toPrivate ? PRIVATE_MEDIA_BUCKET : MEDIA_BUCKET)
         .upload(path, photo, { contentType: photo.type, upsert: false });
       if (error) throw error;
-      await addLocationPhoto(supabase, locationId, userId, path);
+      await addLocationPhoto(supabase, locationId, userId, toPrivate ? PRIVATE_PATH_PREFIX + path : path);
     } catch (error) {
       console.error('Photo upload failed', error);
       return false;

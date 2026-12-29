@@ -199,7 +199,7 @@ export async function addFromForm(args: {
   // ---- after the row: photos and the claim ----------------------------------
   // Neither undoes the row if it fails — the place exists either way, and the
   // person is told what is missing rather than being made to start again.
-  const photosFailed = !(await uploadPhotos(supabase, id, userId, photos));
+  const photosFailed = !(await uploadPhotos(supabase, id, userId, photos, isPrivate));
 
   let claimFailed = false;
   if (values.isOwner === 'yes' && !isPrivate && !organisationId) {
