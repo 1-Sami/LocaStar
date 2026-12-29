@@ -134,8 +134,15 @@ function sharedPageCache(request: Request, url: URL): { cache: Cache; key: Reque
 
 const isSignedIn = (request: Request) => (request.headers.get('cookie') ?? '').includes('sb-');
 
+/*
+ * A visitor who chose a town or shared their location gets a Home made for
+ * them (lib/home.ts), so it must neither come from nor go into the shared
+ * copy every stranger gets.
+ */
+const isPersonal = (request: Request) => /(?:^|;\s*)ls_(?:town|near)=/.test(request.headers.get('cookie') ?? '');
+
 const isPrivate = (url: URL, request: Request) =>
-  isSignedIn(request) || PRIVATE_PATHS.some((prefix) => stripLocale(url.pathname).startsWith(prefix));
+  isSignedIn(request) || isPersonal(request) || PRIVATE_PATHS.some((prefix) => stripLocale(url.pathname).startsWith(prefix));
 
 /*
  * Routes the old site had and this one does not.

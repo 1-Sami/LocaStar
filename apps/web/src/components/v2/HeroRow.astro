@@ -1,0 +1,330 @@
+---
+import { localePath, useTranslations } from '../../i18n/ui';
+import { categoryColor } from '../../lib/format';
+import type { Hero } from '../../lib/home';
+
+/*
+ * The big cards at the top of Home (website mockup: Main, "Pick of the
+ * week"). They slide by themselves every six seconds, stop while the pointer
+ * or the keyboard is on them, and never move at all for someone who has asked
+ * their device for less motion. The dots jump to a card; the button below
+ * stops and starts the sliding.
+ *
+ * Which cards, and in which order, is decided by the database (home_heroes,
+ * 0219) and lib/home.ts — this only draws them.
+ */
+interface Props {
+  heroes: Hero[];
+  /** The signed-in visitor's bookmarks, to fill the button. */
+  saved: Set<string>;
+}
+const { heroes, saved } = Astro.props;
+const lang = Astro.locals.lang ?? 'en';
+const t = useTranslations(lang);
+const back = Astro.url.pathname + Astro.url.search;
+---
+
+<section class="heroes" aria-label={t('v.home.pickOfWeek')} data-heroes>
+  <div class="row bleed track">
+    {
+      heroes.map((h) => {
+        const color = categoryColor(h.categorySlug);
+        const on = saved.has(h.id);
+        return (
+          <article class="hero">
+            {h.big && <img src={h.big} alt="" decoding="async" />}
+            <div class="shade" />
+            <div class="type" style={`background:${color}`}>{h.categoryLabel}</div>
+            <div class="foot">
+              <div class="words">
+                {h.label === 'pick' && (
+                  <div class="pick">
+                    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><path d="M6 3h12v2h3v3a4 4 0 0 1-4 4 5 5 0 0 1-4 3v3h4v3H7v-3h4v-3a5 5 0 0 1-4-3 4 4 0 0 1-4-4V5h3z" /></svg>
+                    <span>{t('v.home.pickOfWeek')}</span>
+                  </div>
+                )}
+                {h.label === 'ad' && <div class="pick">{t('v.home.ad')}</div>}
+                <h2>{h.name}</h2>
+                <div class="meta">
+                  {h.reviews > 0 && (
+                    <>
+                      <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="#E8A93B"><path d="M12 2l3 6.7 7.2.8-5.4 4.9 1.5 7.2L12 18l-6.3 3.6 1.5-7.2L1.8 9.5 9 8.7z" /></svg>
+                      <b>{h.rating.toFixed(1)}</b>
+                    </>
+                  )}
+                  <span class="dim">{[h.reviews > 0 ? `(${h.reviews})` : t('v.home.noReviews'), h.place].filter(Boolean).join(' · ')}</span>
+                </div>
+              </div>
+              <div class="buttons">
+                <a class="view" href={localePath(`/location/${h.id}`, lang)}>{t('v.home.viewPlace')}</a>
+                <form method="post" action="/api/save">
+                  <input type="hidden" name="action" value="bucket_list" />
+                  <input type="hidden" name="locationId" value={h.id} />
+                  <input type="hidden" name="on" value={on ? '0' : '1'} />
+                  <input type="hidden" name="back" value={back} />
+                  <button type="submit" class="mark" aria-pressed={on ? 'true' : 'false'}>
+                    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill={on ? '#E8A93B' : 'none'} stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 3h12v18l-6-5-6 5z" /></svg>
+                    <span>{t('v.home.bookmark')}</span>
+                  </button>
+                </form>
+              </div>
+            </div>
+          </article>
+        );
+      })
+    }
+  </div>
+  {
+    heroes.length > 1 && (
+      <>
+        <button type="button" class="desk next" data-hero-next aria-label={t('v.home.nextPick')}>
+          <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7" /></svg>
+        </button>
+        <div class="dots">
+          {heroes.map((_, i) => (
+            <button type="button" data-hero-dot={i} aria-label={t('v.home.showNumber', { n: String(i + 1) })}>
+              <span class={i === 0 ? 'on' : ''} />
+            </button>
+          ))}
+          <button type="button" class="play" data-hero-play aria-label={t('v.home.stopChanging')} data-label-stop={t('v.home.stopChanging')} data-label-play={t('v.home.changeAuto')}>
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" /></svg>
+          </button>
+        </div>
+      </>
+    )
+  }
+</section>
+
+<script is:inline>
+  (function () {
+    var root = document.querySelector('[data-heroes]');
+    if (!root) return;
+    var track = root.querySelector('.track');
+    var cards = track.querySelectorAll('.hero');
+    var dots = root.querySelectorAll('[data-hero-dot] span');
+    var play = root.querySelector('[data-hero-play]');
+    if (cards.length < 2) return;
+    var at = 0, playing = true, held = false, settle;
+    var calm = function () { return window.matchMedia('(prefers-reduced-motion: reduce)').matches; };
+    var mark = function () { dots.forEach(function (d, i) { d.className = i === at ? 'on' : ''; }); };
+    var go = function (i) {
+      at = i;
+      track.scrollTo({ left: cards[i].offsetLeft - cards[0].offsetLeft, behavior: calm() ? 'auto' : 'smooth' });
+      mark();
+    };
+    root.addEventListener('click', function (e) {
+      var dot = e.target.closest('[data-hero-dot]');
+      if (dot) go(Number(dot.dataset.heroDot));
+      if (e.target.closest('[data-hero-next]')) go((at + 1) % cards.length);
+      if (e.target.closest('[data-hero-play]')) {
+        playing = !playing;
+        play.setAttribute('aria-label', playing ? play.dataset.labelStop : play.dataset.labelPlay);
+        play.querySelector('path').setAttribute('d', playing ? 'M7 5h3.5v14H7zM13.5 5H17v14h-3.5z' : 'M8 5l11 7-11 7z');
+      }
+    });
+    ['mouseenter', 'focusin'].forEach(function (n) { root.addEventListener(n, function () { held = true; }); });
+    ['mouseleave', 'focusout'].forEach(function (n) { root.addEventListener(n, function () { held = false; }); });
+    track.addEventListener('scroll', function () {
+      clearTimeout(settle);
+      settle = setTimeout(function () {
+        var x = track.scrollLeft, best = 0;
+        var end = x > 0 && x + track.clientWidth >= track.scrollWidth - 4;
+        cards.forEach(function (c, i) {
+          if (Math.abs(c.offsetLeft - cards[0].offsetLeft - x) < Math.abs(cards[best].offsetLeft - cards[0].offsetLeft - x)) best = i;
+        });
+        at = end ? cards.length - 1 : best;
+        mark();
+      }, 180);
+    });
+    setInterval(function () { if (playing && !held && !calm()) go((at + 1) % cards.length); }, 6000);
+  })();
+</script>
+
+<style>
+  .heroes {
+    position: relative;
+  }
+  .track {
+    display: flex;
+    gap: 16px;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+  }
+  .hero {
+    flex: none;
+    position: relative;
+    width: 1040px;
+    max-width: 100%;
+    height: 440px;
+    border-radius: 20px;
+    overflow: hidden;
+    scroll-snap-align: start;
+    background: #14181c;
+  }
+  .heroes:has(.hero + .hero) .hero {
+    max-width: calc(100% - 96px);
+  }
+  .hero img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  .shade {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 270px;
+    background: linear-gradient(to bottom, rgba(6, 10, 12, 0), rgba(6, 10, 12, 0.72) 40%, rgba(6, 10, 12, 0.93));
+  }
+  .type {
+    position: absolute;
+    left: 16px;
+    top: 16px;
+    padding: 6px 12px;
+    border-radius: 14px;
+    color: #ffffff;
+    font-size: 13px;
+    line-height: 16px;
+    font-weight: 600;
+  }
+  .foot {
+    position: absolute;
+    left: 20px;
+    right: 20px;
+    bottom: 20px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 14px;
+    color: #ffffff;
+  }
+  .words {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+  }
+  .pick {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    color: #f0bc5e;
+    font-size: 14px;
+    line-height: 18px;
+    font-weight: 600;
+  }
+  h2 {
+    margin: 0;
+    font-size: 32px;
+    line-height: 38px;
+    font-weight: 700;
+    letter-spacing: -0.025em;
+  }
+  .meta {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 14px;
+    line-height: 20px;
+  }
+  .dim {
+    color: #dadde0;
+  }
+  .buttons {
+    display: flex;
+    gap: 10px;
+  }
+  .view,
+  .mark {
+    height: 48px;
+    border-radius: 12px;
+    color: #ffffff !important;
+    text-decoration: none;
+    font-size: 15px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .view {
+    padding: 0 28px;
+    background: #14747a;
+  }
+  .mark {
+    padding: 0 22px;
+    border: 0;
+    background: rgba(255, 255, 255, 0.2);
+    gap: 8px;
+  }
+  .next {
+    position: absolute;
+    right: 20px;
+    top: 196px;
+    width: 48px;
+    height: 48px;
+    padding: 0;
+    border: 0;
+    border-radius: 24px;
+    background: #ffffff;
+    color: #111114;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .dots {
+    height: 44px;
+    margin-bottom: -20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+  }
+  .dots button {
+    width: 28px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .dots button span {
+    width: 8px;
+    height: 8px;
+    border-radius: 4px;
+    background: var(--v-muted);
+    opacity: 0.5;
+  }
+  .dots button span.on {
+    width: 22px;
+    opacity: 1;
+  }
+  .dots .play {
+    width: 44px;
+    color: var(--v-muted);
+  }
+  @media (max-width: 760px) {
+    .hero,
+    .heroes:has(.hero + .hero) .hero {
+      width: 340px;
+      max-width: calc(100vw - 48px);
+      height: 430px;
+    }
+    .buttons {
+      width: 100%;
+    }
+    .buttons > * {
+      flex: 1 1 0;
+    }
+    .view,
+    .mark {
+      padding: 0;
+      width: 100%;
+    }
+  }
+</style>

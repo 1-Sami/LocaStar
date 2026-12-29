@@ -1,0 +1,81 @@
+---
+import { localePath, useTranslations } from '../../i18n/ui';
+import { categoryColor } from '../../lib/format';
+
+/*
+ * "Browse by activity" (website mockup: Main, Municipality, Town): the most
+ * common categories as coloured tiles, five across on a computer and two on
+ * a phone, and a last tile for the rest.
+ */
+interface Props {
+  categories: { slug: string; name: string; count: number; href?: string }[];
+  more: number;
+  moreHref: string;
+}
+const { categories, more, moreHref } = Astro.props;
+const lang = Astro.locals.lang ?? 'en';
+const t = useTranslations(lang);
+---
+
+<div class="cats">
+  {
+    categories.map((c) => (
+      <a href={c.href ?? localePath(`/activity/${c.slug}`, lang)} style={`background:${categoryColor(c.slug)}`}>
+        <span class="name">{c.name}</span>
+        <span class="n">{t(c.count === 1 ? 'v.home.onePlaceLower' : 'v.home.nPlacesLower', { n: String(c.count) })}</span>
+      </a>
+    ))
+  }
+  {
+    more > 0 && (
+      <a class="more" href={moreHref}>
+        {t('v.home.plusMore', { n: String(more) })}
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7" /></svg>
+      </a>
+    )
+  }
+</div>
+
+<style>
+  .cats {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 12px;
+  }
+  a {
+    box-sizing: border-box;
+    min-height: 76px;
+    padding: 14px 16px;
+    border-radius: 12px;
+    color: #ffffff !important;
+    text-decoration: none;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 3px;
+  }
+  .name {
+    font-size: 15px;
+    line-height: 20px;
+    font-weight: 600;
+  }
+  .n {
+    font-size: 13px;
+    line-height: 17px;
+  }
+  .more {
+    border: 1px solid var(--v-line);
+    background: var(--v-chip);
+    color: var(--v-text) !important;
+    font-size: 15px;
+    font-weight: 600;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+  @media (max-width: 760px) {
+    .cats {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+</style>

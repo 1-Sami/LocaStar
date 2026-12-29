@@ -1,0 +1,208 @@
+---
+import { localePath, useTranslations } from '../../i18n/ui';
+import { categoryColor } from '../../lib/format';
+import type { Tile } from '../../lib/home';
+
+/*
+ * The small coloured card of Home's rows (website mockup: Main, "Top 10",
+ * "Popular", "Winter picks", "My bookmarks"). The card takes its category's
+ * colour; text on it is always white, as every category colour is dark.
+ * `rank` draws the big Top 10 number beside it.
+ */
+interface Props {
+  tile: Tile;
+  rank?: number;
+  /** Bookmarked by the signed-in visitor. */
+  saved?: boolean;
+}
+const { tile, rank, saved = false } = Astro.props;
+const back = Astro.url.pathname + Astro.url.search;
+const lang = Astro.locals.lang ?? 'en';
+const t = useTranslations(lang);
+const color = categoryColor(tile.categorySlug);
+const rated = tile.reviews > 0;
+---
+
+<div class="cell">
+  {rank ? <span class="rank" style={`--c:${color}`}>{rank}</span> : null}
+  <article class="tile" style={`background:${color}`}>
+    <div class="pic">
+      {tile.image ? <img src={tile.image} alt="" loading="lazy" decoding="async" /> : <span class="none" />}
+      <span class="tag" style={`background:${color}`}>{tile.categoryLabel}</span>
+      {/* A form, not a script: a visitor who is not signed in is sent to sign
+          in and straight back, by api/save. */}
+      <form class="mark" method="post" action="/api/save">
+        <input type="hidden" name="action" value="bucket_list" />
+        <input type="hidden" name="locationId" value={tile.id} />
+        <input type="hidden" name="on" value={saved ? '0' : '1'} />
+        <input type="hidden" name="back" value={back} />
+        <button type="submit" aria-label={t('v.home.bookmark')} aria-pressed={saved ? 'true' : 'false'}>
+          <span>
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill={saved ? '#E8A93B' : 'none'} stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 3h12v18l-6-5-6 5z" /></svg>
+          </span>
+        </button>
+      </form>
+    </div>
+    <div class="body">
+      <h3>
+        <a href={localePath(`/location/${tile.id}`, lang)}>{tile.name}<span class="hit" aria-hidden="true"></span></a>
+      </h3>
+      <div class="rating">
+        <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill={rated ? '#E8A93B' : 'none'} stroke={rated ? '#E8A93B' : '#FFFFFF'} stroke-width="1.6">
+          <path d="M12 2l3 6.7 7.2.8-5.4 4.9 1.5 7.2L12 18l-6.3 3.6 1.5-7.2L1.8 9.5 9 8.7z" />
+        </svg>
+        {rated ? (
+          <>
+            <b>{tile.rating.toFixed(1)}</b>
+            <span>({tile.reviews})</span>
+          </>
+        ) : (
+          <span>{t('v.home.noReviews')}</span>
+        )}
+      </div>
+      <div class="place">{tile.place}</div>
+    </div>
+  </article>
+</div>
+
+<style>
+  .cell {
+    flex: none;
+    display: flex;
+    align-items: flex-end;
+    gap: 8px;
+  }
+  .rank {
+    font-size: 64px;
+    line-height: 56px;
+    font-weight: 700;
+    letter-spacing: -0.05em;
+    /* The tile's colour on white; lighter on black so the number reads. */
+    color: color-mix(in srgb, var(--c), #ffffff var(--v-rank-mix));
+  }
+  .tile {
+    position: relative;
+    flex: none;
+    width: 175px;
+    box-sizing: border-box;
+    padding: 5px 5px 12px;
+    border-radius: 12px;
+    color: #ffffff;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+  .pic {
+    position: relative;
+    height: 160px;
+  }
+  .pic img,
+  .none {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border-radius: 8px;
+    display: block;
+  }
+  .none {
+    background: rgba(0, 0, 0, 0.18);
+  }
+  .tag {
+    position: absolute;
+    left: 5px;
+    top: 5px;
+    max-width: calc(100% - 50px);
+    box-sizing: border-box;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    padding: 3px 8px;
+    border-radius: 10px;
+    font-size: 12px;
+    line-height: 16px;
+    font-weight: 500;
+  }
+  .mark button {
+    position: absolute;
+    z-index: 1;
+    right: -4px;
+    top: -4px;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .mark button span {
+    width: 32px;
+    height: 32px;
+    border-radius: 16px;
+    background: rgba(20, 22, 26, 0.62);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .body {
+    padding: 0 4px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  h3 {
+    margin: 0;
+    font-size: 15px;
+    line-height: 20px;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  h3 a {
+    color: #ffffff !important;
+    text-decoration: none;
+  }
+  .hit {
+    position: absolute;
+    inset: 0;
+  }
+  .rating {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 13px;
+    line-height: 17px;
+  }
+  .rating b {
+    font-weight: 700;
+  }
+  .place {
+    min-height: 17px;
+    font-size: 13px;
+    line-height: 17px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  @media (max-width: 760px) {
+    .tile {
+      width: 138px;
+    }
+    .pic {
+      height: 128px;
+    }
+    .tag {
+      left: 3px;
+      padding: 3px 6px;
+      font-size: 11px;
+      max-width: 91px;
+    }
+    .rank {
+      font-size: 48px;
+      line-height: 42px;
+    }
+  }
+</style>

@@ -3,7 +3,7 @@ import { KOMMUN_PAGES_LIVE, categoryName } from '@locastar/shared';
 import SiteFooter from '../components/SiteFooter.astro';
 import SiteHeader from '../components/SiteHeader.astro';
 import Base from '../layouts/Base.astro';
-import { categoryColor } from '../lib/format';
+import { categoryColor, roundedCount } from '../lib/format';
 import { kommunBase } from '../lib/kommunPage';
 import { useTranslations, localePath } from '../i18n/ui';
 import { anonClient } from '../lib/supabase';
@@ -88,45 +88,47 @@ const jsonLd = [
 <Base title={title} description={description} canonical={`${origin}/categories`} jsonLd={jsonLd}>
   <SiteHeader current="categories" />
 
-  <main id="main" class="wrap">
-    <header class="head">
-      <h1>{t('cats.heading')}</h1>
-      <p class="lead">
-        {t('cats.lead', { count: withPlaces.length, total })}
-      </p>
-      {/* The kommun pages hang off this one, as the header says (current="categories"). */}
-      {KOMMUN_PAGES_LIVE && (
-        <p class="by-kommun">
-          <a href={kommunBase(lang)}>{t('cats.byKommun')}</a>
-        </p>
-      )}
-    </header>
+  {/* The 2027 design (website mockup: Categories). */}
+  <main id="main" class="wrap main2">
+    <div class="stack">
+      <div class="titles">
+        <h1>{t('cats.heading')}</h1>
+        <p>{t('v.cats.lead', { count: String(withPlaces.length), total: roundedCount(total) })}</p>
+      </div>
+      <a class="outline" href={kommunBase(lang)}>
+        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3 3 6v15l6-3 6 3 6-3V3l-6 3-6-3z" /><path d="M9 3v15M15 6v15" /></svg>
+        {t('v.cats.byKommun')}
+      </a>
+    </div>
 
-    <div class="grid">
+    <div class="find">
+      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7" /><path d="M16.5 16.5L21 21" /></svg>
+      <input type="search" placeholder={t('v.cats.find')} aria-label={t('v.cats.find')} data-cat-filter />
+    </div>
+
+    <div class="cats" data-cat-grid>
       {
-        withPlaces.map((row) => (
-          <a class="cat" href={row.href} style={`background:${categoryColor(row.slug)}`}>
-            <span class="cat-name">{categoryName(row.slug, lang) ?? row.name}</span>
-            <span class="mono cat-count">{row.count}</span>
-          </a>
-        ))
+        withPlaces.map((row) => {
+          const name = categoryName(row.slug, lang) ?? row.name;
+          return (
+            <a href={row.href} style={`background:${categoryColor(row.slug)}`} data-name={name.toLowerCase()}>
+              <span class="name">{name}</span>
+              <span class="n">{t(row.count === 1 ? 'v.home.onePlaceLower' : 'v.home.nPlacesLower', { n: String(row.count) })}</span>
+            </a>
+          );
+        })
       }
     </div>
+    <p class="none" hidden data-cat-none>{t('v.cats.noMatch')}</p>
 
     {
       empty.length > 0 && (
-        /* Named rather than hidden: an empty category is an invitation, and
-           pretending it does not exist means nobody ever fills it. */
-        <section class="waiting">
-          <h2>{t('cats.emptyHeading')}</h2>
-          <p class="waiting-lead">
-            {t('cats.emptyLead', { count: empty.length })}
-          </p>
-          <div class="chips">
+        <section class="empty">
+          <h3>{t('v.cats.emptyHeading')}</h3>
+          <p>{t('v.cats.emptyLead')}</p>
+          <div class="adds">
             {empty.map((row) => (
-              <a class="chip" href={p(`/activity/${row.slug}`)} style={`border-color:${categoryColor(row.slug)}`}>
-                {categoryName(row.slug, lang) ?? row.name}
-              </a>
+              <a href={p('/add')}>{t('v.cats.addOne', { name: (categoryName(row.slug, lang) ?? row.name).toLowerCase() })}</a>
             ))}
           </div>
         </section>
@@ -137,119 +139,191 @@ const jsonLd = [
   <SiteFooter />
 </Base>
 
-<style>
-  main {
-    padding-block: 48px 72px;
-  }
+{/* Find a category: filters the tiles already on the page, nothing is fetched. */}
+<script is:inline>
+  (function () {
+    var input = document.querySelector('[data-cat-filter]');
+    if (!input) return;
+    var tiles = document.querySelectorAll('[data-cat-grid] a');
+    var none = document.querySelector('[data-cat-none]');
+    input.addEventListener('input', function () {
+      var q = input.value.trim().toLowerCase(), shown = 0;
+      tiles.forEach(function (a) {
+        var hit = !q || a.dataset.name.indexOf(q) !== -1;
+        a.hidden = !hit;
+        if (hit) shown++;
+      });
+      none.hidden = shown > 0;
+    });
+  })();
+</script>
 
-  .head {
+<style>
+  .main2 {
+    width: 100%;
+    max-width: 1440px;
+    margin: 0 auto;
+    box-sizing: border-box;
+    padding: 32px 64px 72px;
     display: flex;
     flex-direction: column;
-    gap: 14px;
-    margin-bottom: 32px;
+    gap: 28px;
   }
-
+  .stack {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 20px;
+  }
+  .titles {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
   h1 {
-    font-size: clamp(32px, 5vw, 52px);
-    line-height: 1.05;
-    letter-spacing: -0.035em;
+    margin: 0;
+    font-size: 32px;
+    line-height: 39px;
+    font-weight: 700;
+    letter-spacing: -0.025em;
   }
-
-  .by-kommun {
-    margin: 12px 0 0;
+  .titles p {
+    margin: 0;
     font-size: 16px;
+    line-height: 24px;
+    color: var(--v-muted);
+  }
+  .outline {
+    box-sizing: border-box;
+    height: 48px;
+    padding: 0 20px;
+    border: 1px solid var(--v-line2);
+    border-radius: 12px;
+    color: var(--v-text) !important;
+    text-decoration: none;
+    font-size: 15px;
+    font-weight: 600;
+    white-space: nowrap;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+  }
+  .find {
+    max-width: 520px;
+    height: 52px;
+    box-sizing: border-box;
+    border-radius: 15px;
+    border: 1px solid var(--v-line2);
+    background: var(--v-panel);
+    display: flex;
+    align-items: center;
+    padding-left: 15px;
+    gap: 11px;
+    overflow: hidden;
+    color: var(--v-muted);
+  }
+  .find input {
+    flex: 1;
+    min-width: 0;
+    height: 48px;
+    padding: 0;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: var(--v-text);
+    font-size: 16px;
+  }
+  .cats {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .cats a {
+    box-sizing: border-box;
+    min-height: 76px;
+    padding: 14px 16px;
+    border-radius: 12px;
+    color: #ffffff !important;
+    text-decoration: none;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 3px;
+  }
+  .cats a[hidden] {
+    display: none;
+  }
+  .name {
+    font-size: 15px;
+    line-height: 20px;
     font-weight: 600;
   }
-  .lead {
+  .n {
+    font-size: 13px;
+    line-height: 17px;
+  }
+  .none {
     margin: 0;
-    font-size: 18px;
-    line-height: 1.6;
-    color: var(--text-70);
-    max-width: 62ch;
+    color: var(--v-muted);
   }
-
-  .grid {
-    display: grid;
-    grid-template-columns: repeat(6, 1fr);
-    gap: 10px;
-  }
-
-  .cat {
-    height: 88px;
-    border-radius: 9px;
-    padding: 12px;
+  .empty {
+    box-sizing: border-box;
+    padding: 20px;
+    border-radius: 18px;
+    background: var(--v-field);
     display: flex;
     flex-direction: column;
-    justify-content: flex-end;
-    gap: 3px;
-    color: #fff;
-    transition: box-shadow 120ms ease-out;
+    gap: 10px;
   }
-
-  .cat:hover {
-    color: #fff;
-    box-shadow: 0 0 0 3px rgba(232, 169, 59, 0.18);
+  .empty h3 {
+    margin: 0;
+    font-size: 17px;
+    line-height: 24px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
   }
-
-  .cat-name {
-    font-weight: 500;
-    font-size: 13px;
-    line-height: 1.15;
-  }
-
-  .cat-count {
-    font-size: 10px;
-    letter-spacing: 0.1em;
-    /* Full white, not 70%. The tiles carry 54 category colours and 14 of
-       them put a 70% white label under 4.5:1 — at full white none do. */
-    color: #ffffff;
-  }
-
-  .waiting {
-    margin-top: 56px;
-    padding-top: 32px;
-    border-top: 1px solid var(--hairline);
-  }
-
-  .waiting h2 {
-    font-size: 24px;
-  }
-
-  .waiting-lead {
-    margin: 12px 0 18px;
+  .empty p {
+    margin: 0;
     font-size: 15px;
-    line-height: 1.6;
-    color: var(--text-55);
-    max-width: 58ch;
+    line-height: 22px;
+    color: var(--v-muted);
   }
-
-  .chips {
+  .adds {
     display: flex;
-    gap: 8px;
     flex-wrap: wrap;
+    gap: 10px;
   }
-
-  .chip {
-    font-size: 13px;
-    padding: 9px 14px;
-    border-radius: 20px;
-    border: 1px solid;
-    color: var(--text-70);
+  .adds a {
+    box-sizing: border-box;
+    height: 48px;
+    padding: 0 20px;
+    border-radius: 12px;
+    background: var(--v-line3);
+    color: var(--v-text) !important;
+    text-decoration: none;
+    font-size: 15px;
+    font-weight: 600;
+    white-space: nowrap;
+    display: flex;
+    align-items: center;
   }
-
-  .chip:hover {
-    color: var(--text);
-  }
-
-  @media (max-width: 1279px) {
-    .grid {
-      grid-template-columns: repeat(4, 1fr);
+  @media (max-width: 760px) {
+    h1 {
+      font-size: 26px;
+      line-height: 32px;
     }
-  }
-
-  @media (max-width: 767px) {
-    .grid {
-      grid-template-columns: repeat(2, 1fr);
+    .main2 {
+      padding-top: 18px;
+      padding-bottom: 44px;
+      gap: 22px;
+    }
+    .stack {
+      flex-direction: column;
+      align-items: stretch;
+    }
+    .cats {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
     }
   }
 </style>

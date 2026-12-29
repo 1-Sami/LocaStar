@@ -1,0 +1,253 @@
+---
+import { localePath, useTranslations } from '../../i18n/ui';
+import { categoryColor } from '../../lib/format';
+
+/*
+ * A place or event in a list of results (website mockup: Search, One
+ * category, One town, "Newly added" on a municipality): the photo with its
+ * category on the left; the name, rating, address and town; the distance
+ * when there is one; Directions; and Like and Bookmark top right.
+ *
+ * Directions is a plain google.com/maps/dir link — no key, no cost — and opens
+ * in the visitor's own map app on a phone.
+ */
+export type ResultItem = {
+  id: string;
+  name: string;
+  categorySlug: string | null;
+  categoryLabel: string;
+  image: string | null;
+  rating: number;
+  reviews: number;
+  address: string | null;
+  city: string | null;
+  distanceM: number | null;
+  lat: number | null;
+  lng: number | null;
+  /** Shown as the last line, for a place that is free ("Free"). */
+  note?: string | null;
+};
+interface Props {
+  item: ResultItem;
+  liked?: boolean;
+  saved?: boolean;
+}
+const { item, liked = false, saved = false } = Astro.props;
+const lang = Astro.locals.lang ?? 'en';
+const t = useTranslations(lang);
+const color = categoryColor(item.categorySlug);
+const back = Astro.url.pathname + Astro.url.search;
+const href = localePath(`/location/${item.id}`, lang);
+const km =
+  item.distanceM === null
+    ? null
+    : item.distanceM < 10_000
+      ? `${(item.distanceM / 1000).toFixed(1)} km`
+      : `${Math.round(item.distanceM / 1000)} km`;
+const directions = item.lat !== null && item.lng !== null ? `https://www.google.com/maps/dir/?api=1&destination=${item.lat},${item.lng}` : null;
+---
+
+<article class="res" style={`border-color:${color}`}>
+  <a class="thumb" href={href} tabindex="-1" aria-hidden="true">
+    {item.image ? <img src={item.image} alt="" loading="lazy" decoding="async" /> : <span class="blank" style={`background:${color}`} />}
+    <span class="tag" style={`background:${color}`}>{item.categoryLabel}</span>
+  </a>
+  <div class="body">
+    <h3><a href={href}>{item.name}<span class="hit" aria-hidden="true"></span></a></h3>
+    <div class="rating">
+      {
+        item.reviews > 0 ? (
+          <>
+            <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="#E8A93B"><path d="M12 2l3 6.7 7.2.8-5.4 4.9 1.5 7.2L12 18l-6.3 3.6 1.5-7.2L1.8 9.5 9 8.7z" /></svg>
+            <b>{item.rating.toFixed(1)}</b>
+            <span class="dim">({item.reviews})</span>
+          </>
+        ) : (
+          <span class="dim">{t('v.res.notRated')}</span>
+        )
+      }
+    </div>
+    {item.address && <span class="addr">{item.address}</span>}
+    {item.city && <span class="dim small">{item.city}</span>}
+    {item.note && <span class="dim small">{item.note}</span>}
+    <div class="foot">
+      <span class="km">{km}</span>
+      {
+        directions && (
+          <a class="go" href={directions} rel="noopener noreferrer" target="_blank" aria-label={t('v.res.directionsTo', { name: item.name })}>
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l18-8-8 18-2-8z" /></svg>
+            {t('v.res.directions')}
+          </a>
+        )
+      }
+    </div>
+  </div>
+  <span class="marks">
+    <form method="post" action="/api/save">
+      <input type="hidden" name="action" value="favorite" />
+      <input type="hidden" name="locationId" value={item.id} />
+      <input type="hidden" name="on" value={liked ? '0' : '1'} />
+      <input type="hidden" name="back" value={back} />
+      <button type="submit" aria-label={t('v.res.like')} aria-pressed={liked ? 'true' : 'false'}>
+        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill={liked ? '#D9484E' : 'none'} stroke={liked ? '#D9484E' : 'currentColor'} stroke-width="2" stroke-linejoin="round"><path d="M12 20s-7-4.4-9.3-9A5 5 0 0 1 12 6.2 5 5 0 0 1 21.3 11c-2.3 4.6-9.3 9-9.3 9z" /></svg>
+      </button>
+    </form>
+    <form method="post" action="/api/save">
+      <input type="hidden" name="action" value="bucket_list" />
+      <input type="hidden" name="locationId" value={item.id} />
+      <input type="hidden" name="on" value={saved ? '0' : '1'} />
+      <input type="hidden" name="back" value={back} />
+      <button type="submit" aria-label={t('v.home.bookmark')} aria-pressed={saved ? 'true' : 'false'}>
+        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill={saved ? '#E8A93B' : 'none'} stroke={saved ? '#E8A93B' : 'currentColor'} stroke-width="2" stroke-linejoin="round"><path d="M6 3h12v18l-6-5-6 5z" /></svg>
+      </button>
+    </form>
+  </span>
+</article>
+
+<style>
+  .res {
+    position: relative;
+    min-width: 0;
+    min-height: 150px;
+    box-sizing: border-box;
+    border-radius: 16px;
+    overflow: hidden;
+    border: 1.5px solid;
+    background: var(--v-field);
+    display: flex;
+  }
+  .thumb {
+    flex: none;
+    position: relative;
+    width: 168px;
+    display: block;
+  }
+  .thumb img,
+  .blank {
+    object-fit: cover;
+    display: block;
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  .tag {
+    position: absolute;
+    left: 7px;
+    top: 7px;
+    max-width: calc(100% - 14px);
+    box-sizing: border-box;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    padding: 3px 9px;
+    border-radius: 10px;
+    color: #ffffff;
+    font-size: 12px;
+    line-height: 15px;
+    font-weight: 500;
+  }
+  .body {
+    flex: 1;
+    min-width: 0;
+    padding: 12px 12px 4px 15px;
+    display: flex;
+    flex-direction: column;
+  }
+  h3 {
+    margin: 0;
+    padding-right: 70px;
+    font-size: 16px;
+    line-height: 21px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+  }
+  h3 a {
+    color: var(--v-text) !important;
+    text-decoration: none;
+  }
+  .hit {
+    position: absolute;
+    inset: 0;
+  }
+  .rating {
+    margin-top: 3px;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 13px;
+    line-height: 18px;
+  }
+  .rating b {
+    font-weight: 700;
+  }
+  .dim {
+    color: var(--v-muted);
+  }
+  .addr {
+    margin-top: 4px;
+    font-size: 13px;
+    line-height: 18px;
+    color: var(--v-muted);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+  }
+  .small {
+    font-size: 13px;
+    line-height: 18px;
+  }
+  .foot {
+    margin-top: auto;
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .km {
+    font-size: 14px;
+    line-height: 19px;
+    font-weight: 500;
+  }
+  .go {
+    position: relative;
+    height: 44px;
+    color: var(--v-teal) !important;
+    text-decoration: none;
+    font-size: 14px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .marks {
+    position: absolute;
+    right: 4px;
+    top: 0;
+    display: flex;
+  }
+  .marks button {
+    width: 38px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--v-text);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  @media (max-width: 760px) {
+    .thumb {
+      width: 112px;
+    }
+  }
+</style>

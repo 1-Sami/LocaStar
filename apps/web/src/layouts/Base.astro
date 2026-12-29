@@ -1,5 +1,6 @@
 ---
 import '../styles/tokens.css';
+import '../styles/v2.css';
 
 /*
  * Every page's <head>.
@@ -162,11 +163,11 @@ const theme = themeCookie === 'light' || themeCookie === 'dark' ? themeCookie : 
        * emitted and the media attribute picks.
        */
       theme ? (
-        <meta name="theme-color" content={theme === 'dark' ? '#07100f' : '#fbfaf7'} />
+        <meta name="theme-color" content={theme === 'dark' ? '#0b090e' : '#ffffff'} />
       ) : (
         <>
-          <meta name="theme-color" content="#fbfaf7" media="(prefers-color-scheme: light)" />
-          <meta name="theme-color" content="#07100f" media="(prefers-color-scheme: dark)" />
+          <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
+          <meta name="theme-color" content="#0b090e" media="(prefers-color-scheme: dark)" />
         </>
       )
     }
@@ -177,6 +178,7 @@ const theme = themeCookie === 'light' || themeCookie === 'dark' ? themeCookie : 
       are used above the fold on every page, and a preload started here beats
       one discovered part-way through the stylesheet.
     */}
+    <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link
       rel="preload"
       href="/fonts/spline-sans-latin.woff2"
@@ -222,7 +224,7 @@ const theme = themeCookie === 'light' || themeCookie === 'dark' ? themeCookie : 
       ))
     }
   </head>
-  <body>
+  <body class="v">
     <a href="#main" class="skip">Skip to content</a>
     <slot />
   </body>

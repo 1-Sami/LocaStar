@@ -1,0 +1,77 @@
+---
+import { useTranslations } from '../../i18n/ui';
+
+/*
+ * Page numbers under a list of results (website mockup: Search). Real links,
+ * not buttons: every page of results is reachable by a crawler, which is how
+ * the deepest place stays a few links from Home.
+ */
+interface Props {
+  page: number;
+  pageCount: number;
+  href: (n: number) => string;
+}
+const { page, pageCount, href } = Astro.props;
+const lang = Astro.locals.lang ?? 'en';
+const t = useTranslations(lang);
+const numbers: (number | '…')[] = [];
+for (let i = 1; i <= pageCount; i += 1) {
+  if (i <= 3 || i === pageCount || Math.abs(i - page) <= 1) numbers.push(i);
+  else if (numbers[numbers.length - 1] !== '…') numbers.push('…');
+}
+---
+
+{
+  pageCount > 1 && (
+    <nav class="pager" aria-label={t('v.res.pages')}>
+      {numbers.map((n) =>
+        n === '…' ? (
+          <span class="gap">…</span>
+        ) : (
+          <a href={href(n)} aria-current={n === page ? 'page' : undefined}>{n}</a>
+        )
+      )}
+      {page < pageCount && (
+        <a class="next" href={href(page + 1)} aria-label={t('v.res.nextPage')}>
+          <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7" /></svg>
+        </a>
+      )}
+    </nav>
+  )
+}
+
+<style>
+  .pager {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding-top: 10px;
+    flex-wrap: wrap;
+  }
+  a {
+    min-width: 44px;
+    height: 44px;
+    box-sizing: border-box;
+    padding: 0 8px;
+    border: 1px solid var(--v-line2);
+    border-radius: 12px;
+    color: var(--v-text) !important;
+    text-decoration: none;
+    font-size: 15px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  a[aria-current] {
+    border-color: #14747a;
+    background: #14747a;
+    color: #ffffff !important;
+  }
+  .gap {
+    font-size: 15px;
+    line-height: 21px;
+    color: var(--v-muted);
+  }
+</style>

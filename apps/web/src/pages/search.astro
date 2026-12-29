@@ -6,7 +6,12 @@ import {
   fetchSearchResults,
   fetchTownCentre,
   SearchPageOutOfRange,
+  placeholderImageUrl,
+  thumbnailUrl,
 } from '@locastar/shared';
+import Pager from '../components/v2/Pager.astro';
+import ResultCard, { type ResultItem } from '../components/v2/ResultCard.astro';
+import { viewerMarks } from '../lib/marks';
 import SiteFooter from '../components/SiteFooter.astro';
 import SiteHeader from '../components/SiteHeader.astro';
 import Base from '../layouts/Base.astro';
@@ -106,6 +111,7 @@ type ResultRow = {
 
 let rows: ResultRow[] = [];
 let total: number | null = null;
+let nearTotal: number | null = null;
 let pageCount = 1;
 let hasNextPage = false;
 let categoryCounts;
@@ -150,6 +156,7 @@ try {
       offset: (page - 1) * PER_PAGE,
     });
     hasNextPage = found.length > PER_PAGE;
+    nearTotal = found[0]?.total_count ?? 0;
     rows = found.slice(0, PER_PAGE).map((place) => ({
       id: place.id,
       name: place.name,
@@ -312,1183 +319,668 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
  * pages that should win. robots.txt disallows /search? for the same reason.
  */
 const canonical = `${origin}/search`;
+
+/* ---- 2027 design (website mockup: Search, Search filter open) ---- */
+const near = centre !== null && hasOwnPoint;
+const marks = await viewerMarks(Astro.cookies, Astro.request.headers, rows.map((r) => r.id));
+const items: ResultItem[] = rows.map((r) => {
+  const url = r.coverPhotoPath ? mediaUrl(supabase, r.coverPhotoPath) : null;
+  return {
+    id: r.id,
+    name: r.name,
+    categorySlug: r.categorySlug,
+    categoryLabel: categoryName(r.categorySlug, lang) ?? r.categoryName ?? '',
+    image: url ? thumbnailUrl(url) ?? url : placeholderImageUrl(r.categorySlug),
+    rating: r.avgRating,
+    reviews: r.reviewCount,
+    address: r.address,
+    city: r.city,
+    distanceM: near || centre ? r.distanceM : null,
+    lat: r.lat,
+    lng: r.lng,
+  };
+});
+const shownTotal = total ?? nearTotal ?? rows.length;
+const chosenCount = (kind ? 1 : 0) + (season ? 1 : 0) + (price ? 1 : 0) + activity.length;
+const sortHref = near
+  ? withParam('sort', sortParam === 'rating' ? null : 'rating')
+  : withParam('sort', sort === 'rating' ? 'reviews' : null);
+const sortLabel = near
+  ? sortParam === 'rating'
+    ? t('v.search.sortRating')
+    : t('v.search.sortNearest')
+  : sort === 'reviews'
+    ? t('v.search.sortReviews')
+    : t('v.search.sortRating');
+const keep = (name: string) => url.searchParams.get(name);
+const allCats = filterCategories;
 ---
 
 <Base title={title} description={description} canonical={canonical}>
   <SiteHeader current="explore" />
 
-  <main id="main" class="wrap">
-    {/*
-      Type, Season, the search box and Clear all in one row, above the
-      layout — not split across a full-width search bar and a sidebar
-      underneath it. They're all doing the same job (narrowing the list),
-      so they read as one control now instead of two unrelated ones.
-      Only Activity stays below: 43 categories were never going to fit
-      in this row, and it is the one filter people actually scan rather
-      than glance at.
-    */}
-    <div class="filterbar">
-      <div class="group">
-        <span class="mono group-head">{t('search.show')}</span>
-        <div class="pills">
-          <a class={`pill${kind === 'place' ? ' on' : ''}`} href={withParam('kind', kind === 'place' ? null : 'place')}>
-            {t('search.places')}
-          </a>
-          <a
-            class={`pill${kind === 'activity' ? ' on' : ''}`}
-            href={withParam('kind', kind === 'activity' ? null : 'activity')}
-          >
-            {t('search.activities')}
-          </a>
+  <main id="main" class="wrap main2">
+    <h1 class="vh">{t('v.nav.search')}</h1>
+    <form class="split" method="get" action={p('/search')} data-search-form>
+      {keep('lat') && <input type="hidden" name="lat" value={keep('lat')} />}
+      {keep('lng') && <input type="hidden" name="lng" value={keep('lng')} />}
+      {keep('km') && <input type="hidden" name="km" value={keep('km')} />}
+      {keep('sort') && <input type="hidden" name="sort" value={keep('sort')} />}
+
+      <aside class="side" aria-label={t('v.search.filter')} data-filter-panel>
+        <div class="sheethead phone">
+          <h2>{t('v.search.filter')}</h2>
+          <button type="button" class="close" data-filter-close aria-label={t('v.search.close')}>
+            <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg>
+          </button>
         </div>
-      </div>
-
-      <div class="group">
-        <span class="mono group-head">{t('search.season')}</span>
-        <div class="pills">
-          <a
-            class={`pill${season === 'summer' ? ' on' : ''}`}
-            href={withParam('season', season === 'summer' ? null : 'summer')}
-          >
-            {t('season.summer')}
-          </a>
-          <a
-            class={`pill${season === 'winter' ? ' on' : ''}`}
-            href={withParam('season', season === 'winter' ? null : 'winter')}
-          >
-            {t('season.winter')}
-          </a>
+        <div class="three">
+          <fieldset>
+            <legend>{t('v.search.show')}</legend>
+            <label class="radio"><input type="radio" name="kind" value="place" checked={kind === 'place'} data-unradio /><span class="dot" />{t('v.search.places')}</label>
+            <label class="radio"><input type="radio" name="kind" value="activity" checked={kind === 'activity'} data-unradio /><span class="dot" />{t('v.home.events')}</label>
+          </fieldset>
+          <fieldset>
+            <legend>{t('v.search.season')}</legend>
+            <label class="radio"><input type="radio" name="season" value="summer" checked={season === 'summer'} data-unradio /><span class="dot" />{t('v.search.summer')}</label>
+            <label class="radio"><input type="radio" name="season" value="winter" checked={season === 'winter'} data-unradio /><span class="dot" />{t('v.search.winter')}</label>
+          </fieldset>
+          <fieldset>
+            <legend>{t('v.search.price')}</legend>
+            <label class="radio"><input type="radio" name="price" value="free" checked={price === 'free'} data-unradio /><span class="dot" />{t('v.search.free')}</label>
+            <label class="radio"><input type="radio" name="price" value="paid" checked={price === 'paid'} data-unradio /><span class="dot" />{t('v.search.paid')}</label>
+          </fieldset>
         </div>
-      </div>
-
-      <div class="group">
-        <span class="mono group-head">{t('search.type')}</span>
-        <div class="pills">
-          <a class={`pill${price === 'free' ? ' on' : ''}`} href={withParam('price', price === 'free' ? null : 'free')}>
-            {t('search.free')}
-          </a>
-          <a class={`pill${price === 'paid' ? ' on' : ''}`} href={withParam('price', price === 'paid' ? null : 'paid')}>
-            {t('search.paid')}
-          </a>
-        </div>
-      </div>
-
-      <form class="searchbar" action={p("/search")} method="get">
-        <span class="mono glyph" aria-hidden="true">⌕</span>
-        <input name="q" value={q} placeholder={t('search.placeholder')} aria-label={t('common.search')} />
-        {activity.map((slug) => <input type="hidden" name="activity" value={slug} />)}
-        {kind && <input type="hidden" name="kind" value={kind} />}
-        {season && <input type="hidden" name="season" value={season} />}
-        {price && <input type="hidden" name="price" value={price} />}
-        <button type="submit">{t('common.search')}</button>
-      </form>
-
-      {
-        (q || activity.length > 0 || kind || season || price || hasOwnPoint) && (
-          <a class="clear" href={p('/search')}>
-            {t('common.clearAll')}
-          </a>
-        )
-      }
-    </div>
-
-    {
-      centre && !hasOwnPoint && (
-        <p class="widened">
-          {t('search.aroundTown', { town: centreLabel ?? q })}{' '}
-          <a href={withParam('exact', '1')}>{t('search.exactInstead')}</a>
-        </p>
-      )
-    }
-
-    <script is:inline>
-      (function () {
-        var button = document.querySelector('[data-near-me]');
-        if (!button) return;
-        /* No geolocation, no button: a control that cannot work is worse than
-           one that is not there. */
-        if (!navigator.geolocation) {
-          button.hidden = true;
-          return;
-        }
-        button.addEventListener('click', function () {
-          var label = button.textContent;
-          button.textContent = button.getAttribute('data-busy');
-          button.disabled = true;
-          navigator.geolocation.getCurrentPosition(
-            function (position) {
-              var next = new URL(window.location.href);
-              /* Three decimals is about 100 metres. The URL is shareable, and
-                 it ends up in logs and in somebody's history, so it carries the
-                 neighbourhood rather than the doorstep — and nothing sorted by
-                 kilometres can tell the difference. */
-              next.searchParams.set('lat', position.coords.latitude.toFixed(3));
-              next.searchParams.set('lng', position.coords.longitude.toFixed(3));
-              next.searchParams.set('km', button.getAttribute('data-km') || '25');
-              next.searchParams.delete('page');
-              next.searchParams.delete('exact');
-              window.location.href = next.toString();
-            },
-            function () {
-              button.disabled = false;
-              button.textContent = label;
-              var note = document.querySelector('[data-locate-note]');
-              if (note) note.hidden = false;
-            },
-            { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 }
-          );
-        });
-      })();
-    </script>
-
-    <div class="layout">
-      <aside class="rail" aria-label={t('search.filters')}>
-        {/*
-          A disclosure, not a permanent list.
-
-          There are 54 activities, so on a phone the list ran for roughly nine
-          screens and pushed the results themselves below all of it — the
-          filter was in the way of the thing being filtered.
-
-          <details> rather than a script-driven panel, matching the header
-          menu: it opens on the first tap whether or not anything has loaded.
-          It is open in the markup, so desktop and a browser with no JavaScript
-          both get exactly what they got before; the script below closes it on
-          a small screen, and only when nothing is selected — once you have
-          picked an activity, keeping it open is what lets you pick a second
-          without reopening it every time the page reloads.
-        */}
-        <details
-          class="group activity-group"
-          open
-          data-activity-filter
-          data-collapse={activity.length === 0 ? 'yes' : undefined}
-        >
-          <summary class="mono group-head">
-            <span>{t('search.activity')}</span>
-            {activity.length > 0 && <span class="chosen">{activity.length}</span>}
-          </summary>
-          <div class="cats">
+        <div class="catbox">
+          <h3>{t('nav.categories')}</h3>
+          <div class="field">
+            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7" /><path d="M16.5 16.5L21 21" /></svg>
+            <input type="search" placeholder={t('v.search.searchCats')} aria-label={t('v.search.searchCats')} data-cat-find />
+          </div>
+          <div class="catlist" data-cat-list>
             {
-              filterCategories.map((row) => {
-                const on = activity.includes(row.slug);
+              allCats.map((c, i) => {
+                const on = activity.includes(c.slug);
+                const name = categoryName(c.slug, lang) ?? c.name;
                 return (
-                  <a class={`cat${on ? ' on' : ''}`} href={toggleActivity(row.slug)}>
-                    <span class="box" />
-                    <span class="cat-name">
-                      {categoryName(row.slug, lang) ?? row.name} <span class="mono cat-count">{row.count}</span>
+                  <label class={`check${!on && i >= 16 && activity.length === 0 ? ' extra' : ''}`} data-name={name.toLowerCase()}>
+                    <input type="checkbox" name="activity" value={c.slug} checked={on} />
+                    <span class="box">
+                      <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7" /></svg>
                     </span>
-                  </a>
+                    <span class="cname">{name}</span>
+                    <span class="cnum">{c.count}</span>
+                  </label>
                 );
               })
             }
           </div>
-        </details>
-
-        {/*
-          Inline and immediately after the element, so it runs while the page is
-          still parsing and the list is never painted open on a phone.
-        */}
-        <script is:inline>
-          (function () {
-            var el = document.querySelector('[data-activity-filter]');
-            if (el && el.dataset.collapse === 'yes' && window.matchMedia('(max-width: 767px)').matches) {
-              el.open = false;
-            }
-          })();
-        </script>
-      </aside>
-
-      <section class="results" aria-label={t('common.results')}>
-        {/*
-          Every other page opens with an h1; this one had no heading at all,
-          which leaves anyone navigating by headings with nothing to land on.
-          The design deliberately starts at the filters, so the heading is
-          there for the outline rather than for the eye.
-        */}
-        <h1 class="visually-hidden">
-          {q ? t('search.headingFor', { query: q }) : t('search.heading')}
-        </h1>
-        <div class="results-head">
-          <span class="mono count">
-            {total !== null ? `${total} ${t('common.results')}` : `${rows.length}${hasNextPage ? '+' : ''} ${t('common.results')}`}
-          </span>
-          {/* Beside the radius and the order, because all three answer "from
-              where, how far, in what order" — and a control that changes the
-              results belongs above them, not up in the filter bar. */}
-          <div class="from">
-            {hasOwnPoint ? (
-              <a class="pill on" href={nearbyOff()}>{t('search.nearYouClear')}</a>
-            ) : (
-              <button
-                class="pill locate"
-                type="button"
-                data-near-me
-                data-km={String(radiusKm)}
-                data-busy={t('search.locating')}
-              >
-                {t('search.nearMe')}
-              </button>
-            )}
-          </div>
-
-          {centre ? (
-            <label class="sort">
-              <span class="mono sort-label">{t('search.within')}</span>
-              <select onchange="location.href = this.value" aria-label={t('search.radiusLabel')}>
-                {RADII.map((km) => (
-                  <option value={withParam('km', String(km))} selected={km === radiusKm}>
-                    {km} km
-                  </option>
-                ))}
-              </select>
-              <select onchange="location.href = this.value" aria-label={t('search.sortResults')}>
-                <option value={withParam('sort', 'distance', false)} selected={sortParam !== 'rating'}>
-                  {t('search.sortDistance')}
-                </option>
-                <option value={withParam('sort', 'rating', false)} selected={sortParam === 'rating'}>
-                  {t('search.sortRating')}
-                </option>
-              </select>
-            </label>
-          ) : (
-            <label class="sort">
-              <span class="mono sort-label">{t('common.sort')}</span>
-              <select onchange="location.href = this.value" aria-label={t('search.sortResults')}>
-                <option value={withParam('sort', 'rating', false)} selected={sort === 'rating'}>
-                  {t('search.sortRating')}
-                </option>
-                <option value={withParam('sort', 'reviews', false)} selected={sort === 'reviews'}>
-                  {t('search.sortReviews')}
-                </option>
-              </select>
-              <a
-                class="flip"
-                href={withParam('dir', direction === 'asc' ? null : 'asc', false)}
-                aria-label={direction === 'asc' ? t('search.showBestFirst') : t('search.showWorstFirst')}
-                title={direction === 'asc' ? t('search.showBestFirst') : t('search.showWorstFirst')}
-              >
-                {direction === 'asc' ? '↑' : '↓'}
-              </a>
-            </label>
+          {allCats.length > 16 && activity.length === 0 && (
+            <button type="button" class="showall" data-cat-all>{t('v.search.showAll', { n: String(allCats.length) })}</button>
           )}
         </div>
+        <div class="sheetfoot phone">
+          <a class="reset" href={p('/search')}>{t('v.search.reset')}</a>
+          <button type="submit" class="apply">{t('v.search.showResults', { n: String(shownTotal) })}</button>
+        </div>
+      </aside>
 
-        <p class="locate-failed" data-locate-note hidden>{t('search.locateFailed')}</p>
+      <div class="results">
+        <div class="bar">
+          <span class="desk mag">
+            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7" /><path d="M16.5 16.5L21 21" /></svg>
+          </span>
+          <input name="q" value={q} placeholder={t('v.search.placeholder')} aria-label={t('v.search.placeholder')} />
+          <button type="button" class="tabf" data-filter-open aria-label={t('v.search.filterChosen', { n: String(chosenCount) })}>
+            <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M7 12h10M10 18h4" /></svg>
+            {chosenCount > 0 && <span class="badge">{chosenCount}</span>}
+          </button>
+          <button type="submit" class="gob" aria-label={t('v.nav.search')}>
+            <span class="desk">{t('v.nav.search')}</span>
+            <span class="phone">
+              <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7" /><path d="M16.5 16.5L21 21" /></svg>
+            </span>
+          </button>
+        </div>
 
         {
-          rows.length === 0 ? (
-            /* Named actions, not just an absence — the handoff's rule for every
-               empty state on the site. */
-            <div class="empty">
-              <p class="empty-lead">{t('search.emptyLead')}</p>
-              <p class="empty-sub">
-                {t('search.emptySub')}
-              </p>
-              <div class="empty-actions">
-                <a class="ghost" href={p('/search')}>{t('search.clearFilters')}</a>
-                <a class="ghost" href={p("/add")}>{t("nav.addPlace")}</a>
-              </div>
-            </div>
-          ) : (
+          chosenCount > 0 && (
             <>
-              <div class="list">
-              {rows.map((place) => {
-                const colour = categoryColor(place.categorySlug);
-                const rating = ratingLabel(place.avgRating, place.reviewCount);
-                const cover = coverStyle(publicUrl(place.coverPhotoPath), place.categorySlug);
-                return (
-                  <article class="row" style={`border-color:${colour}`}>
-                    <a class="row-link" href={p(`/location/${place.id}`)}>
-                      {cover ? (
-                        <div class="row-photo" style={cover} />
-                      ) : (
-                        <div class="row-photo flat" style={`background:${colour}`}>
-                          <span class="mono">{categoryName(place.categorySlug, lang) ?? place.categoryName ?? ''}</span>
-                        </div>
-                      )}
-                      <div class="row-body">
-                        {place.categoryName && (
-                          <span class="row-badge" style={`background:${colour}`}>
-                            {categoryName(place.categorySlug, lang) ?? place.categoryName}
-                          </span>
-                        )}
-                        <span class="row-name">{place.name}</span>
-                        {rating.rated ? (
-                          <span class="mono row-rating">
-                            ★ {rating.avg}{' '}
-                            <span class="dim">
-                              ({rating.count} {rating.count === 1 ? t('common.review') : t('common.reviews')})
-                            </span>
-                          </span>
-                        ) : (
-                          <span class="mono row-unrated">{t('common.notRated')}</span>
-                        )}
-                        <span class="row-where">
-                          {[place.address, place.city].filter(Boolean).join(', ')}
-                          {place.distanceM !== null && (
-                            <span class="mono row-away">
-                              {place.distanceM < 1000
-                                ? t('search.awayMetres', { m: String(Math.round(place.distanceM / 10) * 10) })
-                                : t('search.awayKm', { km: (place.distanceM / 1000).toFixed(1) })}
-                            </span>
-                          )}
-                        </span>
-                      </div>
+              <div class="scroll chips">
+                {kind && <a href={withParam('kind', null)} aria-label={t('v.search.removeFilter', { name: kind === 'place' ? t('v.search.places') : t('v.home.events') })}><span>{kind === 'place' ? t('v.search.places') : t('v.home.events')}<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg></span></a>}
+                {season && <a href={withParam('season', null)} aria-label={t('v.search.removeFilter', { name: season === 'summer' ? t('v.search.summer') : t('v.search.winter') })}><span>{season === 'summer' ? t('v.search.summer') : t('v.search.winter')}<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg></span></a>}
+                {price && <a href={withParam('price', null)} aria-label={t('v.search.removeFilter', { name: price === 'free' ? t('v.search.free') : t('v.search.paid') })}><span>{price === 'free' ? t('v.search.free') : t('v.search.paid')}<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg></span></a>}
+                {activity.map((slug) => {
+                  const name = categoryName(slug, lang) ?? slug;
+                  return (
+                    <a href={toggleActivity(slug)} aria-label={t('v.search.removeFilter', { name })}>
+                      <span style={`border-color:${categoryColor(slug)}`}>{name}<svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18" /></svg></span>
                     </a>
-                    <div class="row-side">
-                      <a
-                        class="directions"
-                        href={`https://www.google.com/maps/dir/?api=1&destination=${place.lat},${place.lng}`}
-                        rel="noopener noreferrer"
-                        target="_blank"
-                      >
-                        {t('common.directions')}
-                      </a>
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
-
-            <div class="pager">
-              <span class="mono showing">
-                {total !== null
-                  ? `${t('search.showing')} ${first}–${last} ${t('search.of')} ${total}`
-                  : `${t('search.showing')} ${first}–${last}`}
-              </span>
-              {total !== null && (
-                <div class="bar" aria-hidden="true">
-                  <div class="bar-fill" style={`width:${progress}%`} />
-                </div>
-              )}
-              {/*
-                Real numbered links, not a script. A crawler follows these, and
-                somebody can link page 3 — which is the whole reason the search
-                page is server-rendered rather than an endless scroll.
-              */}
-              {
-                pageCount > 1 && (
-                  <nav class="pages" aria-label={t('search.pagination')}>
-                    {pageNumbers.map((n) =>
-                      n === '…' ? (
-                        <span class="mono gap">…</span>
-                      ) : (
-                        <a class={`page${n === page ? ' on' : ''}`} href={pageHref(n)}>
-                          {n}
-                        </a>
-                      )
-                    )}
-                    {hasNextPage && (
-                      <a class="page next" href={pageHref(page + 1)} aria-label={t('search.nextPage')}>
-                        →
-                      </a>
-                    )}
-                  </nav>
-                )
-              }
-            </div>
+                  );
+                })}
+              </div>
+              <a class="clear" href={q ? `${p('/search')}?q=${encodeURIComponent(q)}` : p('/search')}>{t('v.search.clearAll')}</a>
             </>
           )
         }
-      </section>
 
-      {/*
-        No map here for v1. The only tile server we may use for free is
-        OpenStreetMap's, whose usage policy does not cover a commercial site
-        putting a map on its two busiest templates — and every paid host is a
-        subscription this does not need to carry before it has any visitors.
-        Coming back in v2 on a real tile host.
+        <div class="countline">
+          <span class="count">
+            {
+              near
+                ? t('v.search.nearYou', { n: String(shownTotal) })
+                : centreLabel
+                  ? t('v.search.nearTown', { n: String(shownTotal), town: centreLabel })
+                  : t('v.search.inSweden', { n: String(shownTotal) })
+            }
+          </span>
+          {
+            near ? (
+              <a class="outline" href={nearbyOff()}>{t('v.search.allSweden')}</a>
+            ) : (
+              <button type="button" class="outline" data-near>
+                <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--v-teal)" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="6.5" /><circle cx="12" cy="12" r="1.5" fill="var(--v-teal)" /><path d="M12 2v3.5M12 18.5V22M2 12h3.5M18.5 12H22" /></svg>
+                {t('v.search.nearMe')}
+              </button>
+            )
+          }
+          <span class="grow"></span>
+          <a class="sort" href={sortHref}>
+            {sortLabel}
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4" /></svg>
+          </a>
+        </div>
 
-        components/LeafletMap.astro and public/vendor/leaflet are deliberately
-        left in place: restoring this is re-adding the element, not rebuilding
-        the map. Directions are untouched and never depended on the map — they
-        are a plain google.com/maps/dir link with no key and no cost.
-      */}
-    </div>
+        {
+          items.length > 0 ? (
+            <div class="grid">
+              {items.map((item) => <ResultCard item={item} liked={marks.liked.has(item.id)} saved={marks.saved.has(item.id)} />)}
+            </div>
+          ) : (
+            <div class="nothing">
+              <h2>{t('v.search.noneTitle')}</h2>
+              <p>{chosenCount > 0 ? t('v.search.noneFilters') : t('v.search.noneWord')}</p>
+            </div>
+          )
+        }
+
+        <Pager page={page} pageCount={pageCount} href={pageHref} />
+      </div>
+    </form>
   </main>
 
   <SiteFooter />
 </Base>
 
+<script is:inline>
+  (function () {
+    var form = document.querySelector('[data-search-form]');
+    if (!form) return;
+    var panel = form.querySelector('[data-filter-panel]');
+    var wide = window.matchMedia('(min-width: 1001px)');
+    // On a computer a choice applies at once, as in the mockup; on a phone
+    // the sheet collects them and "Show results" applies them together.
+    form.addEventListener('change', function (e) {
+      if (e.target.matches('[data-cat-find]')) return;
+      if (wide.matches) form.submit();
+    });
+    // A chosen round button can be chosen again to take it off.
+    form.addEventListener('click', function (e) {
+      var input = e.target.closest('label.radio') && e.target.closest('label.radio').querySelector('input');
+      if (!input || e.target !== input) return;
+      if (input.dataset.was === '1') {
+        input.checked = false;
+        input.dataset.was = '0';
+        form.dispatchEvent(new Event('change'));
+      } else {
+        form.querySelectorAll('input[name="' + input.name + '"]').forEach(function (o) { o.dataset.was = '0'; });
+        input.dataset.was = '1';
+      }
+    });
+    form.querySelectorAll('input[type="radio"]:checked').forEach(function (i) { i.dataset.was = '1'; });
+    var find = form.querySelector('[data-cat-find]');
+    var all = form.querySelector('[data-cat-all]');
+    var labels = form.querySelectorAll('[data-cat-list] label');
+    if (find) find.addEventListener('input', function () {
+      var q = find.value.trim().toLowerCase();
+      labels.forEach(function (l) { l.hidden = q ? l.dataset.name.indexOf(q) === -1 : l.classList.contains('extra'); });
+      if (all) all.hidden = Boolean(q);
+    });
+    labels.forEach(function (l) { if (l.classList.contains('extra')) l.hidden = true; });
+    if (all) all.addEventListener('click', function () {
+      labels.forEach(function (l) { l.hidden = false; l.classList.remove('extra'); });
+      all.hidden = true;
+    });
+    var open = form.querySelector('[data-filter-open]');
+    var close = form.querySelector('[data-filter-close]');
+    if (open) open.addEventListener('click', function () { panel.classList.add('open'); document.body.style.overflow = 'hidden'; });
+    if (close) close.addEventListener('click', function () { panel.classList.remove('open'); document.body.style.overflow = ''; });
+    // Near me: the browser's own question. The position goes into the address
+    // only, rounded to about a kilometre; nothing is kept.
+    var nearBtn = form.querySelector('[data-near]');
+    if (nearBtn && navigator.geolocation) nearBtn.addEventListener('click', function () {
+      nearBtn.disabled = true;
+      navigator.geolocation.getCurrentPosition(function (pos) {
+        var u = new URL(location.href);
+        u.searchParams.set('lat', pos.coords.latitude.toFixed(2));
+        u.searchParams.set('lng', pos.coords.longitude.toFixed(2));
+        u.searchParams.delete('page');
+        location.href = u.toString();
+      }, function () { nearBtn.disabled = false; }, { maximumAge: 600000, timeout: 15000 });
+    });
+  })();
+</script>
+
 <style>
-  main {
-    padding-top: 24px;
-  }
-
-  /* ---- top bar: show, season, type, search, clear all ---- */
-  .filterbar {
+  .main2 {
+    width: 100%;
+    max-width: 1440px;
+    margin: 0 auto;
+    box-sizing: border-box;
+    padding: 32px 64px 72px;
     display: flex;
-    align-items: flex-end;
-    flex-wrap: wrap;
-    gap: 20px;
-    margin-bottom: 22px;
+    flex-direction: column;
+    gap: 28px;
   }
-
-  /* ---- search field ---- */
-  .searchbar {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    background: var(--surface);
-    border: 1px solid rgba(var(--ink-rgb), 0.16);
-    border-radius: 9px;
-    padding: 6px 6px 6px 18px;
-    flex: 1 1 260px;
-    max-width: 620px;
-  }
-
-  .glyph {
-    font-size: 15px;
-    color: var(--text-55);
-  }
-
-  .searchbar input {
-    flex: 1;
-    background: transparent;
-    border: 0;
-    color: var(--text);
-    font-family: var(--font-display);
-    font-size: 16px;
-    padding-block: 13px;
-    min-width: 0;
-  }
-
-  .searchbar input::placeholder {
-    color: var(--text-55);
-  }
-
-
-  .searchbar button {
-    background: var(--accent);
-    border: 0;
-    border-radius: 7px;
-    padding: 12px 22px;
-    font-family: var(--font-display);
-    font-weight: 600;
-    font-size: 15px;
-    color: var(--page);
-    cursor: pointer;
-  }
-
-  .searchbar button:hover {
-    background: #f0b94e;
-  }
-
-  /* ---- two columns: filters, then results ----
-     Was three, with a 520px map on the right. The map is out for v1 (see the
-     note in the markup) and the results take the width back. */
-  .layout {
+  .split {
     display: grid;
-    grid-template-columns: 238px 1fr;
-    gap: 0;
+    grid-template-columns: 300px minmax(0, 1fr);
+    gap: 32px;
+    align-items: start;
   }
-
-  .rail {
-    border-right: 1px solid rgba(var(--ink-rgb), 0.08);
-    padding: 24px 22px 24px 0;
-  }
-
-  .group {
+  .side {
     display: flex;
     flex-direction: column;
-    gap: 11px;
+    gap: 22px;
   }
-
-  .group-head {
-    font-size: 9.5px;
-    letter-spacing: 0.16em;
-    color: var(--text-42);
+  .three {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0 12px;
   }
-
-  .pills {
-    display: flex;
-    gap: 7px;
-    flex-wrap: wrap;
-  }
-
-  .pill {
-    font-size: 12px;
-    padding: 8px 13px;
-    border-radius: 20px;
-    border: 1px solid rgba(var(--ink-rgb), 0.2);
-    color: var(--text-70);
-  }
-
-  .pill.on {
-    background: var(--text);
-    border-color: var(--text);
-    color: var(--page);
-    font-weight: 500;
-  }
-
-  .pill.on:hover {
-    color: var(--page);
-  }
-
-  /*
-   * 780px, not a round number — measured against the real row pitch
-   * (31.59px, gap included) rather than guessed, so it lands on exactly 25
-   * full rows with the 26th just peeking in as the "there's more" cue,
-   * instead of a 25th row cut off mid-line.
-   *
-   * The min() with a viewport term matters at >=1280px, where .layout is
-   * itself capped to calc(100vh - 212px): 780px does not fit inside that on
-   * an ordinary laptop screen, and this list has no scroll ancestor to hide
-   * behind — .rail isn't clipped, so a flat 780px would just push the rail
-   * taller than the results column instead of quietly losing rows to an
-   * overflow:hidden nobody could reach. 288px is .cats's own offset from the
-   * top of the viewport (262px, measured) plus the rail's bottom padding
-   * (24px) — so this always leaves exactly that much room. Below 1280px the
-   * calc() term is moot; the page just scrolls, so 780px applies outright.
-   */
-  .cats {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    max-height: min(780px, calc(100vh - 288px));
-    overflow-y: auto;
-    scrollbar-width: thin;
-    scrollbar-color: var(--accent) var(--surface-alt);
-  }
-
-  /* Firefox gets the colour pair above; this is Chrome/Safari/Edge, which
-     is most of the traffic and the only engine that lets a scrollbar look
-     like an actual pill rather than a bare thumb-and-track colour swap. */
-  .cats::-webkit-scrollbar {
-    width: 14px;
-  }
-
-  .cats::-webkit-scrollbar-track {
-    background: var(--surface-alt);
-    border-radius: 999px;
-  }
-
-  .cats::-webkit-scrollbar-thumb {
-    background: var(--accent);
-    border-radius: 999px;
-    /* Same colour as the track, not transparent — border-clip is padding-box
-       by default for scrollbar thumbs, so this reads as empty space around a
-       narrower pill rather than a border you can see. */
-    border: 3px solid var(--surface-alt);
-  }
-
-  .cats::-webkit-scrollbar-thumb:hover {
-    background: #f0b94e;
-  }
-
-  .cat {
-    display: flex;
-    align-items: center;
-    gap: 9px;
-    font-size: 13.5px;
-    color: var(--text-70);
-  }
-
-  .cat.on {
-    color: var(--text);
-  }
-
-  .box {
-    width: 13px;
-    height: 13px;
-    border-radius: 3px;
-    border: 1px solid rgba(var(--ink-rgb), 0.25);
-    flex: none;
-  }
-
-  .cat.on .box {
-    background: var(--ok);
-    border-color: var(--ok);
-  }
-
-  .cat-count {
-    font-size: 11px;
-    letter-spacing: 0;
-    color: var(--text-42);
-  }
-
-  /* ---- results ---- */
-  .results {
-    padding: 24px 22px;
+  fieldset {
     min-width: 0;
-  }
-
-  .results-head {
+    margin: 0;
+    padding: 0;
+    border: 0;
     display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 10px 16px;
-    margin-bottom: 16px;
+    flex-direction: column;
+    gap: 2px;
   }
-
-  .from {
-    display: flex;
-    align-items: center;
-    margin-left: auto;
+  legend,
+  h3 {
+    padding: 0;
+    margin: 0;
+    font-size: 17px;
+    line-height: 24px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
   }
-
-  /* The sort sits next to it, not pushed to the far edge on its own. */
-  .from + .sort {
-    margin-left: 0;
-  }
-
-  .count {
-    font-size: 12px;
-    letter-spacing: 0.1em;
-    color: var(--text-55);
-  }
-
-  /* The arrow is the whole control for direction: one tap, and the same list
-     reads from the other end. */
-  .flip {
-    border: 1px solid var(--hairline);
-    border-radius: 7px;
-    width: 30px;
-    height: 30px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 14px;
-    color: var(--text-70);
-    flex: none;
-  }
-
-  .flip:hover {
-    border-color: var(--accent);
-    color: var(--accent);
-  }
-
-  .sort {
+  .radio,
+  .check {
+    width: 100%;
+    min-height: 44px;
+    font-size: 15px;
+    white-space: nowrap;
     display: flex;
     align-items: center;
     gap: 8px;
-    margin-left: auto;
+    cursor: pointer;
   }
-
-  .sort-label {
-    font-size: 10px;
-    letter-spacing: 0.16em;
-    color: var(--text-42);
+  .radio input,
+  .check input {
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+    height: 1px;
   }
-
-  .sort select {
-    background: var(--surface);
-    border: 1px solid var(--hairline);
-    border-radius: 7px;
-    color: var(--text);
-    font-family: var(--font-display);
-    font-size: 13px;
-    padding: 7px 10px;
+  .dot {
+    flex: none;
+    box-sizing: border-box;
+    width: 20px;
+    height: 20px;
+    border: 2px solid var(--v-muted);
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
   }
-
-  .sort select option {
-    background: var(--surface);
-    color: var(--text);
+  .radio input:checked + .dot {
+    border-color: #14747a;
   }
-
-  /* In the filter row it is undoing, not next to the sort control it has
-     nothing to do with. */
-  .clear {
-    border: 1px solid var(--ok);
-    border-radius: 999px;
-    padding: 9px 18px;
-    font-size: 13px;
-    font-weight: 500;
-    color: var(--ok);
+  .radio input:checked + .dot::after {
+    content: '';
+    width: 10px;
+    height: 10px;
+    border-radius: 5px;
+    background: #14747a;
+  }
+  .radio input:focus-visible + .dot,
+  .check input:focus-visible + .box {
+    outline: 2px solid var(--v-teal);
+    outline-offset: 2px;
+  }
+  .catbox {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+  .field,
+  .bar {
+    height: 52px;
+    box-sizing: border-box;
+    border-radius: 15px;
+    border: 1px solid var(--v-line2);
+    background: var(--v-panel);
+    display: flex;
+    align-items: center;
+    padding-left: 15px;
+    gap: 11px;
+    overflow: hidden;
+    color: var(--v-muted);
+  }
+  .field input,
+  .bar input {
+    flex: 1;
+    min-width: 0;
+    height: 48px;
+    padding: 0;
+    border: 0;
+    outline: 0;
+    background: transparent;
+    color: var(--v-text);
+    font-size: 16px;
+  }
+  .catlist {
+    display: flex;
+    flex-direction: column;
+  }
+  .check {
+    gap: 11px;
+  }
+  .check[hidden] {
+    display: none;
+  }
+  .box {
+    flex: none;
+    box-sizing: border-box;
+    width: 21px;
+    height: 21px;
+    border: 2px solid var(--v-muted);
+    border-radius: 6px;
+    color: transparent;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .check input:checked + .box {
+    border-color: #14747a;
+    background: #14747a;
+    color: #ffffff;
+  }
+  .cname {
+    flex: 1;
+    min-width: 0;
     white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
-
-  .clear:hover {
-    background: var(--ok);
-    color: var(--page);
+  .cnum {
+    font-size: 13px;
+    color: var(--v-muted);
   }
-
-  .list {
+  .showall {
+    align-self: flex-start;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--v-teal);
+    font-size: 15px;
+    font-weight: 600;
+  }
+  .results {
     display: flex;
     flex-direction: column;
     gap: 12px;
-  }
-
-  .row {
-    display: flex;
-    gap: 15px;
-    background: var(--surface);
-    border: 1px solid;
-    border-radius: 11px;
-    padding: 13px;
-    transition: box-shadow 120ms ease-out;
-  }
-
-  .row:hover {
-    box-shadow: 0 0 0 3px rgba(232, 169, 59, 0.12);
-  }
-
-  .row-link {
-    flex: 1;
-    display: flex;
-    gap: 15px;
-    color: var(--text);
     min-width: 0;
   }
-
-  .row-link:hover {
-    color: var(--text);
-  }
-
-  .row-photo {
-    width: 150px;
-    height: 104px;
-    border-radius: 7px;
-    flex: none;
-    background-size: cover;
-    background-position: center;
-  }
-
-  .row-photo.flat {
-    display: flex;
-    align-items: flex-end;
-    padding: 10px;
-  }
-
-  .row-photo.flat .mono {
-    font-size: 9px;
-    letter-spacing: 0.14em;
-    color: rgba(255, 255, 255, 0.85);
-  }
-
-  .row-body {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    align-items: flex-start;
-    min-width: 0;
-  }
-
-  .row-badge {
-    font-family: var(--font-mono);
-    font-weight: 500;
-    font-size: 9px;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    padding: 5px 8px;
-    border-radius: 4px;
-    color: #fff;
-  }
-
-  .row-name {
-    font-weight: 500;
-    font-size: 18px;
-    line-height: 1.2;
-  }
-
-  .row-rating {
-    font-size: 12px;
-    color: var(--accent);
-  }
-
-  .dim {
-    color: var(--text-42);
-  }
-
-  .row-unrated {
-    font-size: 11.5px;
-    letter-spacing: 0.14em;
-    color: var(--text-42);
-  }
-
-  .row-away {
-    display: inline-block;
-    margin-left: 10px;
-    font-size: 12px;
-    letter-spacing: 0.06em;
-    color: var(--accent);
-    white-space: nowrap;
-  }
-
-  /* A button among links: without this it keeps the browser's grey face and
-     reads as disabled next to the pills it sits beside. */
-  .locate {
-    font: inherit;
-    font-size: 12px;
-    background: none;
-    cursor: pointer;
-  }
-
-  .locate:hover {
-    color: var(--text);
-    border-color: var(--accent);
-  }
-
-  .locate:disabled {
-    opacity: 0.6;
-    cursor: default;
-  }
-
-  .locate-failed,
-  .widened {
-    margin: 0 0 14px;
-    font-size: 14.5px;
-    line-height: 1.5;
-    color: var(--text-70);
-  }
-
-  .locate-failed[hidden] {
+  .tabf {
+    position: relative;
+    width: 56px;
+    height: 50px;
+    padding: 0;
+    border: 0;
+    border-left: 1px solid var(--v-line2);
+    background: transparent;
+    color: var(--v-text);
     display: none;
-  }
-
-  .row-where {
-    font-size: 13px;
-    line-height: 1.4;
-    color: var(--text-55);
-  }
-
-  .row-side {
-    display: flex;
-    flex-direction: column;
-    justify-content: flex-end;
-    flex: none;
-  }
-
-  .directions {
-    font-weight: 500;
-    font-size: 12.5px;
-    color: var(--page);
-    background: var(--text);
-    border-radius: 7px;
-    padding: 9px 14px;
-    white-space: nowrap;
-  }
-
-  .directions:hover {
-    color: var(--page);
-    background: var(--accent);
-  }
-
-  /* ---- empty ---- */
-  .empty {
-    background: var(--surface);
-    border: 1px solid var(--hairline);
-    border-radius: 11px;
-    padding: 30px;
-  }
-
-  .empty-lead {
-    margin: 0;
-    font-size: 19px;
-    font-weight: 500;
-  }
-
-  .empty-sub {
-    margin: 8px 0 0;
-    font-size: 15px;
-    line-height: 1.6;
-    color: var(--text-55);
-    max-width: 52ch;
-  }
-
-  .empty-actions {
-    display: flex;
-    gap: 10px;
-    margin-top: 18px;
-    flex-wrap: wrap;
-  }
-
-  .ghost {
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    padding: 11px 18px;
-    font-weight: 500;
-    font-size: 14px;
-    color: var(--text);
-  }
-
-  .ghost:hover {
-    color: var(--accent);
-    border-color: var(--accent);
-  }
-
-  /* ---- pager ---- */
-  .pager {
-    display: flex;
-    flex-direction: column;
     align-items: center;
-    gap: 14px;
-    padding: 22px 0 6px;
-    border-top: 1px solid rgba(var(--ink-rgb), 0.08);
-    margin-top: 6px;
-  }
-
-  .showing {
-    font-size: 12px;
-    letter-spacing: 0.1em;
-    color: var(--text-42);
-  }
-
-  .bar {
-    width: 210px;
-    height: 3px;
-    border-radius: 2px;
-    background: rgba(var(--ink-rgb), 0.12);
-    overflow: hidden;
-  }
-
-  .bar-fill {
-    height: 3px;
-    background: var(--accent);
-  }
-
-  .pages {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    margin-top: 6px;
-    flex-wrap: wrap;
     justify-content: center;
   }
-
-  .page {
-    font-family: var(--font-mono);
-    font-weight: 500;
-    font-size: 12px;
-    color: var(--text-70);
-    border: 1px solid rgba(var(--ink-rgb), 0.18);
-    border-radius: 6px;
-    padding: 8px 11px;
-  }
-
-  .page.on {
-    color: var(--page);
-    background: var(--text);
-    border-color: var(--text);
-  }
-
-  .page.on:hover {
-    color: var(--page);
-  }
-
-  .gap {
-    font-size: 12px;
-    color: var(--text-42);
+  .badge {
+    position: absolute;
+    right: 7px;
+    top: 5px;
+    min-width: 18px;
+    height: 18px;
+    box-sizing: border-box;
     padding: 0 4px;
+    border-radius: 9px;
+    background: #14747a;
+    color: #ffffff;
+    font-size: 11px;
+    line-height: 18px;
+    font-weight: 700;
+    text-align: center;
   }
-
-  .map-note {
-    font-size: 13px;
-    line-height: 1.6;
-    color: var(--text-42);
-    max-width: 30ch;
+  .gob {
+    flex: none;
+    align-self: stretch;
+    min-width: 52px;
+    padding: 0 22px;
+    border: 0;
+    background: #14747a;
+    color: #ffffff;
+    font-size: 15px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    justify-content: center;
   }
-
-  /*
-   * Desktop: the results scroll inside their own column, so the map never
-   * leaves the screen. It is the activity filter's own scrollbar applied to
-   * the list — the owner's comparison, and the right one.
-   *
-   * Deliberately only here. Below 1280 the map is hidden altogether (the next
-   * block), and on a phone there is no room to show a map and a list at once;
-   * a viewport-height pane inside a scrolling page is worse than either. So
-   * the small screens keep an ordinary page that scrolls, and this is the
-   * second layout rather than a variation on one.
-   *
-   * 212px is the header plus the filter row (type, season, search, clear
-   * all). Measured rather than guessed, and identical at 1280, 1440 and
-   * 1920 — the filter row wraps to one line at every width this applies to.
-   */
-  @media (min-width: 1280px) {
-    .layout {
-      height: calc(100vh - 212px);
-      min-height: 520px;
-    }
-
-    /*
-     * Three fixed bands: the count and sort, then the places, then the pager.
-     * Only the middle one scrolls.
-     *
-     * It used to be the whole column that scrolled, which put the pager below
-     * twenty cards where nobody found it — you could not tell there was a page
-     * two without scrolling to the bottom of page one. Making it a grid row
-     * instead of a sticky footer means it is simply always there, and the
-     * scrollbar belongs to the list it actually moves.
-     */
-    .results {
-      display: grid;
-      grid-template-rows: auto minmax(0, 1fr) auto;
-      overflow: hidden;
-    }
-
-    .list {
-      overflow-y: auto;
-      /* Reaching the end of the list must not start scrolling the page
-         behind it. */
-      overscroll-behavior: contain;
-      /* Room for the scrollbar so it never sits on top of a card's edge. */
-      padding-right: 6px;
-      margin-right: -6px;
-      /* Same amber pill as the activity filter's scrollbar, not the
-         browser default — the two lists sit side by side, so a mismatched
-         scrollbar between them would look like an oversight. */
-      scrollbar-width: thin;
-      scrollbar-color: var(--accent) var(--surface-alt);
-    }
-
-    .list::-webkit-scrollbar {
-      width: 14px;
-    }
-
-    .list::-webkit-scrollbar-track {
-      background: var(--surface-alt);
-      border-radius: 999px;
-    }
-
-    .list::-webkit-scrollbar-thumb {
-      background: var(--accent);
-      border-radius: 999px;
-      border: 3px solid var(--surface-alt);
-    }
-
-    .list::-webkit-scrollbar-thumb:hover {
-      background: #f0b94e;
-    }
-
-    /* The empty state is the middle band when there are no results at all. */
-    .empty {
-      min-height: 0;
-    }
-
-    .pager {
-      /* Against the bottom of the column rather than trailing the last card. */
-      margin-top: 0;
-      padding-bottom: 0;
-    }
-
-  }
-
-  /* 768–1279: a narrower rail, and the page scrolls normally again — the
-     fixed-height panes above only earn their complexity on a big screen. */
-  @media (max-width: 1279px) {
-    .layout {
-      grid-template-columns: 220px 1fr;
-    }
-  }
-
-  @media (max-width: 767px) {
-    .layout {
-      grid-template-columns: 1fr;
-    }
-
-    .rail {
-      border-right: 0;
-      border-bottom: 1px solid rgba(var(--ink-rgb), 0.08);
-      padding-right: 0;
-    }
-
-    .results {
-      padding-inline: 0;
-    }
-
-    .row {
-      flex-direction: column;
-    }
-
-    .row-link {
-      flex-direction: column;
-    }
-
-    .row-photo {
-      width: 100%;
-      height: 150px;
-    }
-
-    .row-side {
-      justify-content: stretch;
-    }
-
-    .directions {
-      text-align: center;
-      padding-block: 13px;
-    }
-  }
-
-  /* ------------------------------------------- the activity disclosure --- */
-  /*
-   * On a wide screen this is a heading that happens to sit in a <details>:
-   * no marker, no pointer, nothing to suggest it does anything, because there
-   * the list is always open and there is no reason to close it.
-   */
-  .activity-group > summary {
-    list-style: none;
+  .chips {
     display: flex;
     align-items: center;
     gap: 8px;
+    overflow-x: auto;
+    scrollbar-width: none;
   }
-  .activity-group > summary::-webkit-details-marker {
-    display: none;
+  .chips a {
+    flex: none;
+    height: 44px;
+    color: var(--v-text) !important;
+    text-decoration: none;
+    display: flex;
+    align-items: center;
   }
-
-  /* How many are on, so a closed panel still says filters are applied. */
-  .chosen {
-    display: inline-flex;
+  .chips span {
+    height: 36px;
+    box-sizing: border-box;
+    padding: 0 11px 0 13px;
+    border-radius: 18px;
+    border: 1.5px solid var(--v-line2);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .clear {
+    align-self: flex-start;
+    height: 44px;
+    margin: -10px 0;
+    color: var(--v-danger) !important;
+    text-decoration: none;
+    font-size: 14px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+  }
+  .countline {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+  }
+  .count {
+    font-size: 15px;
+    line-height: 21px;
+    color: var(--v-muted);
+  }
+  .outline {
+    box-sizing: border-box;
+    height: 44px;
+    padding: 0 20px;
+    border: 1px solid var(--v-line2);
+    border-radius: 12px;
+    background: transparent;
+    color: var(--v-text) !important;
+    text-decoration: none;
+    font-size: 15px;
+    font-weight: 600;
+    white-space: nowrap;
+    display: flex;
     align-items: center;
     justify-content: center;
-    min-width: 17px;
-    height: 17px;
-    padding: 0 5px;
-    border-radius: 999px;
-    background: var(--accent);
-    color: var(--page);
-    font-size: 10px;
-    letter-spacing: 0;
+    gap: 8px;
+  }
+  .grow {
+    flex: 1;
+  }
+  .sort {
+    flex: none;
+    height: 44px;
+    color: var(--v-text) !important;
+    text-decoration: none;
+    font-size: 15px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 430px), 1fr));
+    gap: 14px;
+  }
+  .nothing {
+    padding: 28px 0;
+  }
+  .nothing h2 {
+    margin: 0 0 6px;
+    font-size: 20px;
+    font-weight: 700;
+  }
+  .nothing p {
+    margin: 0;
+    color: var(--v-muted);
+  }
+  .sheethead,
+  .sheetfoot {
+    display: none !important;
   }
 
-  @media (max-width: 767px) {
-    /*
-     * On a phone it becomes a control: a full-width bar you tap, with a
-     * chevron that turns over when it opens. Without this the 54 activities
-     * ran for about nine screens and the results sat underneath all of them.
-     */
-    .activity-group > summary {
-      justify-content: flex-start;
-      padding: 13px 14px;
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      background: var(--surface);
-      color: var(--text);
-      cursor: pointer;
-      user-select: none;
+  /* Below 1000px the filter column becomes a sheet behind the Filter button
+     (website mockup: Search, filter open, phone). */
+  @media (max-width: 1000px) {
+    .split {
+      grid-template-columns: minmax(0, 1fr);
     }
-    .activity-group > summary::after {
-      content: '';
-      margin-left: auto;
-      width: 7px;
-      height: 7px;
-      border-right: 1.5px solid var(--text-55);
-      border-bottom: 1.5px solid var(--text-55);
-      transform: rotate(45deg) translate(-2px, -2px);
-      transition: transform 120ms ease-out;
+    .side {
+      display: none;
     }
-    .activity-group[open] > summary::after {
-      transform: rotate(-135deg) translate(-2px, -2px);
-    }
-    .activity-group[open] > summary {
-      border-bottom-left-radius: 0;
-      border-bottom-right-radius: 0;
-    }
-
-    /*
-     * Capped and scrollable rather than nine screens of list. Tall enough that
-     * it is obviously a list you scroll, short enough that the results stay
-     * reachable with one thumb flick.
-     */
-    .activity-group[open] > .cats {
-      max-height: 46vh;
+    .side.open {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
       overflow-y: auto;
-      border: 1px solid var(--border);
-      border-top: 0;
-      border-radius: 0 0 10px 10px;
-      padding: 10px 14px 12px;
-      -webkit-overflow-scrolling: touch;
+      box-sizing: border-box;
+      padding: 0 16px 96px;
+      background: var(--v-bg);
+      display: flex;
+    }
+    .side.open .sheethead {
+      position: sticky;
+      top: 0;
+      z-index: 1;
+      margin: 0 -16px;
+      padding: 10px 8px 10px 16px;
+      background: var(--v-bg);
+      border-bottom: 1px solid var(--v-hair);
+      display: flex !important;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .sheethead h2 {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 700;
+    }
+    .close {
+      width: 44px;
+      height: 44px;
+      border: 0;
+      background: transparent;
+      color: var(--v-text);
+    }
+    .side.open .sheetfoot {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      padding: 12px 16px;
+      background: var(--v-bg);
+      border-top: 1px solid var(--v-hair);
+      display: flex !important;
+      gap: 10px;
+    }
+    .reset,
+    .apply {
+      flex: 1;
+      height: 48px;
+      border-radius: 12px;
+      font-size: 15px;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-decoration: none;
+    }
+    .reset {
+      border: 1px solid var(--v-line2);
+      color: var(--v-text) !important;
+    }
+    .apply {
+      border: 0;
+      background: #14747a;
+      color: #ffffff;
+    }
+    .tabf {
+      display: flex;
+    }
+  }
+  @media (max-width: 760px) {
+    .main2 {
+      padding-top: 18px;
+      padding-bottom: 44px;
+      gap: 22px;
+    }
+    .gob {
+      padding: 0 14px;
+    }
+    .grid {
+      grid-template-columns: minmax(0, 1fr);
     }
   }
 </style>

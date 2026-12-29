@@ -1,0 +1,76 @@
+---
+import { useTranslations } from '../i18n/ui';
+import { STORE_LINKS } from '../lib/site';
+
+/*
+ * The two store buttons of the 2027 design (website mockup, Home and the
+ * footer): Apple's own black badge, and a white "GET IT ON Google Play" pill
+ * drawn to the same 44px height. The same in light and dark, as drawn.
+ */
+const lang = Astro.locals.lang ?? 'en';
+const t = useTranslations(lang);
+const GOOGLE_MARK =
+  'M3.9 1.9c-.25.26-.4.67-.4 1.2v17.8c0 .53.15.94.4 1.2l.06.06 9.97-9.97v-.24L3.96 1.98l-.06-.08zm11.36 6.6L4.9 2.1l-.1-.06 8.7 8.7 1.76-2.24zm1.16 1.1 2.98 1.7c.85.48.85 1.27 0 1.76l-3.03 1.73-2.02-2.02 2.07-3.17zM4.8 21.96l10.36-6.4-1.9-2.36-8.46 8.76z';
+---
+
+<div class="badges">
+  <a href={STORE_LINKS.appStore} class="apple">
+    <img
+      src={`/badges/app-store-${lang === 'sv' ? 'sv' : 'en'}-black.svg`}
+      alt={t('v.app.appStore')}
+      width="132"
+      height="44"
+    />
+  </a>
+  <a href={STORE_LINKS.googlePlay} class="google" aria-label={t('v.app.googlePlay')}>
+    <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="#07100F"><path d={GOOGLE_MARK} /></svg>
+    <span class="words">
+      <span class="over">{t('v.app.getItOn')}</span>
+      <span class="name">Google Play</span>
+    </span>
+  </a>
+</div>
+
+<style>
+  .badges {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .apple {
+    display: block;
+  }
+  .apple img {
+    width: 131.6px;
+    height: 44px;
+    display: block;
+  }
+  .google {
+    box-sizing: border-box;
+    height: 44px;
+    padding: 0 16px;
+    border: 1px solid #a6a6a6;
+    border-radius: 8px;
+    background: #ffffff;
+    color: #07100f !important;
+    text-decoration: none;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .words {
+    display: flex;
+    flex-direction: column;
+  }
+  .over {
+    font-size: 9px;
+    line-height: 12px;
+    font-weight: 500;
+    letter-spacing: 0.1em;
+  }
+  .name {
+    font-size: 16px;
+    line-height: 19px;
+    font-weight: 600;
+  }
+</style>

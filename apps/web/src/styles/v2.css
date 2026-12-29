@@ -1,0 +1,194 @@
+/*
+ * The 2027 website design (owner-approved mockup, 2026-12-29), as variables.
+ *
+ * The mockup draws every page twice, dark and light, with the same markup and
+ * different colours. Each colour below is one of those pairs, measured from
+ * the mockup files by matching the dark and light copies of each page — so
+ * a value here is the mockup's, not a guess. The theme mechanism is the one
+ * tokens.css already has: the device decides, a `theme` cookie overrides
+ * (data-theme on <html>), and both are right in the first paint.
+ *
+ * Category colours are not here: they come from packages/shared, the list the
+ * app uses, so a card is the same colour in the app and on the site.
+ */
+:root {
+  --v-bg: #ffffff;
+  --v-text: #111114;
+  --v-muted: #5b5e66;
+  --v-hair: #e6e6ea;
+  --v-line: #d9dadf;
+  --v-chip: #f3f3f6;
+  --v-card: #ffffff;
+  --v-gold: #8f5a0c;
+  --v-gold-btn: #9a6212;
+  --v-gold-btn-text: #ffffff;
+  --v-soft: #4a4c53;
+  --v-soft2: #26272b;
+  --v-teal: #14747a;
+  --v-red: #c92a2f;
+  --v-knob: #111114;
+  --v-knob-icon: #ffffff;
+  --v-line2: #c9cad1;
+  --v-panel: #f0eef2;
+  --v-field: #f5f5f8;
+  --v-line3: #e6e6eb;
+  --v-faint: #8a8c95;
+  --v-raised: #ffffff;
+  --v-teal-bg: #dcf0ef;
+  --v-teal2: #0f5f64;
+  --v-line4: #e9e9ee;
+  --v-line5: #e3e3e8;
+  --v-gold-bg: #fff3da;
+  --v-danger: #b3262b;
+  /* Top 10 numbers: the tile's own colour on white, a lighter tint on black. */
+  --v-rank-mix: 0%;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --v-bg: #0b090e;
+    --v-text: #f5f5f7;
+    --v-muted: #a9abb2;
+    --v-hair: #222228;
+    --v-line: #34343c;
+    --v-chip: #1a1a20;
+    --v-card: #14181d;
+    --v-gold: #e8a93c;
+    --v-gold-btn: #e8a93d;
+    --v-gold-btn-text: #1a1208;
+    --v-soft: #b4b6bd;
+    --v-soft2: #e3e3e8;
+    --v-teal: #3db5ae;
+    --v-knob: #f5f5f8;
+    --v-knob-icon: #0b090f;
+    --v-line2: #3a3a43;
+    --v-panel: #1c1d22;
+    --v-field: #17171c;
+    --v-line3: #2e2e36;
+    --v-faint: #4a4a54;
+    --v-raised: #33333c;
+    --v-teal-bg: #12292b;
+    --v-teal2: #57c3be;
+    --v-line4: #26262d;
+    --v-line5: #2c2c34;
+    --v-gold-bg: #2a2110;
+    --v-danger: #f58e92;
+    --v-rank-mix: 55%;
+  }
+}
+
+:root[data-theme='dark'] {
+  --v-bg: #0b090e;
+  --v-text: #f5f5f7;
+  --v-muted: #a9abb2;
+  --v-hair: #222228;
+  --v-line: #34343c;
+  --v-chip: #1a1a20;
+  --v-card: #14181d;
+  --v-gold: #e8a93c;
+  --v-gold-btn: #e8a93d;
+  --v-gold-btn-text: #1a1208;
+  --v-soft: #b4b6bd;
+  --v-soft2: #e3e3e8;
+  --v-teal: #3db5ae;
+  --v-knob: #f5f5f8;
+  --v-knob-icon: #0b090f;
+  --v-line2: #3a3a43;
+  --v-panel: #1c1d22;
+  --v-field: #17171c;
+  --v-line3: #2e2e36;
+  --v-faint: #4a4a54;
+  --v-raised: #33333c;
+  --v-teal-bg: #12292b;
+  --v-teal2: #57c3be;
+  --v-line4: #26262d;
+  --v-line5: #2c2c34;
+  --v-gold-bg: #2a2110;
+  --v-danger: #f58e92;
+  --v-rank-mix: 55%;
+}
+
+html,
+body {
+  background: var(--v-bg);
+}
+
+body {
+  color: var(--v-text);
+  font-family: 'Inter', system-ui, sans-serif;
+  font-weight: 400;
+  line-height: normal;
+}
+
+body button,
+body input,
+body select {
+  font-family: inherit;
+}
+
+input::placeholder {
+  color: var(--v-muted);
+  opacity: 1;
+}
+
+button {
+  cursor: pointer;
+}
+
+/* The mockup's plain link colour, on every page. */
+.v a {
+  color: var(--v-muted);
+}
+.v a:hover {
+  color: var(--v-text);
+}
+
+/* Horizontal rows scroll without a visible bar, as in the mockup. */
+.v .row {
+  scrollbar-width: none;
+  overflow-y: hidden;
+}
+.v .row::-webkit-scrollbar {
+  display: none;
+}
+
+/* Shown only on a phone / only on a computer — the mockup's two classes. */
+.v .phone {
+  display: none !important;
+}
+@media (max-width: 1240px) {
+  .v .navd {
+    display: none !important;
+  }
+  .v .burger {
+    display: flex !important;
+  }
+}
+@media (max-width: 760px) {
+  .v .desk {
+    display: none !important;
+  }
+  .v .phone {
+    display: flex !important;
+  }
+  .v .wrap {
+    padding-left: 16px !important;
+    padding-right: 16px !important;
+  }
+  .v .bleed {
+    margin-left: -16px;
+    margin-right: -16px;
+    padding-left: 16px !important;
+    padding-right: 16px !important;
+    scroll-padding: 0 16px;
+  }
+}
+
+.v .vh {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}

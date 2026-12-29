@@ -1,0 +1,122 @@
+---
+import type { PublicList } from '@locastar/shared';
+import { localePath, useTranslations } from '../../i18n/ui';
+
+/*
+ * A shared list (website mockup: Main, "Community shared lists"): one big
+ * picture over two small ones, the name, who made it, places and likes.
+ */
+interface Props {
+  list: PublicList;
+}
+const { list } = Astro.props;
+const lang = Astro.locals.lang ?? 'en';
+const t = useTranslations(lang);
+const [first, ...rest] = list.previewLocations.map((p) => p.imageUrl).filter((u): u is string => Boolean(u));
+const by = list.ownerUsername ?? list.ownerDisplayName ?? '';
+---
+
+<article class="list">
+  <div class="pics">
+    {first ? <img class="big" src={first} alt="" loading="lazy" decoding="async" /> : <span class="big none" />}
+    {
+      rest.length > 0 && (
+        <div class="small">
+          {rest.slice(0, 2).map((src) => <img src={src} alt="" loading="lazy" decoding="async" />)}
+        </div>
+      )
+    }
+  </div>
+  <div class="text">
+    <h3><a href={localePath(`/lists/${list.id}`, lang)}>{list.name}<span class="hit" aria-hidden="true"></span></a></h3>
+    {by && <div class="by">{t('v.home.byName', { name: by })}</div>}
+    <div class="counts">
+      <span>{t(list.itemCount === 1 ? 'v.home.onePlace' : 'v.home.nPlaces', { n: String(list.itemCount) })}</span>
+      <span>{t(list.likeCount === 1 ? 'v.home.oneLike' : 'v.home.nLikes', { n: String(list.likeCount) })}</span>
+    </div>
+  </div>
+</article>
+
+<style>
+  .list {
+    position: relative;
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: 440px;
+    border-radius: 16px;
+    overflow: hidden;
+    background: #1e2947;
+    color: #ffffff;
+    display: flex;
+    flex-direction: column;
+  }
+  .pics {
+    height: 256px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .big {
+    width: 100%;
+    flex: 1.45 1 0;
+    min-height: 0;
+    object-fit: cover;
+    display: block;
+  }
+  .none {
+    background: rgba(255, 255, 255, 0.08);
+  }
+  .small {
+    flex: 1 1 0;
+    min-height: 0;
+    display: flex;
+    gap: 3px;
+  }
+  .small img {
+    flex: 1 1 0;
+    min-width: 0;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  .text {
+    padding: 14px 16px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  h3 {
+    margin: 0;
+    font-size: 17px;
+    line-height: 23px;
+    font-weight: 600;
+  }
+  h3 a {
+    color: #ffffff !important;
+    text-decoration: none;
+  }
+  .hit {
+    position: absolute;
+    inset: 0;
+  }
+  .by {
+    font-size: 13px;
+    line-height: 18px;
+    color: #c6ccdc;
+  }
+  .counts {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    padding-top: 8px;
+    font-size: 14px;
+    line-height: 20px;
+    font-weight: 600;
+  }
+  @media (max-width: 760px) {
+    .list {
+      flex: none;
+      width: 250px;
+    }
+  }
+</style>

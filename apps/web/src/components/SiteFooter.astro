@@ -1,198 +1,105 @@
 ---
-import StoreBadge from './StoreBadge.astro';
-import { appStoreReady, googlePlayReady, STORE_LINKS } from '../lib/site';
+import AppBadges from './AppBadges.astro';
 import { localePath, useTranslations } from '../i18n/ui';
-import { KOMMUN_PAGES_LIVE } from '@locastar/shared';
 import { kommunBase } from '../lib/kommunPage';
 
+/*
+ * The footer of the 2027 design (website mockup, every page): the app
+ * buttons and the OpenStreetMap credit, then Explore, Locastar and Legal.
+ *
+ * The credit is a licence requirement, not decoration — most of the map was
+ * imported from OpenStreetMap, and ODbL requires the credit to travel with
+ * the data. Do not drop it to tidy the layout.
+ *
+ * The app buttons keep the #get-the-app anchor: every QR code ever printed
+ * points at /get, which sends anything that is not a phone here.
+ */
 const lang = Astro.locals.lang ?? 'en';
 const t = useTranslations(lang);
 const p = (href: string) => localePath(href, lang);
-
-/*
- * Footer as drawn in section 01: four columns, mono column headings, and the
- * OpenStreetMap attribution in the first one.
- *
- * That attribution is a licence requirement, not decoration — most of the map
- * was imported from OpenStreetMap and ODbL requires the credit to travel with
- * the data. Do not drop it to tidy the layout.
- *
- * The store badges sit here, in the fourth column, since the home page's
- * download band came off (2026-09-23, the owner's call). They carry the
- * #get-the-app anchor the band used to: every QR code ever printed points at
- * /get, which sends anything that is not a phone to that anchor.
- */
 ---
 
-<footer class="site-footer">
-  <div class="wrap inner">
-    <div class="col brand-col">
-      <div class="brand">
-        <svg width="40" height="40" viewBox="0 0 200 200" aria-hidden="true">
-          <rect x="4" y="4" width="192" height="192" rx="42" fill="#125F6F"></rect>
-          <g
-            transform="translate(23.86 13.94) scale(0.2794)"
-            fill="none"
-            stroke="#F4F6F5"
-            stroke-width="24.5"
-            stroke-linecap="round"
-            stroke-miterlimit="6"
-          >
-            <path d="M 49 48 L 49 566 L 261 566"></path>
-            <path d="M 131 360 L 131 480 L 201 480"></path>
-            <path d="M 466 332 A 182 192 0 1 0 163 325 L 313 568 L 418 412"></path>
-            <path
-              d="M 355 248 L 423 200 L 341 180 L 311 118 L 283 180 L 203 200 L 277 238 L 250 332 L 312 272 L 452 383 C 472 398 492 420 494 450 C 497 490 480 520 450 542 C 425 560 400 568 378 568"
-            ></path>
-          </g>
-        </svg>
-        <span class="wordmark">LOCASTAR</span>
-      </div>
-      <p class="credit">
-        Place data ©
-        <a href="https://www.openstreetmap.org/copyright" rel="noopener noreferrer" target="_blank">
-          OpenStreetMap contributors</a
-        >, ODbL. Photos and reviews by LocaStar members.
-      </p>
+<footer class="v-footer">
+  <div class="wrap foot">
+    <div class="footbrand" id="get-the-app">
+      <div class="title">{t('v.footer.getApp')}</div>
+      <AppBadges />
+      <div class="credit">{t('v.footer.creditBefore')}<a href="https://www.openstreetmap.org/copyright" rel="noopener noreferrer" target="_blank">OpenStreetMap</a>{t('v.footer.creditAfter')}</div>
     </div>
-
-    <div class="col">
-      <span class="mono col-head">{t('footer.locastar')}</span>
+    <nav aria-label={t('v.footer.explore')}>
+      <b>{t('v.footer.explore')}</b>
+      <a href={p('/categories')}>{t('nav.categories')}</a>
+      <a href={kommunBase(lang)}>{t('v.footer.municipalities')}</a>
+      <a href={p('/for-organisations')}>{t('footer.organisations')}</a>
+    </nav>
+    <nav aria-label="Locastar">
+      <b>Locastar</b>
       <a href={p('/about')}>{t('footer.about')}</a>
       <a href={p('/features')}>{t('footer.features')}</a>
-      {/* kommunBase, not p(): the Swedish address is /sv/kommun, not /sv/municipality. */}
-      {KOMMUN_PAGES_LIVE && <a href={kommunBase(lang)}>{t('kom.indexHeading')}</a>}
-      <a href={p('/for-organisations')}>{t('footer.organisations')}</a>
-      <a href={p('/contact')}>{t('footer.contact')}</a>
-    </div>
-
-    <div class="col">
-      <span class="mono col-head">{t('footer.legal')}</span>
+      <a href={p('/contact')}>{t('v.footer.contact')}</a>
+    </nav>
+    <nav aria-label={t('v.footer.legal')}>
+      <b>{t('v.footer.legal')}</b>
       <a href={p('/legal/privacy')}>{t('footer.privacy')}</a>
       <a href={p('/legal/terms')}>{t('footer.terms')}</a>
       <a href={p('/legal/delete-account')}>{t('footer.deleteAccount')}</a>
-    </div>
-
-    <div class="col app-col" id="get-the-app">
-      <span class="mono col-head">{t('footer.getTheApp')}</span>
-      <div class="badges">
-        <StoreBadge store="apple" over="DOWNLOAD ON THE" name="App Store" href={STORE_LINKS.appStore} ready={appStoreReady} />
-        <StoreBadge store="google" over="GET IT ON" name="Google Play" href={STORE_LINKS.googlePlay} ready={googlePlayReady} />
-      </div>
-    </div>
+    </nav>
   </div>
 </footer>
 
 <style>
-  .site-footer {
-    margin-top: 72px;
-    border-top: 1px solid rgba(var(--ink-rgb), 0.08);
+  .v-footer {
+    border-top: 1px solid var(--v-hair);
   }
-
-  .inner {
-    padding-block: 44px 64px;
+  .foot {
+    max-width: 1440px;
+    margin: 0 auto;
+    box-sizing: border-box;
+    padding: 44px 64px 40px;
     display: grid;
-    /*
-     * Was 1.4fr and three columns, when Explore was one of them. Its three
-     * links — Categories, Community lists, Add a place — are all in the header
-     * on every page already, so the column was repeating what was a thumb's
-     * reach above it rather than adding a way anywhere.
-     */
-    grid-template-columns: 1.4fr auto auto max-content;
-    gap: 36px 56px;
+    grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr));
+    gap: 32px 40px;
+    font-size: 14px;
+    line-height: 20px;
+    color: var(--v-muted);
   }
-
-  .col {
+  .footbrand {
     display: flex;
     flex-direction: column;
-    gap: 9px;
-    align-items: flex-start;
+    gap: 14px;
   }
-
-  .brand-col {
-    gap: 12px;
+  .title {
+    font-size: 20px;
+    line-height: 26px;
+    font-weight: 700;
+    color: var(--v-text);
   }
-
-  .brand {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-  }
-
-  .wordmark {
-    font-weight: 600;
-    font-size: 19px;
-    line-height: 1;
-    letter-spacing: 0.03em;
-  }
-
   .credit {
+    max-width: 380px;
     font-size: 13px;
-    line-height: 1.6;
-    /* Was a bare 0.45, which measured 2.82:1 on the light page and 4.25:1 on
-       the dark one — under the 4.5:1 bar in both. The token is the one that
-       has already been measured. */
-    color: var(--text-42);
-    margin: 0;
-    max-width: 280px;
   }
-
-  /* Right-aligned against the edge of the page, as a pair or stacked when the
-     column has to narrow. */
-  .app-col {
-    align-items: flex-end;
-    text-align: right;
-  }
-
-  .badges {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    gap: 10px;
-    margin-top: 2px;
-  }
-
   .credit a {
-    color: var(--text-70);
+    color: inherit;
   }
-
-  .col-head {
-    font-size: 10px;
-    letter-spacing: 0.16em;
-    color: var(--text-42);
-    margin-bottom: 3px;
+  nav {
+    display: flex;
+    flex-direction: column;
   }
-
-  .col a {
-    font-size: 13px;
-    line-height: 1;
-    color: var(--text-55);
+  b {
+    padding-bottom: 6px;
+    font-weight: 600;
+    color: var(--v-text);
   }
-
-  .col a:hover {
-    color: var(--accent);
+  nav a {
+    line-height: 36px;
+    text-decoration: none;
   }
-
-  @media (max-width: 1279px) {
-    .inner {
-      grid-template-columns: 1fr 1fr;
+  @media (max-width: 760px) {
+    .foot {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
     }
-  }
-
-  @media (max-width: 1279px) {
-    .app-col {
-      align-items: flex-start;
-      text-align: left;
-    }
-
-    .badges {
-      justify-content: flex-start;
-    }
-  }
-
-  @media (max-width: 640px) {
-    .inner {
-      grid-template-columns: 1fr;
+    .footbrand {
+      grid-column: 1 / -1;
     }
   }
 </style>

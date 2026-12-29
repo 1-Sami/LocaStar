@@ -6,13 +6,20 @@ import { localePath, useTranslations } from '../i18n/ui';
 import { currentUser } from '../lib/auth';
 
 /*
- * The header as drawn in section 01 of the mockups.
+ * The header of the 2027 design (website mockup, every page; markup from
+ * Main.dc.html). Sticky, logo and tagline left, the five links and Add a
+ * place, then EN · SV, the light/dark switch and the account.
  *
- * The logo is the app's own mark, lifted from
- * apps/mobile/src/components/locastar-logo.tsx — same path data, same teal tile.
+ * Below 1240px the links fold into the menu button; below 760px the tagline,
+ * the language pair and the account leave the row too and live in the menu.
+ * The menu is a <details>: it has to work on the first paint of a
+ * server-rendered page, and every entry is a plain link, so it needs no
+ * script at all.
+ *
+ * The logo is the app's own mark (apps/mobile/src/components/locastar-logo.tsx).
  */
 interface Props {
-  /** Which nav item is underlined. Omit on pages that are not a nav target. */
+  /** Which link is the current page. Omit on pages that are not a nav target. */
   current?: 'explore' | 'categories' | 'community' | 'features' | 'about';
 }
 
@@ -23,7 +30,7 @@ const path = Astro.url.pathname;
 const p = (href: string) => localePath(href, lang);
 
 const NAV = [
-  { key: 'explore', label: t('nav.explore'), href: '/search' },
+  { key: 'explore', label: t('v.nav.search'), href: '/search' },
   { key: 'categories', label: t('nav.categories'), href: '/categories' },
   { key: 'community', label: t('nav.community'), href: '/community' },
   { key: 'features', label: t('nav.features'), href: '/features' },
@@ -31,23 +38,19 @@ const NAV = [
 ] as const;
 
 /*
- * Who is signed in, checked only when a session cookie is actually present.
- *
- * Verifying a token is a network round trip, and this header renders on every
- * page including the ones a crawler reads. Skipping the call when there is no
- * cookie means a signed-out visitor pays nothing for it.
+ * Signed in or not, read on the server. Only when a session cookie exists:
+ * every visitor without one shares the cached page, and asking Supabase who
+ * they are would be a round trip for an answer that is always "nobody".
  */
 const hasSessionCookie = (Astro.request.headers.get('cookie') ?? '').includes('sb-');
-
 let signedInName: string | null = null;
 let avatarUrl: string | null = null;
-/* Everything waiting for this account (0186): notifications, friend requests,
-   organisation invitations, the moderation queue and an organisation's
-   unanswered reviews. The red dot on the picture, so nobody has to open their
-   account to find out. A failed count shows no dot, never an error. */
+/* What is waiting for this person — notifications, friend requests,
+   organisation invitations, the moderation queue, an organisation's
+   unanswered reviews. The number on the bell. A failed count shows none,
+   never an error. */
 let attention = 0;
 let waitingFor: Attention | null = null;
-
 if (hasSessionCookie) {
   const { user, supabase } = await currentUser(Astro.cookies, Astro.request.headers);
   if (user) {
@@ -61,12 +64,12 @@ if (hasSessionCookie) {
     avatarUrl = profile?.avatar_url ?? null;
   }
 }
-
 const initial = signedInName ? signedInName.trim().charAt(0).toUpperCase() : '';
-/* The dot's link goes to whatever is waiting, the most personal first.
-   Organisation invitations sit at the top of every account section. */
-const meHref = !waitingFor
-  ? p('/account')
+
+/* The bell opens what is actually waiting, rather than the account's first
+   tab, so the number leads somewhere. */
+const bellHref = !waitingFor
+  ? `${p('/account')}?show=notifications`
   : waitingFor.notifications > 0
     ? `${p('/account')}?show=notifications`
     : waitingFor.friendRequests > 0
@@ -75,562 +78,400 @@ const meHref = !waitingFor
         ? `${p('/account')}?show=reviews`
         : waitingFor.moderation > 0 && waitingFor.orgInvites === 0
           ? p('/admin/reports')
-          : p('/account');
+          : `${p('/account')}?show=notifications`;
+const count = attention > 99 ? '99+' : String(attention);
 ---
 
-<header class="site-header">
-  <div class="wrap inner">
-    <div class="left">
-      <a class="brand" href={p('/')}>
-        <svg width="48" height="48" viewBox="0 0 200 200" aria-hidden="true">
-          <rect x="4" y="4" width="192" height="192" rx="42" fill="#125F6F"></rect>
-          <g
-            transform="translate(23.86 13.94) scale(0.2794)"
-            fill="none"
-            stroke="#F4F6F5"
-            stroke-width="24.5"
-            stroke-linecap="round"
-            stroke-miterlimit="6"
-          >
-            <path d="M 49 48 L 49 566 L 261 566"></path>
-            <path d="M 131 360 L 131 480 L 201 480"></path>
-            <path d="M 466 332 A 182 192 0 1 0 163 325 L 313 568 L 418 412"></path>
-            <path
-              d="M 355 248 L 423 200 L 341 180 L 311 118 L 283 180 L 203 200 L 277 238 L 250 332 L 312 272 L 452 383 C 472 398 492 420 494 450 C 497 490 480 520 450 542 C 425 560 400 568 378 568"
-            ></path>
-          </g>
-        </svg>
-        <span class="lockup">
-          <span class="wordmark">LOCASTAR</span>
-          <span class="mono tagline">EXPLORE. MAP. SHARE.</span>
-        </span>
-      </a>
-
-      {/*
-        Add a place sits with the navigation, small, rather than as the big
-        button at the far right (owner, 2026-12-17) — the far right is where
-        you are, the account. Outside the <nav> so it stays in the row when
-        the links fold into the menu at 1100px.
-      */}
-      <div class="navrow">
-        <nav class="nav" aria-label={t('nav.menuLabel')}>
-          {
-            NAV.map((item) => (
-              <a class={`nav-link${current === item.key ? ' on' : ''}`} href={p(item.href)}>
-                {item.label}
-              </a>
-            ))
-          }
-        </nav>
-        <a class="cta" href={p('/add')}>{t('nav.addPlace')}</a>
-      </div>
-    </div>
-
-    <div class="actions">
-      <span class="mono lang">
-        <a class={lang === 'en' ? 'on' : ''} href={localePath(path, 'en')} hreflang="en">EN</a>
-        <span aria-hidden="true"> · </span>
-        <a class={lang === 'sv' ? 'on' : ''} href={localePath(path, 'sv')} hreflang="sv">SV</a>
+<header class="v-header">
+  <div class="wrap bar">
+    <a class="brand" href={p('/')} aria-label={t('v.nav.home')}>
+      <svg class="logo" width="44" height="44" viewBox="0 0 200 200" aria-hidden="true">
+        <rect x="0" y="0" width="200" height="200" rx="50" fill="#125F6F"></rect>
+        <g
+          transform="translate(23.86 13.94) scale(0.2794)"
+          fill="none"
+          stroke="#F4F6F5"
+          stroke-width="24.5"
+          stroke-linecap="round"
+          stroke-miterlimit="6"
+        >
+          <path d="M 49 48 L 49 566 L 261 566"></path>
+          <path d="M 131 360 L 131 480 L 201 480"></path>
+          <path d="M 466 332 A 182 192 0 1 0 163 325 L 313 568 L 418 412"></path>
+          <path
+            d="M 355 248 L 423 200 L 341 180 L 311 118 L 283 180 L 203 200 L 277 238 L 250 332 L 312 272 L 452 383 C 472 398 492 420 494 450 C 497 490 480 520 450 542 C 425 560 400 568 378 568"
+          ></path>
+        </g>
+      </svg>
+      <span class="lockup">
+        <span class="wordmark">LOCASTAR</span>
+        <span class="desk tagline">EXPLORE. MAP. SHARE.</span>
       </span>
+    </a>
 
-      <ThemeToggle />
-
-      {/* Last in the row, so the account is always at the far right. */}
+    <nav class="desk navd links" aria-label={t('nav.menuLabel')}>
       {
-        signedInName ? (
-          <a
-            class="me"
-            href={meHref}
-            aria-label={`${t('nav.account')} — ${signedInName}${attention > 0 ? ` — ${t('nav.waiting', { n: String(attention) })}` : ''}`}
-          >
-            <span class="me-name">{signedInName}</span>
-            <span class="me-pic">
-              {avatarUrl ? (
-                <span class="me-avatar" style={`background-image:url("${avatarUrl}")`} />
-              ) : (
-                <span class="me-avatar initial">{initial}</span>
-              )}
-              {attention > 0 && <span class="me-dot" aria-hidden="true" />}
-            </span>
+        NAV.map((item) => (
+          <a class="link" href={p(item.href)} aria-current={current === item.key ? 'page' : undefined}>
+            {item.label}
           </a>
-        ) : (
-          <a class="signin" href={p('/auth/sign-in')}>{t('nav.signIn')}</a>
-        )
+        ))
       }
+      <a class="add" href={p('/add')}>{t('v.nav.addPlace')}</a>
+    </nav>
 
-      {/*
-        The same links again, for the widths where the row above does not fit.
+    <span class="grow"></span>
 
-        <details> rather than a button and a script: the menu has to work on the
-        first paint of a server-rendered page, and every one of these links is a
-        plain anchor. Nothing here needs JavaScript, so nothing here uses it.
-      */}
-      <details class="menu">
-        <summary aria-label={t('nav.menu')}>
-          <span class="bars" aria-hidden="true"></span>
-        </summary>
-        <nav class="menu-panel" aria-label={t('nav.menuLabel')}>
-          {/*
-            First, and styled as the action it is rather than as one more link
-            — it leaves the row on a phone, and burying it under the navigation
-            would be demoting it rather than moving it.
-          */}
-          <a class="menu-cta" href={p('/add')}>{t('nav.addPlace')}</a>
-          <span class="menu-rule" aria-hidden="true"></span>
-          {
-            NAV.map((item) => (
-              <a class={`menu-link${current === item.key ? ' on' : ''}`} href={p(item.href)}>
-                {item.label}
-              </a>
-            ))
-          }
-          <span class="menu-rule" aria-hidden="true"></span>
-          {/*
-            Sign in leaves the action row on a phone — see the note on
-            .signin below — so it has to be reachable from in here.
-          */}
-          <a class="menu-link menu-account" href={signedInName ? p('/account') : p('/auth/sign-in')}>
-            {signedInName ?? t('nav.signIn')}
+    <span class="desk lang">
+      <a href={localePath(path, 'en')} hreflang="en" aria-current={lang === 'en' ? 'true' : undefined}>EN</a>
+      <span aria-hidden="true">·</span>
+      <a href={localePath(path, 'sv')} hreflang="sv" aria-current={lang === 'sv' ? 'true' : undefined}>SV</a>
+    </span>
+
+    <ThemeToggle />
+
+    {
+      signedInName ? (
+        <>
+          <a
+            class="desk bell"
+            href={bellHref}
+            aria-label={attention > 0 ? t('v.nav.notificationsNew', { n: String(attention) }) : t('v.nav.notifications')}
+          >
+            <svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 7.5 2.5 7.5h-17S6 15 6 9" />
+              <path d="M10 20a2.2 2.2 0 0 0 4 0" />
+            </svg>
+            {attention > 0 && <span class="count">{count}</span>}
           </a>
-          <span class="menu-rule" aria-hidden="true"></span>
-          <span class="mono menu-lang">
-            <a class={lang === 'en' ? 'on' : ''} href={localePath(path, 'en')} hreflang="en">EN</a>
-            <span aria-hidden="true"> · </span>
-            <a class={lang === 'sv' ? 'on' : ''} href={localePath(path, 'sv')} hreflang="sv">SV</a>
+          <a class="desk me" href={p('/account')} aria-label={`${t('nav.account')} — ${signedInName}`}>
+            {avatarUrl ? <img src={avatarUrl} alt="" width="44" height="44" /> : <span class="initial">{initial}</span>}
+          </a>
+        </>
+      ) : (
+        <a class="desk login" href={p('/auth/sign-in')}>{t('v.nav.logIn')}</a>
+      )
+    }
+
+    <details class="phone burger menu">
+      <summary aria-label={t('nav.menu')}>
+        <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+          <path d="M4 6h16M4 12h16M4 18h16" />
+        </svg>
+        {signedInName && attention > 0 && <span class="count" aria-hidden="true">{count}</span>}
+      </summary>
+      <nav class="panel" aria-label={t('nav.menuLabel')}>
+        <a class="panel-add" href={p('/add')}>{t('v.nav.addPlace')}</a>
+        <span class="rule" aria-hidden="true"></span>
+        {
+          NAV.map((item) => (
+            <a class="panel-link" href={p(item.href)} aria-current={current === item.key ? 'page' : undefined}>
+              {item.label}
+            </a>
+          ))
+        }
+        <span class="rule" aria-hidden="true"></span>
+        {
+          signedInName ? (
+            <>
+              <a class="panel-link panel-me" href={p('/account')}>
+                {avatarUrl ? <img src={avatarUrl} alt="" width="26" height="26" /> : <span class="initial small">{initial}</span>}
+                {signedInName}
+              </a>
+              <a class="panel-link panel-bell" href={bellHref}>
+                {t('v.nav.notifications')}
+                {attention > 0 && <span class="pill">{count}</span>}
+              </a>
+            </>
+          ) : (
+            <a class="panel-link panel-login" href={p('/auth/sign-in')}>{t('nav.signIn')}</a>
+          )
+        }
+        <span class="rule" aria-hidden="true"></span>
+        <span class="panel-lang">
+          <span class="lang">
+            <a href={localePath(path, 'en')} hreflang="en" aria-current={lang === 'en' ? 'true' : undefined}>EN</a>
+            <span aria-hidden="true">·</span>
+            <a href={localePath(path, 'sv')} hreflang="sv" aria-current={lang === 'sv' ? 'true' : undefined}>SV</a>
           </span>
-          {/*
-            No theme toggle in here. Things appear in this panel because they
-            leave the row — the language pair does at 640. The toggle never
-            leaves, so a copy here is the same control offered twice, and both
-            were on screen together once the menu opened.
-          */}
-        </nav>
-      </details>
-    </div>
+        </span>
+      </nav>
+    </details>
   </div>
 </header>
 
 <style>
-  .site-header {
-    border-bottom: 1px solid var(--hairline);
-    /* Opaque, not the old 0.9: once the header stays put, whatever scrolls
-       underneath shows through a translucent one. */
-    background: var(--page);
-    /* Stays with you down the page. Below the photo lightbox at 60, which is
-       meant to cover everything including this. */
+  .v-header {
     position: sticky;
     top: 0;
-    /*
-     * Above the sticky results bar the search page puts at the top of its
-     * column, so the open menu is never drawn underneath it — and below the
-     * photo lightbox at 60, which is meant to cover everything.
-     */
-    z-index: 30;
+    z-index: 5;
+    background: var(--v-bg);
+    border-bottom: 1px solid var(--v-hair);
   }
-
-  .inner {
+  .bar {
+    position: relative;
+    max-width: 1440px;
+    margin: 0 auto;
+    box-sizing: border-box;
+    padding: 14px 64px;
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    padding-block: 24px;
-    gap: 24px;
+    gap: 12px;
   }
-
-  .left {
-    display: flex;
-    align-items: center;
-    gap: 46px;
-    min-width: 0;
-  }
-
   .brand {
     display: flex;
     align-items: center;
-    gap: 14px;
-    color: var(--text);
+    gap: 12px;
+    text-decoration: none;
+    color: var(--v-text) !important;
+  }
+  .logo {
+    display: block;
     flex: none;
+    border-radius: 11px;
   }
-
-  .brand:hover {
-    color: var(--text);
-  }
-
   .lockup {
     display: flex;
     flex-direction: column;
-    gap: 5px;
+    gap: 3px;
   }
-
   .wordmark {
-    font-weight: 600;
-    font-size: 22px;
-    line-height: 1;
+    font-size: 21px;
+    line-height: 24px;
+    font-weight: 700;
     letter-spacing: 0.03em;
   }
-
   .tagline {
-    font-size: 9.5px;
-    line-height: 1;
-    letter-spacing: 0.22em;
-    color: var(--accent);
+    font-size: 10px;
+    line-height: 13px;
+    font-weight: 600;
+    letter-spacing: 0.2em;
+    white-space: nowrap;
+    color: var(--v-gold);
   }
-
-  .navrow {
+  .links {
     display: flex;
     align-items: center;
-    gap: 32px;
-    min-width: 0;
+    gap: 4px;
+    margin-left: 24px;
   }
-
-  .nav {
-    display: flex;
-    gap: 32px;
-  }
-
-  .nav-link {
-    font-weight: 500;
-    font-size: 17px;
-    line-height: 1;
-    color: rgba(var(--ink-rgb), 0.85);
-    padding-bottom: 6px;
-    border-bottom: 2px solid transparent;
-  }
-
-  .nav-link:hover {
-    color: var(--accent);
-  }
-
-  .nav-link.on {
-    color: var(--text);
-    border-bottom-color: var(--accent);
-  }
-
-  .actions {
-    display: flex;
-    align-items: center;
-    gap: 20px;
-    flex: none;
-  }
-
-  .lang {
-    font-size: 13px;
-    letter-spacing: 0.12em;
-    color: var(--text-42);
-  }
-
-  .lang a {
-    color: var(--text-42);
-  }
-
-  /*
-   * The chosen language in the accent colour, the other one grey — in the row
-   * and in the menu alike (owner, 2026-12-04). It used to be white for the
-   * chosen one, and the menu copy had no rule for the other, so it fell back
-   * to the site link colour and looked like the selected one. Hover goes to
-   * full text colour rather than the accent, so pointing at the other
-   * language never makes it look chosen.
-   */
-  .lang a.on,
-  .menu-lang a.on {
-    color: var(--accent);
-  }
-
-  .lang a:not(.on):hover,
-  .menu-lang a:not(.on):hover {
-    color: var(--text);
-  }
-
-  .signin {
-    font-weight: 500;
-    font-size: 16px;
-    color: var(--text);
-  }
-
-  /* Signed in: the name and a picture, so it is obvious at a glance which it
-     is. "Sign in" sitting there while you are signed in reads as broken. */
-  .me {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    color: var(--text);
-  }
-
-  .me:hover {
-    color: var(--accent);
-  }
-
-  .me-name {
-    font-weight: 500;
+  .link {
+    height: 44px;
+    padding: 0 12px;
+    color: var(--v-text) !important;
+    text-decoration: none;
     font-size: 15px;
+    font-weight: 500;
+    display: flex;
+    align-items: center;
   }
-
-  .me-avatar {
-    width: 34px;
-    height: 34px;
-    border-radius: 50%;
-    background-color: var(--brand);
-    background-size: cover;
-    background-position: center;
-    flex: none;
+  .add {
+    height: 44px;
+    margin-left: 10px;
+    padding: 0 16px;
+    border-radius: 10px;
+    background: var(--v-gold-btn);
+    color: var(--v-gold-btn-text) !important;
+    text-decoration: none;
+    white-space: nowrap;
+    font-size: 15px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+  }
+  .grow {
+    flex: 1;
+  }
+  .lang {
+    display: flex;
+    align-items: center;
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    color: var(--v-muted);
+  }
+  .lang a {
+    padding: 0 8px;
+    line-height: 44px;
+    text-decoration: none;
+    color: var(--v-muted);
+  }
+  .lang a[aria-current] {
+    color: var(--v-gold);
+  }
+  .login {
+    height: 44px;
+    padding: 0 0 0 6px;
+    color: var(--v-text) !important;
+    text-decoration: none;
+    font-size: 15px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+  }
+  .bell {
+    position: relative;
+    width: 44px;
+    height: 44px;
+    color: var(--v-text) !important;
     display: flex;
     align-items: center;
     justify-content: center;
   }
-
-  .me-pic {
-    position: relative;
-    flex: none;
-    display: flex;
-  }
-
-  /* Red like a phone's badge, ringed in the header colour so it reads on any
-     picture. */
-  .me-dot {
+  .count {
     position: absolute;
-    top: -2px;
-    right: -2px;
-    width: 11px;
-    height: 11px;
-    border-radius: 50%;
-    background: #e5484d;
-    box-shadow: 0 0 0 2px var(--page);
+    top: 3px;
+    right: 3px;
+    min-width: 18px;
+    height: 18px;
+    box-sizing: border-box;
+    padding: 0 4px;
+    border-radius: 9px;
+    background: var(--v-red);
+    color: #ffffff;
+    font-size: 11px;
+    line-height: 18px;
+    font-weight: 700;
+    text-align: center;
   }
-
-  .me-avatar.initial {
-    font-weight: 600;
-    font-size: 14px;
-    color: var(--text);
+  .me {
+    display: block;
   }
-
-  /* Black on accent, never white — roughly 9:1, and white would fail. */
-  .cta {
-    font-weight: 600;
-    font-size: 14px;
-    line-height: 1;
-    white-space: nowrap;
-    color: var(--page);
-    background: var(--accent);
-    padding: 8px 13px;
+  .me img,
+  .initial {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    object-fit: cover;
+    display: block;
+  }
+  .initial {
+    background: #14747a;
+    color: #ffffff;
+    font-size: 18px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .initial.small {
+    width: 26px;
+    height: 26px;
     border-radius: 7px;
-    flex: none;
+    font-size: 13px;
   }
 
-  .cta:hover {
-    color: var(--page);
-    background: #f0b94e;
-  }
-
-  /* ---- the narrow-screen menu ---- */
-
-  .menu {
-    display: none;
-    position: relative;
-  }
-
+  /* The menu button, and the panel it opens. */
   .menu > summary {
+    position: relative;
+    width: 44px;
+    height: 44px;
+    box-sizing: border-box;
+    padding: 0;
+    border: 1px solid var(--v-line);
+    border-radius: 10px;
+    background: transparent;
+    color: var(--v-text);
+    display: flex;
+    align-items: center;
+    justify-content: center;
     list-style: none;
     cursor: pointer;
-    width: 42px;
-    height: 42px;
-    display: grid;
-    place-items: center;
-    border: 1px solid var(--border);
-    border-radius: 8px;
   }
-
   .menu > summary::-webkit-details-marker {
     display: none;
   }
-
-  /* Three rules drawn from one element, so there is no extra markup. */
-  .bars,
-  .bars::before,
-  .bars::after {
-    display: block;
-    width: 17px;
-    height: 1.5px;
-    background: var(--text);
-    content: '';
+  .menu > summary .count {
+    top: -7px;
+    right: -7px;
   }
-
-  .bars {
-    position: relative;
-  }
-
-  .bars::before {
+  .panel {
     position: absolute;
-    top: -5.5px;
-  }
-
-  .bars::after {
-    position: absolute;
-    top: 5.5px;
-  }
-
-  .menu[open] > summary {
-    border-color: var(--accent);
-  }
-
-  .menu-panel {
-    position: absolute;
-    top: calc(100% + 9px);
-    right: 0;
-    z-index: 20;
-    min-width: 208px;
+    right: 12px;
+    top: 64px;
+    z-index: 6;
+    width: 212px;
+    box-sizing: border-box;
+    padding: 8px;
+    border: 1px solid var(--v-line);
+    border-radius: 12px;
+    background: var(--v-card);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
     display: flex;
     flex-direction: column;
-    padding: 8px;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: 11px;
   }
-
-  .menu-link {
-    padding: 11px 13px;
-    border-radius: 7px;
-    font-size: 15px;
-    font-weight: 500;
-    color: var(--text);
-  }
-
-  .menu-link:hover {
-    color: var(--accent);
-    background: var(--surface-alt);
-  }
-
-  .menu-link.on {
-    color: var(--accent);
-  }
-
-  .menu-rule {
-    height: 1px;
-    margin: 7px 5px;
-    background: var(--hairline);
-  }
-
-  .menu-lang {
-    padding: 4px 13px 7px;
-    font-size: 11.5px;
-    color: var(--text-55);
-  }
-
-  .menu-lang a {
-    color: var(--text-42);
-  }
-
-  /*
-   * Just above the fold, the full row only fits if it tightens. Measured at
-   * 1101px in Swedish, signed in: with Add a place moved beside the links,
-   * it ran into the language switch. Smaller gaps, and the account shows as
-   * its picture alone — still at the far right, still the way to it.
-   */
-  @media (max-width: 1320px) {
-    .left {
-      gap: 28px;
-    }
-
-    .navrow,
-    .nav {
-      gap: 22px;
-    }
-
-    .nav-link {
-      font-size: 16px;
-    }
-
-    .actions {
-      gap: 14px;
-    }
-
-    .me-name {
-      display: none;
-    }
-  }
-
-  @media (max-width: 1100px) {
-    .nav {
-      display: none;
-    }
-
-    /* Only now, so the button never sits beside the row it stands in for. */
-    .menu {
-      display: block;
-    }
-
-    /* The links have left the row, so the name fits again. */
-    .me-name {
-      display: inline;
-    }
-  }
-
-  /*
-   * Below 640 the row cannot hold everything.
-   *
-   * Measured, not guessed: brand plus Sign in plus Add a place plus the menu
-   * button came to roughly 490px of content in a 420px viewport, so the menu
-   * button — the one thing that makes the rest of the site reachable — was
-   * pushed off the right edge. The overflow also widened the page, which is
-   * why the search bar underneath ran past the screen too.
-   *
-   * So the tagline and Sign in step out of the row. Sign in is not lost; it
-   * moves into the menu, which is where a phone expects to find an account
-   * anyway.
-   *
-   * Add a place followed them, later and for the same reason. The theme toggle
-   * joined this row after that measurement was taken and put it back over
-   * budget: on a 390px screen the toggle sat on top of the wordmark and Add a
-   * place covered the rest of it. It is the first thing in the menu panel now,
-   * still the most prominent thing in there.
-   *
-   * What is left in the row is the brand, the toggle, and the way out.
-   */
-  @media (max-width: 640px) {
-    .lang,
-    .me-name,
-    .tagline,
-    .signin,
-    .cta {
-      display: none;
-    }
-
-    .actions {
-      gap: 12px;
-    }
-
-    .inner {
-      gap: 12px;
-      padding-block: 16px;
-    }
-
-  }
-
-  /* Narrower still: the mark alone carries the brand. */
-  @media (max-width: 380px) {
-    .wordmark {
-      display: none;
-    }
-  }
-
-  /* The action, wearing the same clothes it wore in the row. */
-  .menu-cta {
-    display: block;
-    text-align: center;
-    padding: 11px 16px;
-    border-radius: 9px;
-    background: var(--accent);
-    color: var(--page);
-    font-weight: 600;
-    font-size: 15px;
+  .panel-add {
+    height: 44px;
+    border-radius: 8px;
+    background: var(--v-gold-btn);
+    color: var(--v-gold-btn-text) !important;
     text-decoration: none;
+    font-size: 16px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    justify-content: center;
   }
-  .menu-cta:hover {
-    background: var(--accent);
-    color: var(--page);
-    opacity: 0.9;
+  .rule {
+    height: 1px;
+    margin: 6px 4px;
+    background: var(--v-line);
+  }
+  .panel-link {
+    padding: 0 12px;
+    min-height: 44px;
+    text-decoration: none;
+    color: var(--v-text) !important;
+    font-size: 16px;
+    font-weight: 500;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .panel-login {
+    color: var(--v-soft) !important;
+  }
+  .panel-me img {
+    width: 26px;
+    height: 26px;
+    border-radius: 7px;
+    object-fit: cover;
+  }
+  .panel-bell {
+    justify-content: space-between;
+  }
+  .pill {
+    min-width: 20px;
+    box-sizing: border-box;
+    padding: 0 5px;
+    border-radius: 10px;
+    background: var(--v-red);
+    color: #ffffff;
+    font-size: 12px;
+    line-height: 20px;
+    font-weight: 700;
+    text-align: center;
+  }
+  .panel-lang {
+    padding: 0 4px;
   }
 
-  /* In the menu it is a link like the others, but it is who you are. */
-  .menu-account {
-    color: var(--text-70);
+  /* The links fold into the menu below 1240px; below 760px the rest goes too
+     (v2.css carries the shared .desk / .phone / .navd / .burger rules). */
+  @media (max-width: 1240px) {
+    .menu {
+      display: block !important;
+    }
+  }
+  @media (min-width: 1241px) {
+    .menu {
+      display: none !important;
+    }
+  }
+  @media (max-width: 760px) {
+    .bar {
+      padding-left: 16px;
+      padding-right: 16px;
+    }
   }
 </style>

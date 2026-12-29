@@ -43,14 +43,16 @@ const t = useTranslations(lang);
     height: 26px;
     flex: none;
     padding: 0;
-    border: 1px solid var(--border);
+    border: 1px solid var(--v-line);
     border-radius: 999px;
-    background: var(--page);
+    background: var(--v-chip);
+    /* 44px tall to tap, as in the mockup, while the pill stays 26. */
+    box-shadow: 0 0 0 9px transparent;
     cursor: pointer;
     /* The global reduced-motion rule in tokens.css already cancels this. */
     transition: background-color 140ms ease-out, border-color 140ms ease-out;
   }
-  .theme:hover { border-color: var(--text-42); }
+  .theme:hover { border-color: var(--v-muted); }
 
   .knob {
     position: absolute;
@@ -59,7 +61,7 @@ const t = useTranslations(lang);
     width: 20px;
     height: 20px;
     border-radius: 50%;
-    background: var(--text);
+    background: var(--v-knob);
     display: flex;
     align-items: center;
     justify-content: center;
@@ -67,7 +69,7 @@ const t = useTranslations(lang);
     transition: transform 160ms ease-out, background-color 140ms ease-out;
   }
 
-  .icon { width: 12px; height: 12px; color: var(--page); }
+  .icon { width: 13px; height: 13px; color: var(--v-knob-icon); }
   .sun {
     display: var(--icon-sun);
     fill: none;

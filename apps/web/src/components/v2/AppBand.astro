@@ -1,0 +1,47 @@
+---
+import AppBadges from '../AppBadges.astro';
+import { useTranslations } from '../../i18n/ui';
+
+/* "Locastar is best in the app" (website mockup: Main), between the rows. */
+const lang = Astro.locals.lang ?? 'en';
+const t = useTranslations(lang);
+---
+
+<section class="band" aria-label={t('v.home.getTheApp')}>
+  <div class="words">
+    <h2>{t('v.home.bestInApp')}</h2>
+    <span>{t('v.home.freeFor')}</span>
+  </div>
+  <AppBadges />
+</section>
+
+<style>
+  .band {
+    box-sizing: border-box;
+    padding: 16px 20px;
+    border: 1px solid var(--v-line);
+    border-radius: 14px;
+    background: var(--v-card);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 14px 24px;
+  }
+  .words {
+    flex: 1 1 260px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  h2 {
+    margin: 0;
+    font-size: 16px;
+    line-height: 22px;
+    font-weight: 600;
+  }
+  span {
+    font-size: 14px;
+    line-height: 20px;
+    color: var(--v-soft);
+  }
+</style>

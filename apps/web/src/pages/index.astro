@@ -1,900 +1,359 @@
 ---
-import {
-  mediaUrl,
-  fetchMostLikedPlaces,
-  fetchPublicLists,
-  fetchUpcomingEvents,
-} from '@locastar/shared';
 import SiteFooter from '../components/SiteFooter.astro';
-import StoreBadge from '../components/StoreBadge.astro';
 import SiteHeader from '../components/SiteHeader.astro';
+import AppBand from '../components/v2/AppBand.astro';
+import CategoryGrid from '../components/v2/CategoryGrid.astro';
+import EventCard from '../components/v2/EventCard.astro';
+import HeroRow from '../components/v2/HeroRow.astro';
+import ListCardV2 from '../components/v2/ListCardV2.astro';
+import PlaceTile from '../components/v2/PlaceTile.astro';
+import Row from '../components/v2/Row.astro';
 import Base from '../layouts/Base.astro';
-import { useTranslations, localePath } from '../i18n/ui';
-import { byCategoryName, categoryColor, coverStyle, dateRange, ratingLabel, roundedCount } from '../lib/format';
-import { appStoreReady, googlePlayReady, STORE_LINKS } from '../lib/site';
+import { localePath, useTranslations } from '../i18n/ui';
 import { currentUser } from '../lib/auth';
+import { roundedCount } from '../lib/format';
+import { loadHome } from '../lib/home';
+import { sharedLocationTotal } from '../lib/sharedData';
 import { anonClient } from '../lib/supabase';
-import { sharedCategoryCounts, sharedLocationTotal } from '../lib/sharedData';
-import { categoryName } from '@locastar/shared';
 
 export const prerender = false;
 
+/*
+ * Home, as the 2027 design draws it (website mockup: Main for a visitor,
+ * HomeIn signed in). What each row holds is decided in lib/home.ts; this
+ * page draws what came back and leaves out every row that is empty.
+ */
 const supabase = anonClient();
 const lang = Astro.locals.lang ?? 'en';
 const t = useTranslations(lang);
 const p = (href: string) => localePath(href, lang);
 
 /*
- * The counts are the page, so they are not allowed to fail quietly.
- *
- * Defaulting them to zero would render "0 places and activities" — a false
- * claim that the map is empty, on the first page anyone sees. 503 says the
- * server is having a moment, which is both true and retryable.
- *
- * The shared-lists strip is different: it is supplementary, so losing it just
- * drops a section.
+ * "Change town" sends ?town=…; "Show all of Sweden" sends ?town=. The choice
+ * is kept in a cookie the visitor set, and the address goes back to plain /,
+ * so the town never becomes a second copy of the home page in search.
  */
-let categoryCounts;
-let totalPlaces;
-try {
-  [categoryCounts, totalPlaces] = await Promise.all([sharedCategoryCounts(supabase), sharedLocationTotal(supabase)]);
-} catch (error) {
-  console.error('Failed to load the home page counts', error);
-  return new Response('Temporarily unavailable', {
-    status: 503,
-    headers: { 'Retry-After': '60' },
-  });
+const townParam = Astro.url.searchParams.get('town');
+if (townParam !== null) {
+  const name = townParam.trim().slice(0, 60);
+  if (name.length >= 2) {
+    Astro.cookies.set('ls_town', name, { path: '/', maxAge: 60 * 60 * 24 * 365, sameSite: 'lax' });
+  } else {
+    Astro.cookies.delete('ls_town', { path: '/' });
+  }
+  Astro.cookies.delete('ls_near', { path: '/' });
+  return Astro.redirect(p('/'), 303);
 }
 
-const lists = await fetchPublicLists(supabase).catch((error) => {
-  console.error('Failed to load shared lists', error);
-  return [];
-});
+let viewer: { id: string; client: typeof supabase } | null = null;
+if ((Astro.request.headers.get('cookie') ?? '').includes('sb-')) {
+  const { user, supabase: authed } = await currentUser(Astro.cookies, Astro.request.headers);
+  if (user) viewer = { id: user.id, client: authed };
+}
 
-/*
- * What is on, soonest first — the row the app leads with and the website did
- * not have. Supplementary in the same way the lists are: a failure costs the
- * row, not the page.
- *
- * A signed-in visitor gets it asked as them, so their own private events and
- * the ones shared with them appear here as they do on the app's home screen.
- * Before, the row was always read as a stranger, and the owner's own private
- * event was on their phone and missing here. Only a request carrying a session
- * cookie asks Supabase who it is, so a signed-out visitor and a crawler pay
- * nothing; and the middleware never caches a signed-in visitor's page, so
- * nobody's private event can be served to anyone else.
- */
-const loadEvents = async () => {
-  if ((Astro.request.headers.get('cookie') ?? '').includes('sb-')) {
-    const { user, supabase: authed } = await currentUser(Astro.cookies, Astro.request.headers);
-    if (user) return fetchUpcomingEvents(authed, 4, user.id);
-  }
-  return fetchUpcomingEvents(supabase, 4);
-};
-const events = await loadEvents().catch((error) => {
-  console.error('Failed to load events', error);
-  return [];
-});
-const dateLocale = lang === 'sv' ? 'sv-SE' : 'en-GB';
-
-const withPlaces = categoryCounts.filter((row) => row.count > 0);
-
-/*
- * Alphabetical for the finder's dropdown, with Others last.
- *
- * The browse grid below keeps its own order — biggest first — because the
- * counts are on the tiles and the point there is what the map is mostly made
- * of. A dropdown has no counts and gets scanned for a word, so the two want
- * opposite orders from the same list.
- */
-const finderCategories = byCategoryName(
-  withPlaces,
-  lang,
-  (row) => categoryName(row.slug, lang) ?? row.name
-);
-
-/*
- * The activities the front page leads with, chosen by the owner rather than
- * taken off the top of the counts.
- *
- * The grid used to show the 23 biggest, which is a lot of tiles and put the
- * page's face in the hands of whatever the importer happened to load most of
- * — five of the top eight were pitches and courts. This set is a spread of
- * what somebody actually decides to go and do on a Saturday, and it
- * deliberately includes three the counts would have buried: fishing sits at
- * 31st, ski slopes 26th, museums 33rd.
- *
- * In the owner's order, not by count. The tiles carry their counts, so the
- * numbers will not descend down the grid — that is the point, and sorting it
- * would quietly undo the curation.
- *
- * Everything not named here is still one tap away behind the "+N more" tile,
- * and the heading above still counts every activity there is.
- */
-const FRONT_PAGE_CATEGORIES = [
-  'dog-parks',
-  'playgrounds',
-  'fishing',
-  'museums-free',
-  'skiing',
-  'golf',
-  'gyms-outside',
-  'ice-skating',
-  'nature-reserves',
-];
-
-/*
- * Resolved against what actually has places, so a category that empties out
- * drops off the front page rather than rendering a tile leading nowhere — and
- * the "+N more" count stays honest either way.
- */
-const frontCategories = FRONT_PAGE_CATEGORIES.map((slug) =>
-  withPlaces.find((row) => row.slug === slug)
-).filter((row): row is (typeof withPlaces)[number] => row !== undefined);
-
-/*
- * Most liked: only places somebody has actually reviewed.
- *
- * The server cannot know where a visitor is and a crawler has no location at
- * all, so "nearest" is not something it can honestly render. Agreed with the
- * owner: this stays most-liked, and becomes genuinely near-you in the browser
- * only if the visitor grants location. Declining keeps them here.
- *
- * Unreviewed places are excluded for the same reason the app's Most Liked
- * carousel excludes them — 989 of 998 sit at 0.0, so "most liked" would
- * otherwise be a random slice.
- */
-const featured = await fetchMostLikedPlaces(supabase, 4).catch((error) => {
-  console.error('Failed to load most liked places', error);
-  return [];
-});
-
-const publicUrl = (path: string | null) =>
-  path ? mediaUrl(supabase, path) : null;
+const today = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Stockholm' }).format(new Date());
+const [home, totalPlaces] = await Promise.all([
+  loadHome(supabase, Astro.cookies, lang, viewer, today),
+  sharedLocationTotal(supabase).catch(() => 0),
+]);
+const saved = new Set((home.bookmarks ?? []).map((b) => b.id));
+const nearMe = home.where.kind === 'near';
 
 const origin = Astro.site?.origin ?? Astro.url.origin;
-
-/*
- * Translated, like every other page's. The home page kept an English title on
- * /sv/ long after the body was Swedish — and the title is the line a Swedish
- * searcher actually reads in the results.
- */
 const title = t('home.metaTitle');
 const description = t('home.metaDesc', { count: roundedCount(totalPlaces) });
+const jsonLd = [{ '@context': 'https://schema.org', '@type': 'WebSite', name: 'LocaStar', url: `${origin}/`, description }];
 
-const jsonLd = [
-  {
-    '@context': 'https://schema.org',
-    '@type': 'WebSite',
-    name: 'LocaStar',
-    url: `${origin}/`,
-    description,
-  },
-];
+const seasonTitle = home.season === 'winter' ? t('v.home.winterPicks') : t('v.home.summerPicks');
+const popularTitle = nearMe ? t('v.home.popularNear') : t('v.home.popularIn', { town: home.town });
 ---
 
 <Base title={title} description={description} canonical={`${origin}/`} jsonLd={jsonLd}>
   <SiteHeader />
 
-  <main id="main">
-    <section class="hero on-dark">
-      <div class="hero-shade"></div>
+  <main id="main" class="wrap main">
+    <h1 class="vh">{t('v.home.h1')}</h1>
 
-      <div class="hero-inner">
-        <span class="mono eyebrow">
-          {roundedCount(totalPlaces)} {t('home.eyebrowPlaces')} · {roundedCount(withPlaces.length)}{' '}
-          {t('home.eyebrowCategories')}
-        </span>
-
-        <h1>{t('home.title')}</h1>
-
-        <p class="promise">
-          {t('home.promise')}
-        </p>
-
-        <div class="badges">
-          <StoreBadge store="apple" over="DOWNLOAD ON THE" name="App Store" href={STORE_LINKS.appStore} ready={appStoreReady} />
-          <StoreBadge store="google" over="GET IT ON" name="Google Play" href={STORE_LINKS.googlePlay} ready={googlePlayReady} />
-          <span class="badge-note">{t('home.storeSoon')}</span>
+    {
+      !viewer && (
+        <div class="intro">
+          <p>{t('v.home.intro')}</p>
+          <a class="chip" href={p('/search')}>
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7" /><path d="M16.5 16.5L21 21" /></svg>
+            {t('v.home.searchAll')}
+          </a>
         </div>
-      </div>
+      )
+    }
 
-      <form class="finder" action={p('/search')} method="get">
-        <label class="cell activity">
-          <span class="mono cell-label">{t('home.finderActivity')}</span>
-          <select name="activity">
-            <option value="">{t('home.finderAnyActivity')}</option>
-            {finderCategories.map((row) => <option value={row.slug}>{categoryName(row.slug, lang) ?? row.name}</option>)}
-          </select>
-        </label>
-        <label class="cell">
-          <span class="mono cell-label">{t('home.finderWhere')}</span>
-          {/*
-            Posts as q, which is the name of the one box on the search page —
-            so what you type here is still in the box when you arrive, and can
-            be edited rather than retyped. q matches city and address as well
-            as the name, so a town typed here filters by town.
-
-            It says "City" and not "Near me": the latter promised a search from
-            the visitor's own position, which nothing here does.
-          */}
-          <input name="q" placeholder={t('home.finderCity')} autocomplete="off" />
-        </label>
-        {/*
-          Type and Season used to sit here too. They are gone on purpose (owner,
-          2026-12-09): the home page is a quick start, and narrowing belongs on
-          the search page, which has every filter and keeps them in view while
-          you look at the results.
-        */}
-        <button class="finder-go" type="submit">{t('home.finderGo')}</button>
-      </form>
-    </section>
+    {home.heroes.length > 0 && <HeroRow heroes={home.heroes} saved={saved} />}
 
     {
-      events.length > 0 && (
-        <section class="wrap strip">
-          <div class="strip-head">
-            <h2>{t('home.events')}</h2>
-            <a class="mono see-all" href={p('/search?kind=activity')}>
-              {t('home.eventsAll')} →
-            </a>
-          </div>
-          <div class="grid-4">
-            {events.map((event) => {
-              const colour = categoryColor(event.categorySlug ?? null);
-              const cover = coverStyle(publicUrl(event.coverPhotoPath), event.categorySlug);
-              return (
-                <a class="card" href={p(`/location/${event.id}`)} style={`border-color:${colour}`}>
-                  {cover ? (
-                    <div class="card-photo" style={cover} />
-                  ) : (
-                    <div class="card-photo flat" style={`background:${colour}`}>
-                      <span class="mono">{categoryName(event.categorySlug ?? null, lang) ?? event.categoryName ?? ''}</span>
-                    </div>
+      home.events.length > 0 && (
+        <Row title={t('v.home.events')} link={{ href: `${p('/search')}?kind=activity`, label: t('v.home.showMore') }} arrows={false}>
+          {home.events.map((e) => <EventCard event={e} />)}
+        </Row>
+      )
+    }
+
+    <AppBand />
+
+    <div class="rows">
+      {
+        home.bookmarks && home.bookmarks.length > 0 && (
+          <Row title={t('v.home.myBookmarks')} link={{ href: `${p('/account')}?show=saved`, label: t('v.home.showMore') }} arrows={false}>
+            {home.bookmarks.map((tile) => <PlaceTile tile={tile} saved />)}
+          </Row>
+        )
+      }
+
+      {
+        home.top10.length >= 5 && (
+          <Row title={t('v.home.top10', { town: home.town })} arrows>
+            <details class="town" slot="actions">
+              <summary>{t('v.home.changeTown')}</summary>
+              <form method="get" action={p('/')}>
+                <label for="town-top">{t('v.home.whichTown')}</label>
+                <input id="town-top" name="town" value={home.town} autocomplete="address-level2" />
+                <button type="submit">{t('v.home.showTown')}</button>
+              </form>
+            </details>
+            {home.top10.map((tile, i) => <PlaceTile tile={tile} rank={i + 1} saved={saved.has(tile.id)} />)}
+          </Row>
+        )
+      }
+
+      {
+        home.popular.length > 0 && (
+          <Row title={popularTitle} link={nearMe ? { href: `${p('/search')}?near=1`, label: t('v.home.showMore') } : null}>
+            {
+              !nearMe && (
+                <div class="acts" slot="actions">
+                  {home.top10.length < 5 && (
+                    <details class="town">
+                      <summary>{t('v.home.changeTown')}</summary>
+                      <form method="get" action={p('/')}>
+                        <label for="town-pop">{t('v.home.whichTown')}</label>
+                        <input id="town-pop" name="town" value={home.town} autocomplete="address-level2" />
+                        <button type="submit">{t('v.home.showTown')}</button>
+                      </form>
+                    </details>
                   )}
-                  <div class="card-body">
-                    <span class="card-badge event-badge">
-                      {event.isPrivate ? `${t('home.eventBadge')} · ${t('home.privateBadge')}` : t('home.eventBadge')}
-                    </span>
-                    <span class="card-name">{event.name}</span>
-                    <span class="mono card-when">{dateRange(event.startsAt, event.expiresAt, dateLocale)}</span>
-                    {event.city && <span class="card-where">{event.city}</span>}
-                  </div>
-                </a>
-              );
-            })}
-          </div>
-        </section>
-      )
-    }
+                  <button type="button" class="locate" data-locate>
+                    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--v-teal)" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="6.5" /><circle cx="12" cy="12" r="1.5" fill="var(--v-teal)" /><path d="M12 2v3.5M12 18.5V22M2 12h3.5M18.5 12H22" /></svg>
+                    {t('v.home.useLocation')}
+                  </button>
+                </div>
+              )
+            }
+            {home.popular.map((tile) => <PlaceTile tile={tile} saved={saved.has(tile.id)} />)}
+          </Row>
+        )
+      }
+
+      {
+        home.lists.length > 0 && (
+          <Row title={t('v.home.communityLists')} link={{ href: p('/community'), label: t('v.home.showMore') }} arrows={false} gap={16}>
+            {home.lists.slice(0, 3).map((list) => <ListCardV2 list={list} />)}
+          </Row>
+        )
+      }
+
+      {
+        home.seasonal.length > 0 && (
+          <Row title={seasonTitle} link={{ href: `${p('/search')}?season=${home.season}`, label: t('v.home.showMore') }} arrows={false}>
+            {home.seasonal.map((tile) => <PlaceTile tile={tile} saved={saved.has(tile.id)} />)}
+          </Row>
+        )
+      }
+    </div>
 
     {
-      featured.length > 0 && (
-        <section class="wrap strip">
-          <div class="strip-head">
-            <h2>{t('home.mostLiked')}</h2>
-            <a class="mono see-all" href={p('/search')}>
-              {t('home.seeAll')} {roundedCount(totalPlaces)} →
-            </a>
-          </div>
-          <div class="grid-4">
-            {featured.map((place) => {
-              const colour = categoryColor(place.categorySlug ?? null);
-              const rating = ratingLabel(place.avgRating, place.reviewCount);
-              const cover = coverStyle(publicUrl(place.coverPhotoPath), place.categorySlug);
-              return (
-                <a class="card" href={p(`/location/${place.id}`)} style={`border-color:${colour}`}>
-                  {cover ? (
-                    <div class="card-photo" style={cover} />
-                  ) : (
-                    <div class="card-photo flat" style={`background:${colour}`}>
-                      <span class="mono">{categoryName(place.categorySlug ?? null, lang) ?? place.categoryName ?? ''}</span>
-                    </div>
-                  )}
-                  <div class="card-body">
-                    <span class="card-badge" style={`background:${colour}`}>
-                      {categoryName(place.categorySlug ?? null, lang) ?? place.categoryName ?? ''}
-                    </span>
-                    <span class="card-name">{place.name}</span>
-                    {rating.rated ? (
-                      <span class="mono card-rating">
-                        ★ {rating.avg} <span class="dim">({rating.count})</span>
-                      </span>
-                    ) : (
-                      <span class="mono card-unrated">{t('common.notRated')}</span>
-                    )}
-                    {place.city && <span class="card-where">{place.city}</span>}
-                  </div>
-                </a>
-              );
-            })}
-          </div>
+      home.categories.length > 0 && (
+        <section class="browse">
+          <div class="head"><h2>{t('v.home.browseActivity')}</h2></div>
+          <CategoryGrid categories={home.categories} more={home.moreCategories} moreHref={p('/categories')} />
         </section>
       )
     }
 
-    {
-      lists.length > 0 && (
-        <section class="wrap strip">
-          <div class="strip-head">
-            <h2>{t('home.sharedLists')}</h2>
-            <a class="mono see-all" href={p('/community')}>
-              {t('home.community')}
-            </a>
-          </div>
-          <div class="grid-4">
-            {lists.slice(0, 4).map((list) => {
-              const previews = list.previewLocations.slice(0, 3);
-              return (
-                <a class="list-card" href={p(`/lists/${list.id}`)}>
-                  <span class="list-name">{list.name}</span>
-                  <span class="list-by">
-                    by {list.ownerUsername ?? list.ownerDisplayName ?? 'someone on LocaStar'}
-                  </span>
-                  <div class="list-mosaic">
-                    <div
-                      class="lm-main"
-                      style={previews[0]?.imageUrl ? `background-image:url("${previews[0].imageUrl}")` : ''}
-                    />
-                    <div class="lm-side">
-                      <div
-                        class="lm-tile"
-                        style={previews[1]?.imageUrl ? `background-image:url("${previews[1].imageUrl}")` : ''}
-                      />
-                      <div
-                        class="lm-tile"
-                        style={previews[2]?.imageUrl ? `background-image:url("${previews[2].imageUrl}")` : ''}
-                      />
-                    </div>
-                  </div>
-                  <span class="mono list-count">
-                    {list.itemCount} {list.itemCount === 1 ? t('common.place') : t('common.places')}
-                  </span>
-                </a>
-              );
-            })}
-          </div>
-        </section>
-      )
-    }
-
-    <section class="wrap browse">
-      <div class="strip-head tight">
-        <h2>{t('home.browse')}</h2>
-        <span class="soft">{roundedCount(withPlaces.length)} {t('home.browseSub')}</span>
-      </div>
-      <div class="cat-grid">
-        {
-          frontCategories.map((row) => (
-            <a class="cat" href={p(`/activity/${row.slug}`)} style={`background:${categoryColor(row.slug)}`}>
-              <span class="cat-name">{categoryName(row.slug, lang) ?? row.name}</span>
-              <span class="mono cat-count">{row.count}</span>
-            </a>
-          ))
-        }
-        {
-          withPlaces.length > frontCategories.length && (
-            <a class="cat more" href={p('/categories')}>
-              <span class="cat-name">
-                +{withPlaces.length - frontCategories.length} {t('home.more')}
-              </span>
-            </a>
-          )
-        }
-      </div>
-    </section>
-
+    {import.meta.env.DEV && home.hidden.length > 0 && <p class="dev">Hidden (empty): {home.hidden.join(', ')}</p>}
   </main>
 
   <SiteFooter />
 </Base>
 
+{/*
+  "Use my location": the browser's own question, answered only if the visitor
+  says yes. The position is rounded to two decimals — about a kilometre —
+  before it is stored in a cookie on their device, and the page reloads with
+  the rows measured from there. Nothing is kept on the server.
+*/}
+<script is:inline>
+  document.addEventListener('click', function (event) {
+    var button = event.target.closest('[data-locate]');
+    if (!button || !navigator.geolocation) return;
+    button.disabled = true;
+    navigator.geolocation.getCurrentPosition(
+      function (pos) {
+        var v = pos.coords.latitude.toFixed(2) + ',' + pos.coords.longitude.toFixed(2);
+        document.cookie = 'ls_near=' + v + ';path=/;max-age=' + 60 * 60 * 24 * 30 + ';samesite=lax';
+        location.reload();
+      },
+      function () {
+        button.disabled = false;
+      },
+      { maximumAge: 600000, timeout: 15000 }
+    );
+  });
+</script>
+
 <style>
-  /*
-   * The mockup is a 1440px canvas, so the hero stops there rather than running
-   * to the edge of a wide monitor.
-   *
-   * No hero photograph yet: the mockup uses one of the owner's own pictures,
-   * and a stock photo of somewhere not in the map would be exactly the
-   * dishonesty the rest of the site avoids. A deep brand gradient holds the
-   * space and a real picture drops in behind it with one line.
-   *
-   * 600, down from 660 when the QR code came out from under the badges. The
-   * content alone is now ~605-620px tall on a desktop, so 660 stopped being a
-   * floor and started stretching the gap above the finder from 44px to 99.
-   */
-  .hero {
-    position: relative;
+  .main {
     max-width: 1440px;
     margin: 0 auto;
-    min-height: 600px;
+    box-sizing: border-box;
+    padding: 28px 64px 72px;
     display: flex;
     flex-direction: column;
-    justify-content: space-between;
-    background:
-      radial-gradient(900px 420px at 22% 12%, rgba(43, 163, 163, 0.28), transparent 62%),
-      linear-gradient(150deg, #125f6f 0%, #0a2a31 46%, #07100f 100%);
-    overflow: hidden;
+    gap: 48px;
   }
-
-  .hero-shade {
-    position: absolute;
-    inset: 0;
-    background: linear-gradient(
-      180deg,
-      rgba(7, 16, 15, 0.55) 0%,
-      rgba(7, 16, 15, 0.15) 40%,
-      rgba(7, 16, 15, 0.92) 100%
-    );
-    pointer-events: none;
-  }
-
-  /*
-   * 72px above the eyebrow, down from 150. That space was sized for the hero
-   * photograph described above, which has not been chosen; with only the
-   * gradient behind it, it read as a band of nothing under a 103px header.
-   * The phone layout already used 72, so one value now covers every width.
-   * If a photo goes in, this is the number that may want to grow again.
-   */
-  .hero-inner {
-    position: relative;
-    padding: 72px var(--gutter) 0;
+  .intro {
+    margin-bottom: -22px;
     display: flex;
-    flex-direction: column;
-    gap: 22px;
-  }
-
-  .eyebrow {
-    font-size: 11px;
-    letter-spacing: 0.22em;
-    color: var(--accent);
-  }
-
-  h1 {
-    font-size: clamp(58px, 12vw, 168px);
-    line-height: 0.9;
-    letter-spacing: -0.045em;
-    margin: 0;
-  }
-
-  .promise {
-    font-size: clamp(19px, 2.4vw, 26px);
-    line-height: 1.4;
-    color: rgba(var(--ink-rgb), 0.88);
-    margin: 0;
-    max-width: 620px;
-    text-wrap: pretty;
-  }
-
-  /* ---- store badges ---- */
-  .badges {
-    display: flex;
-    gap: 10px;
     flex-wrap: wrap;
     align-items: center;
-    margin-top: 6px;
+    justify-content: space-between;
+    gap: 10px 24px;
   }
-
-  .store {
-    display: flex;
-    align-items: center;
-    gap: 11px;
-    padding: 12px 20px;
-    background: var(--text);
-    border-radius: 9px;
-    color: var(--page);
-  }
-
-  .store:hover {
-    color: var(--page);
-  }
-
-  .store.waiting {
-    opacity: 0.72;
-    cursor: default;
-  }
-
-  .store-mark {
-    width: 22px;
-    height: 22px;
-    border-radius: 5px;
-    background: repeating-linear-gradient(45deg, #d9ddd9, #d9ddd9 5px, #c9cfc9 5px, #c9cfc9 10px);
-    flex: none;
-  }
-
-  .store-text {
-    display: flex;
-    flex-direction: column;
-  }
-
-  .over {
-    font-size: 8px;
-    line-height: 1.2;
-    letter-spacing: 0.1em;
-    /* The chip is inverted — its background is --text — so its ink is the
-       page colour, not a fixed dark. Hardcoded, this vanished on the light
-       theme where the chip itself turns dark. */
-    color: rgba(var(--page-rgb), 0.62);
-  }
-
-  .store-name {
-    font-weight: 600;
-    font-size: 16px;
-    line-height: 1.2;
-  }
-
-  .badge-note {
-    font-size: 13px;
-    line-height: 1.4;
-    color: rgba(var(--ink-rgb), 0.62);
-    max-width: 170px;
-    padding-left: 8px;
-  }
-
-  /* ---- the finder, pinned to the hero's lower edge ---- */
-  .finder {
-    position: relative;
-    margin: 44px var(--gutter) 36px;
-    display: flex;
-    background: rgba(7, 16, 15, 0.72);
-    border: 1px solid rgba(var(--ink-rgb), 0.16);
-    border-radius: 10px;
-    overflow: hidden;
-    backdrop-filter: blur(14px);
-  }
-
-  .cell {
-    flex: 1;
-    padding: 18px 22px;
-    border-right: 1px solid rgba(var(--ink-rgb), 0.14);
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    min-width: 0;
-    cursor: text;
-  }
-
-  .cell.activity {
-    flex: 1.2;
-  }
-
-  .cell-label {
-    font-size: 9.5px;
-    letter-spacing: 0.16em;
-    color: rgba(var(--ink-rgb), 0.5);
-  }
-
-  .cell input,
-  .cell select {
-    background: transparent;
-    border: 0;
-    padding: 0;
-    color: rgba(var(--ink-rgb), 0.85);
-    font-family: var(--font-display);
-    font-weight: 400;
-    font-size: 15px;
-    line-height: 1;
-    width: 100%;
-  }
-
-  .cell input::placeholder {
-    color: rgba(var(--ink-rgb), 0.85);
-  }
-
-  .cell select option {
-    background: var(--surface);
-    color: var(--text);
-  }
-
-  .finder-go {
-    width: 190px;
-    flex: none;
-    background: var(--accent);
-    border: 0;
-    color: var(--page);
-    font-family: var(--font-display);
-    font-weight: 600;
+  .intro p {
+    margin: 0;
     font-size: 17px;
-    cursor: pointer;
+    line-height: 25px;
+    color: var(--v-soft2);
   }
-
-  .finder-go:hover {
-    background: #f0b94e;
-  }
-
-  /* ---- section furniture ---- */
-  .strip,
-  .browse {
-    padding-top: 64px;
-  }
-
-  .strip-head {
+  .chip,
+  .locate,
+  .town > summary {
+    flex: none;
+    height: 44px;
+    box-sizing: border-box;
+    padding: 0 16px;
+    border: 1px solid var(--v-line);
+    border-radius: 12px;
+    background: var(--v-chip);
+    color: var(--v-text) !important;
+    text-decoration: none;
+    font-size: 14px;
+    font-weight: 600;
     display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-    gap: 16px;
-    margin-bottom: 22px;
-    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
   }
-
-  .strip-head.tight {
-    justify-content: flex-start;
-  }
-
-  .strip-head h2 {
-    font-size: clamp(24px, 3vw, 30px);
-  }
-
-  .see-all {
-    font-size: 12px;
-    letter-spacing: 0.08em;
-    color: var(--link);
-  }
-
-  .soft {
-    font-size: 15px;
-    color: var(--text-55);
-  }
-
-  .grid-4 {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 18px;
-  }
-
-  .card {
-    border: 1px solid;
-    border-radius: 11px;
-    overflow: hidden;
-    background: var(--surface);
-    color: var(--text);
-    display: flex;
-    flex-direction: column;
-    transition: box-shadow 120ms ease-out;
-  }
-
-  .card:hover {
-    color: var(--text);
-    box-shadow: 0 0 0 3px rgba(232, 169, 59, 0.12);
-  }
-
-  .card-photo {
-    height: 158px;
-    background-size: cover;
-    background-position: center;
-  }
-
-  .card-photo.flat {
-    display: flex;
-    align-items: flex-end;
-    padding: 12px;
-  }
-
-  .card-photo.flat .mono {
-    font-size: 10px;
-    letter-spacing: 0.14em;
-    color: rgba(255, 255, 255, 0.85);
-  }
-
-  .card-body {
-    padding: 15px 16px;
-    display: flex;
-    flex-direction: column;
+  .locate {
+    padding: 0 14px 0 11px;
     gap: 7px;
-    align-items: flex-start;
   }
-
-  .card-badge {
-    font-family: var(--font-mono);
-    font-weight: 500;
-    font-size: 9px;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    padding: 5px 8px;
-    border-radius: 4px;
-    color: #fff;
+  .acts {
+    display: flex;
+    align-items: center;
+    gap: 8px;
   }
-
-  .card-name {
-    font-weight: 500;
-    font-size: 16px;
-    line-height: 1.2;
+  .town {
+    position: relative;
   }
-
-  .card-rating {
-    font-size: 11.5px;
-    color: var(--accent);
+  .town > summary {
+    list-style: none;
+    cursor: pointer;
+    border: 0;
+    background: none;
+    padding: 0 4px;
+    color: var(--v-muted) !important;
+    font-weight: 400;
   }
-
-  .dim {
-    color: var(--text-42);
+  .town > summary::-webkit-details-marker {
+    display: none;
   }
-
-  .card-unrated {
-    font-size: 11.5px;
-    letter-spacing: 0.14em;
-    color: var(--text-42);
-  }
-
-  .event-badge {
-    background: #e8a93b;
-    color: #1a1207;
-  }
-
-  .card-when {
-    font-size: 12px;
-    letter-spacing: 0.08em;
-    color: var(--text-70);
-  }
-
-  .card-where {
-    font-size: 13px;
-    color: var(--text-55);
-  }
-
-  /* ---- category grid ---- */
-  .cat-grid {
-    display: grid;
-    grid-template-columns: repeat(8, 1fr);
-    gap: 10px;
-  }
-
-  .cat {
-    height: 74px;
-    border-radius: 9px;
-    padding: 10px 12px;
+  .town form {
+    position: absolute;
+    right: 0;
+    top: 48px;
+    z-index: 4;
+    width: 260px;
+    box-sizing: border-box;
+    padding: 14px;
+    border: 1px solid var(--v-line);
+    border-radius: 12px;
+    background: var(--v-card);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
     display: flex;
     flex-direction: column;
-    justify-content: flex-end;
-    gap: 3px;
-    color: #fff;
-    transition: box-shadow 120ms ease-out;
+    gap: 8px;
   }
-
-  .cat:hover {
-    color: #fff;
-    box-shadow: 0 0 0 3px rgba(232, 169, 59, 0.18);
+  .town label {
+    font-size: 14px;
+    font-weight: 600;
   }
-
-  .cat-name {
-    font-weight: 500;
-    font-size: 13px;
-    line-height: 1.15;
+  .town input {
+    height: 44px;
+    box-sizing: border-box;
+    padding: 0 12px;
+    border: 1px solid var(--v-line);
+    border-radius: 10px;
+    background: var(--v-field);
+    color: var(--v-text);
+    font-size: 15px;
   }
-
-  .cat-count {
-    font-size: 10px;
-    letter-spacing: 0.1em;
-    /* Full white, not 70%. The tiles carry 54 category colours and 14 of
-       them put a 70% white label under 4.5:1 — at full white none do. */
-    color: #ffffff;
+  .town button {
+    height: 44px;
+    border: 0;
+    border-radius: 10px;
+    background: var(--v-gold-btn);
+    color: var(--v-gold-btn-text);
+    font-size: 15px;
+    font-weight: 600;
   }
-
-  .cat.more {
-    background: var(--surface-alt);
-    color: var(--text-70);
-    justify-content: center;
+  .rows {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 48px 40px;
   }
-
-  /* ---- shared lists, in the blue family the app uses ---- */
-  .list-card {
-    background: var(--list-surface);
-    border: 1px solid rgba(76, 143, 232, 0.3);
-    border-radius: 11px;
-    padding: 18px;
+  .browse {
     display: flex;
     flex-direction: column;
-    color: var(--text);
-    transition: box-shadow 120ms ease-out;
+    gap: 12px;
   }
-
-  .list-card:hover {
-    color: var(--text);
-    box-shadow: 0 0 0 3px rgba(232, 169, 59, 0.12);
+  .head {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
   }
-
-  .list-name {
-    font-weight: 500;
-    font-size: 17px;
-    line-height: 1.25;
+  .head h2 {
+    margin: 0;
+    font-size: 24px;
+    line-height: 30px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
   }
-
-  .list-by {
+  .dev {
+    margin: 0;
     font-size: 13px;
-    line-height: 1;
-    color: var(--text-55);
-    margin: 6px 0 14px;
+    color: var(--v-muted);
   }
-
-  .list-mosaic {
-    display: grid;
-    grid-template-columns: 2fr 1fr;
-    gap: 5px;
-    height: 110px;
-  }
-
-  .lm-side {
-    display: grid;
-    grid-template-rows: 1fr 1fr;
-    gap: 5px;
-  }
-
-  .lm-main,
-  .lm-tile {
-    border-radius: 6px;
-    background-color: rgba(var(--ink-rgb), 0.06);
-    background-size: cover;
-    background-position: center;
-  }
-
-  .list-count {
-    font-size: 11px;
-    letter-spacing: 0.1em;
-    color: var(--text-55);
-    margin-top: 12px;
-  }
-
-  @media (max-width: 1279px) {
-    .grid-4 {
-      grid-template-columns: repeat(2, 1fr);
+  @media (max-width: 760px) {
+    .main {
+      gap: 30px;
+      padding: 16px 16px 36px;
     }
-
-    .cat-grid {
-      grid-template-columns: repeat(4, 1fr);
+    .rows {
+      gap: 30px 0;
     }
-
-    .finder {
-      flex-wrap: wrap;
+    .intro {
+      margin-bottom: -8px;
     }
-
-    /*
-     * Both selectors, not a bare .cell.
-     *
-     * .cell.activity is declared outside this query and is more specific than
-     * .cell inside it, so a bare .cell here never reached it: it kept its
-     * desktop flex (1.2, basis 0) while "where" alone got a 45% basis, and the
-     * row stopped wrapping where it should.
-     */
-    .cell,
-    .cell.activity {
-      flex: 1 1 45%;
-    }
-
-    .finder-go {
-      width: 100%;
-      padding-block: 16px;
-    }
-
-
-  }
-
-  @media (max-width: 767px) {
-    .hero {
-      min-height: 400px;
-    }
-
-    .grid-4 {
-      grid-template-columns: 1fr;
-    }
-
-    .cat-grid {
-      grid-template-columns: repeat(2, 1fr);
-    }
-
-    /* Same specificity trap. Activity and Where take a row each, Type and
-       Season share the last one — which is what the phone already drew by
-       accident, now said on purpose. .narrow keeps its right border, so the
-       two on the shared row still have a divider between them. */
-    .cell,
-    .cell.activity {
-      flex: 1 1 100%;
-      border-right: 0;
-      border-bottom: 1px solid rgba(var(--ink-rgb), 0.14);
-    }
-
-    .cell.narrow {
-      flex: 1 1 45%;
-      border-bottom: 1px solid rgba(var(--ink-rgb), 0.14);
+    .head h2 {
+      font-size: 18px;
+      line-height: 24px;
     }
   }
 </style>

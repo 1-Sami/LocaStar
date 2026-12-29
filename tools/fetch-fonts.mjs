@@ -1,8 +1,11 @@
 /*
- * Pull the website's two faces down from Google and write them into
+ * Pull the website's faces down from Google and write them into
  * apps/web/public/fonts, with a stylesheet that points at the local copies.
  *
  * Run from the repo root:  node tools/fetch-fonts.mjs
+ *
+ * Inter is the 2027 design's face (the mockup, 2026-12-29); Spline Sans and
+ * JetBrains Mono stay until every page has moved over.
  *
  * Why self-hosted at all: loading them from fonts.googleapis.com is a
  * render-blocking request to a third party that also hands them every
@@ -20,7 +23,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 const CSS_URL =
-  'https://fonts.googleapis.com/css2?family=Spline+Sans:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap';
+  'https://fonts.googleapis.com/css2?family=Spline+Sans:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&family=Inter:wght@400;500;600;700&display=swap';
 
 // Chrome's UA, or Google serves the ttf fallback sheet instead of woff2.
 const UA =
@@ -31,7 +34,7 @@ const UA =
 const SUBSETS = new Set(['latin', 'latin-ext']);
 
 /** The range each family is declared across, since one file covers them all. */
-const RANGES = { 'Spline Sans': '300 600', 'JetBrains Mono': '400 500' };
+const RANGES = { 'Spline Sans': '300 600', 'JetBrains Mono': '400 500', Inter: '400 700' };
 
 const OUT = path.join('apps', 'web', 'public', 'fonts');
 

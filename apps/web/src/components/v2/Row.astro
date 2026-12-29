@@ -1,0 +1,117 @@
+---
+import { useTranslations } from '../../i18n/ui';
+
+/*
+ * One of Home's rows (website mockup: Main): a heading, an optional link or
+ * button on the right, back and forward arrows on a computer, and the cards
+ * in a row that scrolls sideways. The cards come in through the slot.
+ */
+interface Props {
+  title: string;
+  /** A link on the right of the heading. */
+  link?: { href: string; label: string } | null;
+  /** The arrows, on a computer only. Off for short rows, as in the mockup. */
+  arrows?: boolean;
+  /** Extra content on the right of the heading (the location button, the town menu). */
+  gap?: number;
+  id?: string;
+}
+const { title, link = null, arrows = true, gap = 14, id } = Astro.props;
+const lang = Astro.locals.lang ?? 'en';
+const t = useTranslations(lang);
+---
+
+<section class="rowsec" id={id}>
+  <div class="head">
+    <h2>{title}</h2>
+    {link && <a class="more" href={link.href}>{link.label}</a>}
+    <slot name="actions" />
+    {
+      arrows && (
+        <div class="desk arrows">
+          <button type="button" data-row-move="-1" aria-label={t('v.home.back')}>
+            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7" /></svg>
+          </button>
+          <button type="button" data-row-move="1" aria-label={t('v.home.forward')}>
+            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7" /></svg>
+          </button>
+        </div>
+      )
+    }
+  </div>
+  <div class="row bleed" style={`gap:${gap}px`}>
+    <slot />
+  </div>
+</section>
+
+<script is:inline>
+  (function () {
+    if (window.__lsRowsBound) return;
+    window.__lsRowsBound = true;
+    document.addEventListener('click', function (event) {
+      var button = event.target.closest('[data-row-move]');
+      if (!button) return;
+      var row = button.closest('section').querySelector('.row');
+      var calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      row.scrollBy({ left: Number(button.dataset.rowMove) * row.clientWidth * 0.8, behavior: calm ? 'auto' : 'smooth' });
+    });
+  })();
+</script>
+
+<style>
+  .rowsec {
+    flex: 1 1 100%;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 44px;
+  }
+  h2 {
+    margin: 0;
+    flex: 1;
+    font-size: 24px;
+    line-height: 30px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+  .more {
+    font-size: 14px;
+    line-height: 40px;
+    text-decoration: none;
+  }
+  .arrows {
+    display: flex;
+    gap: 8px;
+  }
+  .arrows button {
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 1px solid var(--v-line);
+    border-radius: 22px;
+    background: var(--v-chip);
+    color: var(--v-soft2);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .row {
+    display: flex;
+    overflow-x: auto;
+  }
+  @media (max-width: 760px) {
+    h2 {
+      font-size: 18px;
+      line-height: 24px;
+    }
+    .head {
+      min-height: 40px;
+    }
+  }
+</style>
