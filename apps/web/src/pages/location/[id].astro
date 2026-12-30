@@ -2728,6 +2728,20 @@ const photoCountLabel = photos.length === 1 ? t('v.loc.onePhoto') : t('v.loc.pho
     display: flex;
     gap: 8px;
   }
+  /* Directions gets a row of its own when the card is too narrow for it and
+     three buttons beside it: a small laptop, a phone, and Swedish, where
+     "Vägbeskrivning" was cut to "Vägbes…" (owner, 2026-12-30). */
+  .actions {
+    container-type: inline-size;
+  }
+  @container (max-width: 350px) {
+    .btns {
+      flex-wrap: wrap;
+    }
+    .btns .btn.primary {
+      flex: 1 1 100%;
+    }
+  }
   .btns form {
     display: flex;
   }
@@ -3526,10 +3540,9 @@ const photoCountLabel = photos.length === 1 ? t('v.loc.onePhoto') : t('v.loc.pho
     color: var(--v-muted);
   }
 
+  /* The same 64px edge as the header until phone size, so the logo and the
+     page line up (owner, 2026-12-30). */
   @media (max-width: 1240px) {
-    .pmain {
-      padding: 28px 32px 64px;
-    }
     .split {
       grid-template-columns: minmax(0, 1fr) 340px;
       column-gap: 28px;
@@ -3578,12 +3591,6 @@ const photoCountLabel = photos.length === 1 ? t('v.loc.onePhoto') : t('v.loc.pho
     }
     .btn.primary {
       padding: 0 12px;
-    }
-  }
-  /* "Vägbeskrivning" fits beside three buttons on a 390px phone only without its icon. */
-  @media (max-width: 420px) {
-    .btns .btn.primary svg {
-      display: none;
     }
   }
 
