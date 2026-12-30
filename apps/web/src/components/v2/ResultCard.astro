@@ -1,6 +1,7 @@
 ---
 import { localePath, useTranslations } from '../../i18n/ui';
-import { categoryColor } from '../../lib/format';
+import { categoryColor, formatKm, formatNumber } from '../../lib/format';
+import { streetAndTown } from '../../lib/address';
 
 /*
  * A place or event in a list of results (website mockup: Search, One
@@ -38,12 +39,8 @@ const t = useTranslations(lang);
 const color = categoryColor(item.categorySlug);
 const back = Astro.url.pathname + Astro.url.search;
 const href = localePath(`/location/${item.id}`, lang);
-const km =
-  item.distanceM === null
-    ? null
-    : item.distanceM < 10_000
-      ? `${(item.distanceM / 1000).toFixed(1)} km`
-      : `${Math.round(item.distanceM / 1000)} km`;
+const km = item.distanceM === null ? null : formatKm(item.distanceM, lang);
+const { street, town } = streetAndTown(item.address, item.city);
 const directions = item.lat !== null && item.lng !== null ? `https://www.google.com/maps/dir/?api=1&destination=${item.lat},${item.lng}` : null;
 ---
 
@@ -59,16 +56,19 @@ const directions = item.lat !== null && item.lng !== null ? `https://www.google.
         item.reviews > 0 ? (
           <>
             <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="#E8A93B"><path d="M12 2l3 6.7 7.2.8-5.4 4.9 1.5 7.2L12 18l-6.3 3.6 1.5-7.2L1.8 9.5 9 8.7z" /></svg>
-            <b>{item.rating.toFixed(1)}</b>
-            <span class="dim">({item.reviews})</span>
+            <b>{formatNumber(item.rating, lang, 1)}</b>
+            <span class="dim">({formatNumber(item.reviews, lang)})</span>
           </>
         ) : (
-          <span class="dim">{t('v.res.notRated')}</span>
+          <>
+            <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--v-muted)" stroke-width="1.6"><path d="M12 2l3 6.7 7.2.8-5.4 4.9 1.5 7.2L12 18l-6.3 3.6 1.5-7.2L1.8 9.5 9 8.7z" /></svg>
+            <span class="dim">{t('v.res.notRated')}</span>
+          </>
         )
       }
     </div>
-    {item.address && <span class="addr">{item.address}</span>}
-    {item.city && <span class="dim small">{item.city}</span>}
+    {street && <span class="addr">{street}</span>}
+    {town && <span class="dim small">{town}</span>}
     {item.note && <span class="dim small">{item.note}</span>}
     <div class="foot">
       <span class="km">{km}</span>
@@ -195,7 +195,7 @@ const directions = item.lat !== null && item.lng !== null ? `https://www.google.
     line-height: 18px;
     color: var(--v-muted);
     display: -webkit-box;
-    -webkit-line-clamp: 2;
+    -webkit-line-clamp: 1;
     -webkit-box-orient: vertical;
     overflow: hidden;
     overflow-wrap: anywhere;

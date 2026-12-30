@@ -1,6 +1,6 @@
 ---
 import { localePath, useTranslations } from '../../i18n/ui';
-import { categoryColor } from '../../lib/format';
+import { categoryColor, formatNumber } from '../../lib/format';
 
 /*
  * "Browse by activity" (website mockup: Main, Municipality, Town): the most
@@ -22,14 +22,14 @@ const t = useTranslations(lang);
     categories.map((c) => (
       <a href={c.href ?? localePath(`/activity/${c.slug}`, lang)} style={`background:${categoryColor(c.slug)}`}>
         <span class="name">{c.name}</span>
-        <span class="n">{t(c.count === 1 ? 'v.home.onePlaceLower' : 'v.home.nPlacesLower', { n: String(c.count) })}</span>
+        <span class="n">{t(c.count === 1 ? 'v.home.onePlaceLower' : 'v.home.nPlacesLower', { n: formatNumber(c.count, lang) })}</span>
       </a>
     ))
   }
   {
     more > 0 && (
       <a class="more" href={moreHref}>
-        {t('v.home.plusMore', { n: String(more) })}
+        {t('v.home.plusMore', { n: formatNumber(more, lang) })}
         <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7" /></svg>
       </a>
     )

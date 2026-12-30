@@ -1,6 +1,6 @@
 ---
 import { localePath, useTranslations } from '../../i18n/ui';
-import { categoryColor } from '../../lib/format';
+import { categoryColor, formatNumber } from '../../lib/format';
 import type { Hero } from '../../lib/home';
 
 /*
@@ -49,10 +49,10 @@ const back = Astro.url.pathname + Astro.url.search;
                   {h.reviews > 0 && (
                     <>
                       <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="#E8A93B"><path d="M12 2l3 6.7 7.2.8-5.4 4.9 1.5 7.2L12 18l-6.3 3.6 1.5-7.2L1.8 9.5 9 8.7z" /></svg>
-                      <b>{h.rating.toFixed(1)}</b>
+                      <b>{formatNumber(h.rating, lang, 1)}</b>
                     </>
                   )}
-                  <span class="dim">{[h.reviews > 0 ? `(${h.reviews})` : t('v.home.noReviews'), h.place].filter(Boolean).join(' · ')}</span>
+                  <span class="dim">{[h.reviews > 0 ? `(${formatNumber(h.reviews, lang)})` : t('v.res.notRated'), h.place].filter(Boolean).join(' · ')}</span>
                 </div>
               </div>
               <div class="buttons">

@@ -93,7 +93,7 @@ export async function fetchNewestPlaces(
   const { data, error } = await client
     .from("locations")
     .select(
-      "id, name, address, city, avg_rating, review_count, location_photos(storage_path), location_categories(categories(slug, name))"
+      "id, name, address, city, lat, lng, avg_rating, review_count, location_photos(storage_path), location_categories(categories(slug, name))"
     )
     .eq("kommun_code", kommunCode)
     .eq("visibility", "public")
@@ -110,6 +110,8 @@ type PlaceRow = {
   name: string;
   address: string | null;
   city: string | null;
+  lat?: number | null;
+  lng?: number | null;
   avg_rating: number;
   review_count: number;
   location_photos: { storage_path: string }[] | null;
@@ -122,6 +124,10 @@ function toPlaces(data: unknown): CategoryPlace[] {
     name: row.name,
     address: row.address,
     city: row.city,
+    // Only the newest-places query asks for these; a card without them
+    // simply has no Directions.
+    lat: row.lat ?? null,
+    lng: row.lng ?? null,
     avgRating: row.avg_rating,
     reviewCount: row.review_count,
     coverPhotoPath: row.location_photos?.[0]?.storage_path ?? null,

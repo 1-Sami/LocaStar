@@ -355,5 +355,13 @@ const popularTitle = nearMe ? t('v.home.popularNear') : t('v.home.popularIn', { 
       font-size: 18px;
       line-height: 24px;
     }
+    /* Change town and Use my location get a row of their own under the
+       title, so "Popular near Upplands Väsby" does not break (owner,
+       2026-12-30). */
+    .acts,
+    :global(.head) > .town {
+      flex: 1 1 100%;
+      order: 3;
+    }
   }
 </style>

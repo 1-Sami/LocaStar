@@ -1,6 +1,7 @@
 ---
 import type { PublicList } from '@locastar/shared';
 import { localePath, useTranslations } from '../../i18n/ui';
+import { formatNumber } from '../../lib/format';
 
 /*
  * A shared list (website mockup: Main, "Community shared lists"): one big
@@ -31,8 +32,8 @@ const by = list.ownerUsername ?? list.ownerDisplayName ?? '';
     <h3><a href={localePath(`/lists/${list.id}`, lang)}>{list.name}<span class="hit" aria-hidden="true"></span></a></h3>
     {by && <div class="by">{t('v.home.byName', { name: by })}</div>}
     <div class="counts">
-      <span>{t(list.itemCount === 1 ? 'v.home.onePlace' : 'v.home.nPlaces', { n: String(list.itemCount) })}</span>
-      <span>{t(list.likeCount === 1 ? 'v.home.oneLike' : 'v.home.nLikes', { n: String(list.likeCount) })}</span>
+      <span>{t(list.itemCount === 1 ? 'v.home.onePlace' : 'v.home.nPlaces', { n: formatNumber(list.itemCount, lang) })}</span>
+      <span>{t(list.likeCount === 1 ? 'v.home.oneLike' : 'v.home.nLikes', { n: formatNumber(list.likeCount, lang) })}</span>
     </div>
   </div>
 </article>

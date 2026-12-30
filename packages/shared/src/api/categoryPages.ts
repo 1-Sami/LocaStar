@@ -94,8 +94,12 @@ export async function fetchCategoryCityCounts(
  * Exported because two places have to agree on it: the page that renders the
  * pager, and the sitemap that advertises those pages. If they ever drift, the
  * sitemap hands Google URLs the page answers with a 404.
+ *
+ * 20, as on Search (owner, 2026-12-30): 48 was very long on a phone. It was
+ * 48 to keep the deepest place a few links from Home; the pager now keeps
+ * every page number in the page (components/v2/Pager.astro), so that holds.
  */
-export const CATEGORY_PAGE_SIZE = 48;
+export const CATEGORY_PAGE_SIZE = 20;
 
 /**
  * A category gets a page of its own in a town — /activity/basketball/huddinge

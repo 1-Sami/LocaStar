@@ -4,8 +4,10 @@ import { STORE_LINKS } from '../lib/site';
 
 /*
  * The two store buttons of the 2027 design (website mockup, Home and the
- * footer): Apple's own black badge, and a white "GET IT ON Google Play" pill
- * drawn to the same 44px height. The same in light and dark, as drawn.
+ * footer), both white in dark and light (owner, 2026-12-30): Apple's own
+ * white badge in English or Swedish, and a "GET IT ON / LADDA NED PÅ Google
+ * Play" pill drawn to the same 44px height. Google only makes its badge in
+ * black, so a white one has to be drawn; the words are Google's own.
  */
 const lang = Astro.locals.lang ?? 'en';
 const t = useTranslations(lang);
@@ -16,7 +18,7 @@ const GOOGLE_MARK =
 <div class="badges">
   <a href={STORE_LINKS.appStore} class="apple">
     <img
-      src={`/badges/app-store-${lang === 'sv' ? 'sv' : 'en'}-black.svg`}
+      src={`/badges/app-store-${lang === 'sv' ? 'sv' : 'en'}-white.svg`}
       alt={t('v.app.appStore')}
       width="132"
       height="44"

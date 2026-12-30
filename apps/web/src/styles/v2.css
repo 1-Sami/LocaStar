@@ -38,6 +38,7 @@
   --v-teal2: #0f5f64;
   --v-line4: #e9e9ee;
   --v-line5: #e3e3e8;
+  --v-sel: #e9e9ee;
   --v-gold-bg: #fff3da;
   --v-danger: #b3262b;
   /* Top 10 numbers: the tile's own colour on white, a lighter tint on black. */
@@ -71,6 +72,7 @@
     --v-teal2: #57c3be;
     --v-line4: #26262d;
     --v-line5: #2c2c34;
+    --v-sel: #26262d;
     --v-gold-bg: #2a2110;
     --v-danger: #f58e92;
     --v-rank-mix: 55%;
@@ -103,6 +105,7 @@
   --v-teal2: #57c3be;
   --v-line4: #26262d;
   --v-line5: #2c2c34;
+  --v-sel: #26262d;
   --v-gold-bg: #2a2110;
   --v-danger: #f58e92;
   --v-rank-mix: 55%;

@@ -11,6 +11,7 @@ import ResultCard, { type ResultItem } from './v2/ResultCard.astro';
 import Row from './v2/Row.astro';
 import { localePath, useTranslations } from '../i18n/ui';
 import { kommunBase, type KommunPage } from '../lib/kommunPage';
+import { formatNumber } from '../lib/format';
 import { viewerMarks } from '../lib/marks';
 import { anonClient } from '../lib/supabase';
 import type { EventCard as EventCardData, Tile } from '../lib/home';
@@ -33,7 +34,7 @@ const supabase = anonClient();
 const base = kommunBase(lang);
 const enBase = kommunBase('en');
 const svBase = kommunBase('sv');
-const nf = (n: number) => n.toLocaleString(lang === 'sv' ? 'sv-SE' : 'en-GB');
+const nf = (n: number) => formatNumber(n, lang);
 
 const kommunName = (k: KommunSummary) => (lang === 'sv' ? k.officialName : t('kom.nameEn', { name: k.name }));
 const lanName = (k: KommunSummary) => (lang === 'sv' ? k.lanNameSv : k.lanNameEn);
@@ -95,7 +96,7 @@ if (data.kind === 'index') {
   suffix = `/${data.kommun.slug}`;
 } else if (data.kind === 'town') {
   title = `${t('v.town.heading', { town: data.town.city })} — ${t('v.town.part', { kommun: data.kommun.name })} | LocaStar`;
-  description = t('v.town.lead', { n: String(data.town.places), town: data.town.city, kommun: data.kommun.name });
+  description = t('v.town.lead', { n: nf(data.town.places), town: data.town.city, kommun: data.kommun.name });
   suffix = `/${data.kommun.slug}/${citySlug(data.town.city)}`;
   pageSuffix = data.page > 1 ? `?page=${data.page}` : '';
 } else {
@@ -110,6 +111,7 @@ const canonical = `${origin}${enBase}${suffix}${pageSuffix}`;
 const alternates = { en: `${enBase}${suffix}`, sv: `${svBase}${suffix}` };
 
 // The index: every kommun, grouped by län.
+const STOCKHOLM_LAN = '01';
 const groups: { code: string; lan: string; places: number; kommuner: KommunSummary[] }[] = [];
 if (data.kind === 'index') {
   for (const k of data.kommuner) {
@@ -120,8 +122,14 @@ if (data.kind === 'index') {
     } else groups.push({ code: k.lanCode, lan: lanName(k), places: k.places, kommuner: [k] });
   }
   for (const group of groups) group.kommuner.sort((a, b) => a.name.localeCompare(b.name, 'sv'));
-  groups.sort((a, b) => a.lan.localeCompare(b.lan, 'sv'));
+  // Stockholm first (the mockup, and where most people are), then by name.
+  groups.sort((a, b) => (a.code === STOCKHOLM_LAN ? -1 : b.code === STOCKHOLM_LAN ? 1 : a.lan.localeCompare(b.lan, 'sv')));
 }
+// The county shown on the right on a computer, and open on a phone. A link
+// (?lan=) rather than only a script, so it works before the script runs and
+// can be shared.
+const askedLan = Astro.url.searchParams.get('lan');
+const openLan = groups.some((g) => g.code === askedLan) ? askedLan : STOCKHOLM_LAN;
 
 const listItems: ResultItem[] =
   data.kind === 'category'
@@ -171,40 +179,65 @@ const plural = (n: number) => t(n === 1 ? 'v.home.onePlaceLower' : 'v.home.nPlac
           </form>
           <p class="nomatch" hidden data-kom-none>{t('v.kom.noMatch')}</p>
 
-          <div class="desk lans">
-            {groups.map((g) => (
-              <section class="lan" data-kom-group>
-                <div class="lanhead">
-                  <h2>{g.lan}</h2>
-                  <span>{plural(g.places)}</span>
+          <div class="desk split2">
+            <div class="lanlist" role="group" aria-label={t('v.kom.counties')} data-lan-list>
+              {groups.map((g) => (
+                <a href={`${base}?lan=${g.code}`} aria-current={g.code === openLan ? 'true' : undefined} data-lan={g.code}>
+                  <span>{g.lan}</span>
+                  <span class="n">{nf(g.places)}</span>
+                </a>
+              ))}
+            </div>
+            <section class="lanpanel">
+              {groups.map((g) => (
+                <div class="lan" data-kom-group data-lan-panel={g.code} hidden={g.code !== openLan}>
+                  <div class="lanhead">
+                    <h2>{g.lan}</h2>
+                    <span>{plural(g.places)}</span>
+                  </div>
+                  <div class="komgrid">
+                    {g.kommuner.map((k) =>
+                      k.places > 0 ? (
+                        <a href={`${base}/${k.slug}`} data-name={k.name.toLowerCase()}>
+                          <span>{k.name}</span>
+                          <span class="n">{nf(k.places)}</span>
+                        </a>
+                      ) : (
+                        <div class="empty" data-name={k.name.toLowerCase()}>
+                          <span>{k.name}</span>
+                          <span class="n">{t('v.kom.nothingYet')}</span>
+                        </div>
+                      ),
+                    )}
+                  </div>
                 </div>
-                <div class="komgrid">
-                  {g.kommuner.map((k) => (
-                    <a href={`${base}/${k.slug}`} data-name={k.name.toLowerCase()}>
-                      <span>{k.name}</span>
-                      <span class="n">{nf(k.places)}</span>
-                    </a>
-                  ))}
-                </div>
-              </section>
-            ))}
+              ))}
+            </section>
           </div>
           <section class="phone lanacc">
             {groups.map((g) => (
-              <details data-kom-group>
+              <details data-kom-group open={g.code === openLan}>
                 <summary>
                   <span class="lname">{g.lan}</span>
                   <span class="n">{plural(g.places)}</span>
                   <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6" /></svg>
                 </summary>
                 <div class="accgrid">
-                  {g.kommuner.map((k) => (
-                    <a href={`${base}/${k.slug}`} data-name={k.name.toLowerCase()}>{k.name}</a>
-                  ))}
+                  {g.kommuner.map((k) =>
+                    k.places > 0 ? (
+                      <a href={`${base}/${k.slug}`} data-name={k.name.toLowerCase()}>
+                        {k.name}
+                        <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="var(--v-muted)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7" /></svg>
+                      </a>
+                    ) : (
+                      <span class="empty" data-name={k.name.toLowerCase()}>{t('v.kom.nothingYetIn', { name: k.name })}</span>
+                    ),
+                  )}
                 </div>
               </details>
             ))}
           </section>
+          <p class="credit">{t('kom.attribution')}</p>
         </>
       )
     }
@@ -252,7 +285,7 @@ const plural = (n: number) => t(n === 1 ? 'v.home.onePlaceLower' : 'v.home.nPlac
 
           {
             data.best.length > 0 && (
-              <Row title={t('v.home.popularIn', { town: data.kommun.name })} link={{ href: searchIn(data.kommun), label: t('v.home.showMore') }}>
+              <Row title={t('v.kom.popular', { name: data.kommun.name })} link={{ href: searchIn(data.kommun), label: t('v.home.showMore') }}>
                 {data.best.map((pl) => <PlaceTile tile={toTile(pl)} />)}
               </Row>
             )
@@ -404,22 +437,55 @@ const plural = (n: number) => t(n === 1 ? 'v.home.onePlaceLower' : 'v.home.nPlac
 
 <script is:inline>
   (function () {
+    // A computer shows one county at a time. Choosing one swaps the panel in
+    // place; the link underneath (?lan=) is what works without the script.
+    var list = document.querySelector('[data-lan-list]');
+    var openLan = list && list.querySelector('[aria-current]') ? list.querySelector('[aria-current]').dataset.lan : null;
+    function show(code) {
+      openLan = code;
+      list.querySelectorAll('[data-lan]').forEach(function (a) {
+        if (a.dataset.lan === code) a.setAttribute('aria-current', 'true');
+        else a.removeAttribute('aria-current');
+      });
+      document.querySelectorAll('[data-lan-panel]').forEach(function (d) { d.hidden = d.dataset.lanPanel !== code; });
+    }
+    if (list) list.addEventListener('click', function (e) {
+      var a = e.target.closest('[data-lan]');
+      if (!a || e.metaKey || e.ctrlKey || e.shiftKey) return;
+      e.preventDefault();
+      if (find) find.value = '';
+      reset();
+      show(a.dataset.lan);
+      history.replaceState(null, '', a.href);
+    });
     var find = document.querySelector('[data-kom-find]');
+    var none = document.querySelector('[data-kom-none]');
+    function reset() {
+      document.querySelectorAll('[data-name]').forEach(function (a) { a.hidden = false; });
+      document.querySelectorAll('details[data-kom-group]').forEach(function (g) { g.hidden = false; });
+      if (list) list.querySelectorAll('[data-lan]').forEach(function (a) { a.hidden = false; });
+      if (none) none.hidden = true;
+    }
     if (find) {
-      var none = document.querySelector('[data-kom-none]');
+      // Typing looks through every county at once: on a computer the panels
+      // with a match stack up on the right, and the counties without one
+      // leave the list. Clearing the box puts the chosen county back.
       find.addEventListener('input', function () {
         var q = find.value.trim().toLowerCase(), hits = 0;
+        if (!q) { reset(); if (openLan) show(openLan); return; }
         document.querySelectorAll('[data-kom-group]').forEach(function (g) {
           var shown = 0;
           g.querySelectorAll('[data-name]').forEach(function (a) {
-            var hit = !q || a.dataset.name.indexOf(q) !== -1;
+            var hit = a.dataset.name.indexOf(q) !== -1;
             a.hidden = !hit;
             if (hit) shown++;
           });
           g.hidden = shown === 0;
-          if (q && g.tagName === 'DETAILS') g.open = shown > 0;
+          if (g.tagName === 'DETAILS') g.open = shown > 0;
+          if (g.dataset.lanPanel && list) list.querySelector('[data-lan="' + g.dataset.lanPanel + '"]').hidden = shown === 0;
           hits += shown;
         });
+        if (list) list.querySelectorAll('[aria-current]').forEach(function (a) { a.removeAttribute('aria-current'); });
         none.hidden = hits > 0;
       });
     }
@@ -556,11 +622,56 @@ const plural = (n: number) => t(n === 1 ? 'v.home.onePlaceLower' : 'v.home.nPlac
     color: var(--v-text);
     font-size: 16px;
   }
+  .credit {
+    margin: 0;
+    font-size: 13px;
+    line-height: 20px;
+    color: var(--v-muted);
+  }
   .nomatch {
     margin: 0;
     color: var(--v-muted);
   }
-  .lans {
+  .split2 {
+    display: grid;
+    grid-template-columns: 300px minmax(0, 1fr);
+    gap: 32px;
+    align-items: start;
+  }
+  .lanlist {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .lanlist a {
+    min-height: 46px;
+    padding: 0 14px;
+    border-left: 3px solid transparent;
+    border-radius: 0 10px 10px 0;
+    color: var(--v-text) !important;
+    text-decoration: none;
+    font-size: 15px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .lanlist a:hover {
+    background: var(--v-chip);
+  }
+  .lanlist a[aria-current] {
+    border-left-color: var(--v-teal);
+    background: var(--v-sel);
+  }
+  .lanlist .n {
+    font-size: 14px;
+    font-weight: 400;
+  }
+  .lanlist a[hidden] {
+    display: none;
+  }
+  .lanpanel {
     display: flex;
     flex-direction: column;
     gap: 16px;
@@ -572,7 +683,7 @@ const plural = (n: number) => t(n === 1 ? 'v.home.onePlaceLower' : 'v.home.nPlac
     background: var(--v-field);
   }
   .lan[hidden],
-  .komgrid a[hidden],
+  .komgrid [hidden],
   .lanacc [hidden] {
     display: none !important;
   }
@@ -615,6 +726,16 @@ const plural = (n: number) => t(n === 1 ? 'v.home.onePlaceLower' : 'v.home.nPlac
   .komgrid .n {
     font-size: 14px;
   }
+  .komgrid .empty {
+    min-height: 48px;
+    border-top: 1px solid var(--v-line5);
+    color: var(--v-muted);
+    font-size: 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
   .lanacc {
     box-sizing: border-box;
     padding: 0 20px;
@@ -653,13 +774,18 @@ const plural = (n: number) => t(n === 1 ? 'v.home.onePlaceLower' : 'v.home.nPlac
     grid-template-columns: repeat(2, minmax(0, 1fr));
     padding: 0 0 18px;
   }
-  .accgrid a {
+  .accgrid a,
+  .accgrid .empty {
     min-height: 44px;
     color: var(--v-text) !important;
     text-decoration: none;
     font-size: 15px;
     display: flex;
     align-items: center;
+    gap: 8px;
+  }
+  .accgrid .empty {
+    color: var(--v-muted) !important;
   }
   .block {
     display: flex;

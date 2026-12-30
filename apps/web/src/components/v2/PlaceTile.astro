@@ -1,6 +1,6 @@
 ---
 import { localePath, useTranslations } from '../../i18n/ui';
-import { categoryColor } from '../../lib/format';
+import { categoryColor, formatNumber } from '../../lib/format';
 import type { Tile } from '../../lib/home';
 
 /*
@@ -53,11 +53,11 @@ const rated = tile.reviews > 0;
         </svg>
         {rated ? (
           <>
-            <b>{tile.rating.toFixed(1)}</b>
-            <span>({tile.reviews})</span>
+            <b>{formatNumber(tile.rating, lang, 1)}</b>
+            <span>({formatNumber(tile.reviews, lang)})</span>
           </>
         ) : (
-          <span>{t('v.home.noReviews')}</span>
+          <span>{t('v.res.notRated')}</span>
         )}
       </div>
       <div class="place">{tile.place}</div>

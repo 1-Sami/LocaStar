@@ -16,7 +16,7 @@ import SiteFooter from '../components/SiteFooter.astro';
 import SiteHeader from '../components/SiteHeader.astro';
 import Base from '../layouts/Base.astro';
 import { useTranslations, localePath } from '../i18n/ui';
-import { byCategoryName, categoryColor, coverStyle, ratingLabel } from '../lib/format';
+import { byCategoryName, categoryColor, coverStyle, formatNumber, ratingLabel } from '../lib/format';
 import { anonClient } from '../lib/supabase';
 import { sharedCategoryCounts } from '../lib/sharedData';
 
@@ -85,6 +85,10 @@ const hasOwnPoint = Number.isFinite(latParam) && Number.isFinite(lngParam);
 const kmParam = Number.parseInt(url.searchParams.get('km') ?? '', 10);
 const radiusKm = RADII.includes(kmParam) ? kmParam : DEFAULT_RADIUS_KM;
 const exact = url.searchParams.get('exact') === '1';
+// ?near=Eskilstuna: the town written in the Where? box. Unlike a town typed
+// into the search box, it leaves the words free to search with.
+const nearParam = url.searchParams.get('near')?.trim() ?? '';
+const whereTown = !hasOwnPoint && nearParam.length >= 2 && nearParam.length <= 60 ? nearParam : null;
 
 const kind = kindParam === 'place' || kindParam === 'activity' ? kindParam : null;
 const season = seasonParam === 'summer' || seasonParam === 'winter' ? seasonParam : null;
@@ -125,6 +129,12 @@ try {
   if (hasOwnPoint) {
     centre = { lat: latParam, lng: lngParam };
     centreLabel = t('search.you');
+  } else if (whereTown) {
+    const town = await fetchTownCentre(supabase, whereTown).catch(() => null);
+    if (town) {
+      centre = { lat: town.lat, lng: town.lng };
+      centreLabel = whereTown;
+    }
   } else if (q && !exact) {
     const town = await fetchTownCentre(supabase, q).catch(() => null);
     if (town) {
@@ -147,7 +157,7 @@ try {
       categorySlugs: activity,
       // In town mode the words are the town's name, and matching them again
       // would throw away every place in it that is not called after it.
-      searchQuery: hasOwnPoint ? q || null : null,
+      searchQuery: hasOwnPoint || whereTown ? q || null : null,
       sort: nearbySort,
       season,
       price,
@@ -258,7 +268,7 @@ function toggleActivity(slug: string) {
 /** Back to searching everywhere: the point, the radius and its sort all go. */
 function nearbyOff() {
   const next = new URLSearchParams(url.search);
-  for (const key of ['lat', 'lng', 'km', 'page']) next.delete(key);
+  for (const key of ['lat', 'lng', 'km', 'page', 'near']) next.delete(key);
   if (next.get('sort') === 'distance') next.delete('sort');
   const qs = next.toString();
   return qs ? `${p('/search')}?${qs}` : p('/search');
@@ -321,7 +331,13 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
 const canonical = `${origin}/search`;
 
 /* ---- 2027 design (website mockup: Search, Search filter open) ---- */
-const near = centre !== null && hasOwnPoint;
+const near = centre !== null && (hasOwnPoint || whereTown !== null);
+// The Where? box (mockup: Search, "nearest to Norsborg"): the place in the
+// count line opens it. Its form carries the other filters along; a town typed
+// into the search box is dropped, or it would go on matching names.
+const townFromWords = centre !== null && !near;
+const whereKeep = [...url.searchParams.entries()].filter(([k, v]) => !['lat', 'lng', 'km', 'page', 'near'].includes(k) && !(k === 'q' && townFromWords) && !(k === 'sort' && v === 'distance'));
+const MARK = '\u0000';
 const marks = await viewerMarks(Astro.cookies, Astro.request.headers, rows.map((r) => r.id));
 const items: ResultItem[] = rows.map((r) => {
   const url = r.coverPhotoPath ? mediaUrl(supabase, r.coverPhotoPath) : null;
@@ -341,6 +357,7 @@ const items: ResultItem[] = rows.map((r) => {
   };
 });
 const shownTotal = total ?? nearTotal ?? rows.length;
+const countParts = centreLabel ? t('v.search.nearTown', { n: formatNumber(shownTotal, lang), town: MARK }).split(MARK) : null;
 const chosenCount = (kind ? 1 : 0) + (season ? 1 : 0) + (price ? 1 : 0) + activity.length;
 const sortHref = near
   ? withParam('sort', sortParam === 'rating' ? null : 'rating')
@@ -355,6 +372,8 @@ const sortLabel = near
 const keep = (name: string) => url.searchParams.get(name);
 // Chosen categories first, as in the mockup.
 const allCats = [...filterCategories.filter((c) => activity.includes(c.slug)), ...filterCategories.filter((c) => !activity.includes(c.slug))];
+const chosenCats = allCats.filter((c) => activity.includes(c.slug)).length;
+const SHORT_CATS = 16;
 ---
 
 <Base title={title} description={description} canonical={canonical}>
@@ -402,27 +421,31 @@ const allCats = [...filterCategories.filter((c) => activity.includes(c.slug)), .
             {
               allCats.map((c, i) => {
                 const on = activity.includes(c.slug);
+                // The chosen ones sit on top and always show; after them, a
+                // short list. All 54 at once left a long empty column beside
+                // the results (owner, 2026-12-30).
+                const extra = !on && i - chosenCats >= SHORT_CATS;
                 const name = categoryName(c.slug, lang) ?? c.name;
                 return (
-                  <label class={`check${!on && i >= 16 && activity.length === 0 ? ' extra' : ''}`} data-name={name.toLowerCase()}>
+                  <label class={`check${extra ? ' extra' : ''}`} data-name={name.toLowerCase()}>
                     <input type="checkbox" name="activity" value={c.slug} checked={on} />
                     <span class="box">
                       <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5L20 7" /></svg>
                     </span>
                     <span class="cname">{name}</span>
-                    <span class="cnum">{c.count}</span>
+                    <span class="cnum">{formatNumber(c.count, lang)}</span>
                   </label>
                 );
               })
             }
           </div>
-          {allCats.length > 16 && activity.length === 0 && (
-            <button type="button" class="showall" data-cat-all>{t('v.search.showAll', { n: String(allCats.length) })}</button>
+          {allCats.length > chosenCats + SHORT_CATS && (
+            <button type="button" class="showall" data-cat-all>{t('v.search.showAll', { n: formatNumber(allCats.length, lang) })}</button>
           )}
         </div>
         <div class="sheetfoot phone">
           <a class="reset" href={p('/search')}>{t('v.search.reset')}</a>
-          <button type="submit" class="apply">{t('v.search.showResults', { n: String(shownTotal) })}</button>
+          <button type="submit" class="apply">{t('v.search.showResults', { n: formatNumber(shownTotal, lang) })}</button>
         </div>
       </aside>
 
@@ -468,17 +491,19 @@ const allCats = [...filterCategories.filter((c) => activity.includes(c.slug)), .
         <div class="countline">
           <span class="count">
             {
-              near
-                ? t('v.search.nearYou', { n: String(shownTotal) })
-                : centreLabel
-                  ? t('v.search.nearTown', { n: String(shownTotal), town: centreLabel })
-                  : t('v.search.inSweden', { n: String(shownTotal) })
+              countParts ? (
+                <>
+                  {countParts[0]}
+                  <button type="button" class="where" data-where-open aria-haspopup="dialog">{centreLabel}</button>
+                  {countParts[1]}
+                </>
+              ) : (
+                t('v.search.inSweden', { n: formatNumber(shownTotal, lang) })
+              )
             }
           </span>
           {
-            near ? (
-              <a class="outline" href={nearbyOff()}>{t('v.search.allSweden')}</a>
-            ) : (
+            !centre && (
               <button type="button" class="outline" data-near>
                 <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="var(--v-teal)" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="6.5" /><circle cx="12" cy="12" r="1.5" fill="var(--v-teal)" /><path d="M12 2v3.5M12 18.5V22M2 12h3.5M18.5 12H22" /></svg>
                 {t('v.search.nearMe')}
@@ -508,6 +533,29 @@ const allCats = [...filterCategories.filter((c) => activity.includes(c.slug)), .
         <Pager page={page} pageCount={pageCount} href={pageHref} />
       </div>
     </form>
+
+    <dialog class="wherebox" data-where aria-labelledby="where-title">
+      <div class="whead">
+        <h2 id="where-title">{t('v.where.title')}</h2>
+        <button type="button" class="x" data-where-close aria-label={t('v.where.close')}>
+          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        </button>
+      </div>
+      <p>{t('v.where.lead')}</p>
+      <button type="button" class="wbtn primary" data-near>
+        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="6.5" /><path d="M12 2v3.5M12 18.5V22M2 12h3.5M18.5 12H22" /></svg>
+        {t('v.home.useLocation')}
+      </button>
+      <form method="get" action={p('/search')} class="wform">
+        {whereKeep.map(([k, v]) => <input type="hidden" name={k} value={v} />)}
+        <label>
+          <span>{t('v.where.orTown')}</span>
+          <input type="text" name="near" required minlength="2" maxlength="60" placeholder={t('v.where.example')} autocomplete="address-level2" value={whereTown ?? ''} />
+        </label>
+        <button type="submit" class="wbtn">{t('v.where.show')}</button>
+      </form>
+      <a class="wbtn link" href={nearbyOff()}>{t('v.search.allSweden')}</a>
+    </dialog>
   </main>
 
   <SiteFooter />
@@ -558,21 +606,139 @@ const allCats = [...filterCategories.filter((c) => activity.includes(c.slug)), .
     if (close) close.addEventListener('click', function () { panel.classList.remove('open'); document.body.style.overflow = ''; });
     // Near me: the browser's own question. The position goes into the address
     // only, rounded to about a kilometre; nothing is kept.
-    var nearBtn = form.querySelector('[data-near]');
-    if (nearBtn && navigator.geolocation) nearBtn.addEventListener('click', function () {
+    document.querySelectorAll('[data-near]').forEach(function (nearBtn) {
+    if (navigator.geolocation) nearBtn.addEventListener('click', function () {
       nearBtn.disabled = true;
       navigator.geolocation.getCurrentPosition(function (pos) {
         var u = new URL(location.href);
         u.searchParams.set('lat', pos.coords.latitude.toFixed(2));
         u.searchParams.set('lng', pos.coords.longitude.toFixed(2));
         u.searchParams.delete('page');
+        u.searchParams.delete('near');
         location.href = u.toString();
       }, function () { nearBtn.disabled = false; }, { maximumAge: 600000, timeout: 15000 });
     });
+    });
+    // The Where? box opens from the place in the count line.
+    var where = document.querySelector('[data-where]');
+    document.querySelectorAll('[data-where-open]').forEach(function (b) { b.addEventListener('click', function () { where.showModal(); }); });
+    var whereClose = document.querySelector('[data-where-close]');
+    if (whereClose) whereClose.addEventListener('click', function () { where.close(); });
+    if (where) where.addEventListener('click', function (e) { if (e.target === where) where.close(); });
   })();
 </script>
 
 <style>
+  .where {
+    min-height: 44px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--v-teal);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .wherebox {
+    width: calc(100% - 32px);
+    max-width: 440px;
+    box-sizing: border-box;
+    margin: 96px auto auto;
+    padding: 14px 20px 22px;
+    border: 0;
+    border-radius: 22px;
+    background: var(--v-field);
+    color: var(--v-text);
+  }
+  .wherebox[open] {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .wherebox::backdrop {
+    background: rgba(4, 4, 6, 0.66);
+  }
+  .whead {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .whead h2 {
+    margin: 0;
+    font-size: 20px;
+    line-height: 27px;
+    font-weight: 700;
+  }
+  .x {
+    flex: none;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: 22px;
+    background: var(--v-line);
+    color: var(--v-text);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .wherebox p {
+    margin: 0;
+    font-size: 15px;
+    line-height: 22px;
+    color: var(--v-muted);
+  }
+  .wform {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .wform label {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    font-size: 14px;
+    line-height: 19px;
+    font-weight: 600;
+  }
+  .wform input {
+    width: 100%;
+    box-sizing: border-box;
+    height: 50px;
+    padding: 0 14px;
+    border: 1px solid var(--v-line2);
+    border-radius: 13px;
+    background: var(--v-bg);
+    color: var(--v-text);
+    font-size: 16px;
+  }
+  .wbtn {
+    box-sizing: border-box;
+    height: 48px;
+    padding: 0 20px;
+    border: 0;
+    border-radius: 12px;
+    background: var(--v-line);
+    color: var(--v-text) !important;
+    text-decoration: none;
+    font-size: 15px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    cursor: pointer;
+  }
+  .wbtn.primary {
+    background: #14747a;
+    color: #ffffff !important;
+  }
+  .wbtn.link {
+    background: transparent;
+    color: var(--v-teal) !important;
+  }
   .main2 {
     width: 100%;
     max-width: 1440px;

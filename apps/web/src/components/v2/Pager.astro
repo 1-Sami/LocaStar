@@ -5,6 +5,11 @@ import { useTranslations } from '../../i18n/ui';
  * Page numbers under a list of results (website mockup: Search). Real links,
  * not buttons: every page of results is reachable by a crawler, which is how
  * the deepest place stays a few links from Home.
+ *
+ * So the pages behind a "…" are in the page too, inside a <details> the
+ * "…" opens. Leaving them out would make page 30 of basketball reachable only
+ * by walking 29 pages — the orphaned-listing problem the old pager was built
+ * to end (2026-09-09), and with 20 places a page there are more pages.
  */
 interface Props {
   page: number;
@@ -14,10 +19,12 @@ interface Props {
 const { page, pageCount, href } = Astro.props;
 const lang = Astro.locals.lang ?? 'en';
 const t = useTranslations(lang);
-const numbers: (number | '…')[] = [];
+const numbers: (number | number[])[] = [];
 for (let i = 1; i <= pageCount; i += 1) {
+  const last = numbers[numbers.length - 1];
   if (i <= 3 || i === pageCount || Math.abs(i - page) <= 1) numbers.push(i);
-  else if (numbers[numbers.length - 1] !== '…') numbers.push('…');
+  else if (Array.isArray(last)) last.push(i);
+  else numbers.push([i]);
 }
 ---
 
@@ -25,8 +32,15 @@ for (let i = 1; i <= pageCount; i += 1) {
   pageCount > 1 && (
     <nav class="pager" aria-label={t('v.res.pages')}>
       {numbers.map((n) =>
-        n === '…' ? (
-          <span class="gap">…</span>
+        Array.isArray(n) ? (
+          <details class="gap">
+            <summary aria-label={t('v.res.morePages', { from: String(n[0]), to: String(n[n.length - 1]) })}>…</summary>
+            <span class="hidden">
+              {n.map((m) => (
+                <a href={href(m)}>{m}</a>
+              ))}
+            </span>
+          </details>
         ) : (
           <a href={href(n)} aria-current={n === page ? 'page' : undefined}>{n}</a>
         )
@@ -70,8 +84,30 @@ for (let i = 1; i <= pageCount; i += 1) {
     color: #ffffff !important;
   }
   .gap {
+    display: flex;
+  }
+  .gap summary {
+    min-width: 44px;
+    height: 44px;
+    box-sizing: border-box;
+    border-radius: 12px;
     font-size: 15px;
-    line-height: 21px;
     color: var(--v-muted);
+    list-style: none;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .gap summary::-webkit-details-marker {
+    display: none;
+  }
+  .gap[open] summary {
+    display: none;
+  }
+  .hidden {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
   }
 </style>

@@ -18,6 +18,7 @@ import type { AstroCookies } from 'astro';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { sharedCategoryCounts } from './sharedData';
+import { formatKm } from './format';
 
 /*
  * Everything Home needs (website mockup: Main / HomeIn), decided in one place.
@@ -38,6 +39,13 @@ import { sharedCategoryCounts } from './sharedData';
 export const DEFAULT_TOWN = 'Stockholm';
 const NEARBY_RADIUS_M = 30_000;
 const ROW_LIMIT = 15;
+// Winter picks drawn from the best 15 were nearly all ice rinks with the same
+// drawing (owner, 2026-12-30), so the row picks from a wider pool and mixes.
+const SEASON_POOL = 60;
+// And no more than this many of one kind: near Stockholm the winter tag is
+// 26 rinks, 5 slopes and little else (2026-12-30), so mixing alone still
+// ended in a run of rinks. A shorter row beats a repetitive one.
+const SEASON_PER_CATEGORY = 5;
 const HERO_COUNT = 4;
 
 export type Season = 'summer' | 'winter';
@@ -102,6 +110,34 @@ function image(client: SupabaseClient, path: string | null, slug: string | null)
   return thumbnailUrl(url) ?? url;
 }
 
+/**
+ * Places with a photo first, and within each half the categories taken in
+ * turn — a rink, a slope, a trail, a rink — keeping each category's own order
+ * (best rated, or nearest), and at most perCategory of any one.
+ */
+function mixCategories<T extends { category_slug: string | null; cover_photo_path: string | null }>(rows: T[], perCategory: number): T[] {
+  const photoFirst = [...rows.filter((r) => r.cover_photo_path), ...rows.filter((r) => !r.cover_photo_path)];
+  const taken = new Map<string, number>();
+  const kept = photoFirst.filter((row) => {
+    const key = row.category_slug ?? '';
+    const n = taken.get(key) ?? 0;
+    taken.set(key, n + 1);
+    return n < perCategory;
+  });
+  const turnTaking = (half: T[]) => {
+    const queues = new Map<string, T[]>();
+    for (const row of half) {
+      const key = row.category_slug ?? '';
+      if (!queues.has(key)) queues.set(key, []);
+      queues.get(key)!.push(row);
+    }
+    const out: T[] = [];
+    while (out.length < half.length) for (const queue of queues.values()) if (queue.length) out.push(queue.shift()!);
+    return out;
+  };
+  return [...turnTaking(kept.filter((r) => r.cover_photo_path)), ...turnTaking(kept.filter((r) => !r.cover_photo_path))];
+}
+
 function fromNearby(client: SupabaseClient, row: NearbyLocation, lang: 'en' | 'sv', withKm: boolean): Tile {
   const label = categoryName(row.category_slug, lang) ?? row.category_label ?? '';
   return {
@@ -112,7 +148,7 @@ function fromNearby(client: SupabaseClient, row: NearbyLocation, lang: 'en' | 's
     image: image(client, row.cover_photo_path, row.category_slug),
     rating: row.avg_rating,
     reviews: row.review_count,
-    place: [row.city, withKm ? `${km(row.distance_m)} km` : null].filter(Boolean).join(' · '),
+    place: [row.city, withKm ? formatKm(row.distance_m, lang) : null].filter(Boolean).join(' · '),
   };
 }
 
@@ -149,7 +185,7 @@ export async function loadHome(
   // Where the rows are measured from: the visitor, or the middle of the town.
   const centre = near ?? (await fetchTownCentre(client, town).catch(fail('the town centre')));
   const point = centre ? { lat: centre.lat, lng: centre.lng } : null;
-  const nearby = (o: { kind?: 'place' | 'activity'; sort: 'distance' | 'rating'; season?: Season }) =>
+  const nearby = (o: { kind?: 'place' | 'activity'; sort: 'distance' | 'rating'; season?: Season; max?: number }) =>
     point
       ? fetchNearbyLocations(client, {
           ...point,
@@ -157,7 +193,7 @@ export async function loadHome(
           sort: o.sort,
           kind: o.kind,
           season: o.season,
-          maxResults: ROW_LIMIT,
+          maxResults: o.max ?? ROW_LIMIT,
         }).catch(fail('a nearby row'))
       : Promise.resolve(null);
   const sort = near ? 'distance' : 'rating';
@@ -173,7 +209,7 @@ export async function loadHome(
     near ? fetchNearbyLocations(client, { ...near, radiusM: 20_000_000, sort: 'distance', kind: 'activity', maxResults: 8 }).catch(fail('events near')) : Promise.resolve(null),
     near ? Promise.resolve(null) : fetchUpcomingEvents(viewer?.client ?? client, 8, viewer?.id ?? null).catch(fail('events')),
     nearby({ kind: 'place', sort }),
-    nearby({ kind: 'place', sort, season }),
+    nearby({ kind: 'place', sort, season, max: SEASON_POOL }),
     Promise.resolve(client.rpc('top_places_in_town', { p_city: town, p_limit: 10 })).then(({ data, error }) => {
       if (error) throw error;
       return ((data ?? []) as { id: string }[]).map((r) => r.id);
@@ -227,7 +263,7 @@ export async function loadHome(
 
   const popular = (popularRows ?? []).map((r) => fromNearby(client, r, lang, Boolean(near)));
   if (popular.length === 0) hidden.push('popular');
-  const seasonal = (seasonRows ?? []).map((r) => fromNearby(client, r, lang, Boolean(near)));
+  const seasonal = mixCategories(seasonRows ?? [], SEASON_PER_CATEGORY).slice(0, ROW_LIMIT).map((r) => fromNearby(client, r, lang, Boolean(near)));
   if (seasonal.length === 0) hidden.push('seasonal');
 
   const bookmarks = saved ? saved.map((r) => fromSaved(client, r, lang)) : null;

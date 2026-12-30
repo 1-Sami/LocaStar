@@ -3,7 +3,7 @@ import { KOMMUN_PAGES_LIVE, categoryName } from '@locastar/shared';
 import SiteFooter from '../components/SiteFooter.astro';
 import SiteHeader from '../components/SiteHeader.astro';
 import Base from '../layouts/Base.astro';
-import { categoryColor } from '../lib/format';
+import { categoryColor, formatNumber } from '../lib/format';
 import { kommunBase } from '../lib/kommunPage';
 import { useTranslations, localePath } from '../i18n/ui';
 import { anonClient } from '../lib/supabase';
@@ -93,7 +93,7 @@ const jsonLd = [
     <div class="stack">
       <div class="titles">
         <h1>{t('nav.categories')}</h1>
-        <p>{t('v.cats.lead', { count: String(withPlaces.length), total: total.toLocaleString(lang === 'sv' ? 'sv-SE' : 'en-GB') })}</p>
+        <p>{t('v.cats.lead', { count: formatNumber(withPlaces.length, lang), total: formatNumber(total, lang) })}</p>
       </div>
       <a class="outline" href={kommunBase(lang)}>
         <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3 3 6v15l6-3 6 3 6-3V3l-6 3-6-3z" /><path d="M9 3v15M15 6v15" /></svg>
@@ -113,7 +113,7 @@ const jsonLd = [
           return (
             <a href={row.href} style={`background:${categoryColor(row.slug)}`} data-name={name.toLowerCase()}>
               <span class="name">{name}</span>
-              <span class="n">{t(row.count === 1 ? 'v.home.onePlaceLower' : 'v.home.nPlacesLower', { n: String(row.count) })}</span>
+              <span class="n">{t(row.count === 1 ? 'v.home.onePlaceLower' : 'v.home.nPlacesLower', { n: formatNumber(row.count, lang) })}</span>
             </a>
           );
         })

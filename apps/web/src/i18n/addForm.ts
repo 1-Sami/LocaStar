@@ -225,7 +225,7 @@ export const ADD_FORM: Record<'en' | 'sv', AddFormCopy> = {
     addedClaimFailed: 'It’s saved, but your ownership claim didn’t go through. Claim it from the app.',
     addedPrivate: 'Your event is saved. It’s private, so it isn’t on the map — share it from the app with the people you’re inviting.',
     addedScheduled: 'Saved. It goes on the map on {date}.',
-    signInToAdd: 'Sign in to add a place or an event. It is free, and it takes a minute.',
+    signInToAdd: 'Log in to add a place or an event. It is free, and it takes a minute.',
   },
 
   sv: {

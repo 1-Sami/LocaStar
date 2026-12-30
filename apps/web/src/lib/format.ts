@@ -237,3 +237,17 @@ export function byCategoryName<T extends { slug: string; name: string }>(
     return displayName(a).localeCompare(displayName(b), lang);
   });
 }
+
+/*
+ * A number as each language writes it: 1,202 and 4.5 in English, 1 202 and
+ * 4,5 in Swedish (owner, 2026-12-30: "everywhere"). Swedish groups with a
+ * no-break space, so a count never splits across two lines.
+ */
+export function formatNumber(n: number, lang: string, digits?: number): string {
+  return n.toLocaleString(lang === 'sv' ? 'sv-SE' : 'en-GB', digits === undefined ? undefined : { minimumFractionDigits: digits, maximumFractionDigits: digits });
+}
+
+/** A distance in km: one decimal under 10 km, whole kilometres above. */
+export function formatKm(metres: number, lang: string): string {
+  return `${metres < 10_000 ? formatNumber(metres / 1000, lang, 1) : formatNumber(Math.round(metres / 1000), lang)} km`;
+}
