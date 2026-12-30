@@ -1,0 +1,280 @@
+/*
+ * Features, About, For organisations, Contact and the legal pages (2027
+ * design, website mockup: Features, About, ForOrg, Contact, Terms, Privacy,
+ * DeleteInfo). Global because five pages share it; all under .inf.
+ */
+.inf {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 40px 64px 90px;
+}
+.inf *,
+.inf *::before,
+.inf *::after {
+  box-sizing: border-box;
+}
+.inf h1 {
+  margin: 0;
+  font-size: 32px;
+  line-height: 39px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+.inf-lead {
+  margin: 10px 0 0;
+  max-width: 760px;
+  font-size: 17px;
+  line-height: 26px;
+}
+.inf-muted {
+  color: var(--v-muted);
+}
+.inf-sec {
+  margin-top: 40px;
+}
+.inf-sec > h2,
+.inf-h2 {
+  margin: 0;
+  font-size: 24px;
+  line-height: 31px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+.inf-sub {
+  margin: 4px 0 18px;
+  font-size: 16px;
+  color: var(--v-muted);
+}
+.inf-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+.inf-grid.two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.inf-card {
+  padding: 20px;
+  border-radius: 18px;
+  background: var(--v-field);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.inf-card h3 {
+  margin: 0;
+  font-size: 18px;
+  line-height: 25px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.inf-card p {
+  margin: 0;
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--v-muted);
+}
+.inf-ic {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: var(--v-teal-bg);
+  color: var(--v-teal);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.inf-num {
+  flex: none;
+  width: 36px;
+  height: 36px;
+  border-radius: 18px;
+  background: #14747a;
+  color: #ffffff;
+  font-size: 16px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.inf-btn,
+.v .inf-btn {
+  align-self: flex-start;
+  height: 48px;
+  margin-top: 4px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--v-raised);
+  color: var(--v-text);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+:root:not([data-theme='dark']) .inf-btn {
+  background: var(--v-chip);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) .inf-btn {
+    background: #2e2e36;
+  }
+}
+.inf-btn.primary,
+.v .inf-btn.primary {
+  background: #14747a;
+  color: #ffffff;
+}
+.inf-btn.outline,
+.v .inf-btn.outline {
+  border: 1px solid var(--v-line2);
+  background: transparent;
+}
+.inf-band {
+  margin-top: 28px;
+  padding: 20px;
+  border-radius: 18px;
+  background: var(--v-field);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px 24px;
+  flex-wrap: wrap;
+}
+.inf-band strong {
+  display: block;
+  font-size: 17px;
+}
+.inf-band span {
+  font-size: 15px;
+  color: var(--v-muted);
+}
+.inf-note {
+  margin-top: 28px;
+  font-size: 14px;
+  color: var(--v-muted);
+}
+
+/* ---- legal ---- */
+.lg-tabs {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 30px;
+}
+.v .lg-tabs a {
+  height: 44px;
+  padding: 0 18px;
+  border: 1px solid var(--v-line2);
+  border-radius: 12px;
+  color: var(--v-text);
+  text-decoration: none;
+  font-size: 15px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+}
+.v .lg-tabs a[aria-current='page'] {
+  border-color: #14747a;
+  background: #14747a;
+  color: #ffffff;
+}
+.lg-grid {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 760px);
+  gap: 48px;
+  align-items: start;
+}
+.lg-toc {
+  position: sticky;
+  top: 96px;
+  font-size: 15px;
+}
+.lg-toc p {
+  margin: 0 0 12px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--v-muted);
+}
+.lg-toc ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.v .lg-toc a {
+  color: var(--v-text);
+  text-decoration: none;
+  line-height: 21px;
+}
+.v .lg-toc a:hover {
+  color: var(--v-teal);
+}
+.lg-doc h1 {
+  margin-bottom: 4px;
+}
+.lg-updated {
+  margin: 0 0 26px;
+  font-size: 15px;
+  color: var(--v-muted);
+}
+.lg-doc h2 {
+  margin: 32px 0 10px;
+  font-size: 20px;
+  line-height: 27px;
+  font-weight: 700;
+  scroll-margin-top: 96px;
+}
+.lg-doc p,
+.lg-doc li {
+  font-size: 16px;
+  line-height: 25px;
+}
+.lg-doc p {
+  margin: 0 0 12px;
+}
+.lg-doc ul,
+.lg-doc ol.steps {
+  margin: 0 0 12px;
+  padding-left: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.v .lg-doc a {
+  color: var(--v-teal);
+  text-decoration: underline;
+}
+
+@media (max-width: 1000px) {
+  .inf {
+    padding: 28px 20px 72px;
+  }
+  .inf-grid,
+  .inf-grid.two {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lg-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+  .lg-toc {
+    position: static;
+  }
+}
+@media (min-width: 640px) and (max-width: 1000px) {
+  .inf-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

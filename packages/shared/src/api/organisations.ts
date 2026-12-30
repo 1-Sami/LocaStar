@@ -892,3 +892,26 @@ export async function fetchNamesForIds(client: SupabaseClient, ids: string[]): P
   }
   return names;
 }
+
+/**
+ * The organisation that looks after the most active places, for "See what
+ * it looks like" on the website's For organisations page. Null while no
+ * organisation looks after any place.
+ */
+export async function fetchShowcaseOrganisation(
+  client: SupabaseClient
+): Promise<{ slug: string; name: string; places: number } | null> {
+  const { data, error } = await client
+    .from("locations")
+    .select("organisation_id")
+    .not("organisation_id", "is", null)
+    .eq("status", "active")
+    .eq("visibility", "public")
+    .limit(5000);
+  if (error || !data?.length) return null;
+  const counts = new Map<string, number>();
+  for (const row of data as { organisation_id: string }[]) counts.set(row.organisation_id, (counts.get(row.organisation_id) ?? 0) + 1);
+  const [id, places] = [...counts].sort((a, b) => b[1] - a[1])[0];
+  const { data: org } = await client.from("organisations").select("slug, name").eq("id", id).maybeSingle();
+  return org ? { slug: (org as { slug: string }).slug, name: (org as { name: string }).name, places } : null;
+}

@@ -4,12 +4,12 @@ import SiteHeader from '../components/SiteHeader.astro';
 import Base from '../layouts/Base.astro';
 import { useTranslations, localePath } from '../i18n/ui';
 import { SUPPORT_EMAIL } from '../lib/site';
+import '../styles/info-v2.css';
 
 /*
- * Both stores check that the support URL shows a way to reach a human, so the
- * address is large and in the open rather than behind a form. No contact form
- * at all: a form that silently fails is worse than an address, and there is
- * nobody staffing a ticket queue.
+ * Contact and support (2027 design, website mockup: Contact). The feedback
+ * card says what is true since 2026-12-30 (owner): the message is saved
+ * without the account, so there is no reply.
  */
 export const prerender = false;
 
@@ -17,133 +17,81 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
 const lang = Astro.locals.lang ?? 'en';
 const t = useTranslations(lang);
 const p = (href: string) => localePath(href, lang);
-const title = t('contact.title');
-const description = t('contact.metaDesc');
+type Key = Parameters<typeof t>[0];
+const cards: [Key, Key, Key, string][] = [
+  ['v.ct.wrong', 'v.ct.wrongBody', 'v.ct.findPlace', p('/search')],
+  ['v.ct.run', 'v.ct.runBody', 'v.ct.forOrg', p('/for-organisations')],
+  ['v.ct.idea', 'v.ct.ideaBody', 'v.ct.sendFeedback', p('/account?show=feedback')],
+  ['v.ct.delete', 'v.ct.deleteBody', 'v.ct.readMore', p('/legal/delete-account')],
+];
 ---
 
-<Base title={title} description={description} canonical={`${origin}/contact`}>
+<Base title={`${t('v.ct.title')} | Locastar`} description={t('v.ct.lead')} canonical={`${origin}/contact`}>
   <SiteHeader />
+  <main id="main" class="inf">
+    <h1>{t('v.ct.title')}</h1>
+    <p class="inf-lead inf-muted" style="margin-top:6px">{t('v.ct.lead')}</p>
 
-  <main id="main" class="wrap">
-    <header class="head">
-      <h1>{t('contact.heading')}</h1>
-      <p class="lead">{t('contact.lead')}</p>
-      <a class="email" href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>
-    </header>
-
-    <div class="cards">
-      <section class="card" id="report">
-        <h2>{t('contact.wrongTitle')}</h2>
-        <p>{t('contact.wrongBody')}</p>
-        <p class="small">{t('contact.wrongSmall')}</p>
-      </section>
-
-      <section class="card" id="claim">
-        <h2>{t('contact.claimTitle')}</h2>
-        <p>{t('contact.claimBody')}</p>
-        <p class="small">{t('contact.claimSmall')}</p>
-        <p class="small"><a href={p('/for-organisations')}>{t('contact.orgLink')}</a></p>
-      </section>
-
-      <section class="card">
-        <h2>{t('contact.deleteTitle')}</h2>
-        <p>{t('contact.deleteBody')}</p>
-        <p class="small">
-          <a href={p('/account/delete')}>{t('contact.deleteHere')}</a>
-        </p>
-        <p class="small">
-          <a href={p('/legal/delete-account')}>{t('contact.deleteLink')}</a>
-        </p>
-      </section>
+    <div class="mailcard">
+      <a class="addr" href={`mailto:${SUPPORT_EMAIL}`}>
+        <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18v12H3z" /><path d="M3 7l9 6 9-6" /></svg>
+        <span>{SUPPORT_EMAIL}</span>
+      </a>
+      <button class="inf-btn copy" type="button" data-copy={SUPPORT_EMAIL} data-done={t('v.ct.copied')} hidden style="margin-top:0">{t('v.ct.copy')}</button>
     </div>
 
-    <p class="who">
-      {t('contact.operatedBy')}{' '}
-      <a href={p('/legal/privacy')}>{t('contact.privacy')}</a> {t('contact.and')}{' '}
-      <a href={p('/legal/terms')}>{t('contact.terms')}</a>.
-    </p>
+    <div class="inf-grid two" style="margin-top:28px">
+      {cards.map(([head, body, button, href]) => (
+        <div class="inf-card">
+          <h3>{t(head)}</h3>
+          <p>{t(body)}</p>
+          <a class="inf-btn" href={href}>{t(button)}</a>
+        </div>
+      ))}
+    </div>
+    <p class="inf-note">{t('v.ct.operator')}</p>
   </main>
-
   <SiteFooter />
 </Base>
 
 <style>
-  main {
-    padding-block: 48px 72px;
-  }
-
-  .head {
+  .mailcard {
+    margin-top: 30px;
+    padding: 20px 20px 20px 22px;
+    border-radius: 18px;
+    background: var(--v-field);
     display: flex;
-    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
     gap: 14px;
-    margin-bottom: 36px;
-    align-items: flex-start;
+    flex-wrap: wrap;
   }
-
-  h1 {
-    font-size: clamp(32px, 5vw, 52px);
-    line-height: 1.05;
-    letter-spacing: -0.035em;
+  :global(.v) .addr {
+    color: var(--v-text);
+    text-decoration: none;
+    font-size: 22px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    gap: 14px;
   }
-
-  .lead {
-    margin: 0;
-    font-size: 18px;
-    line-height: 1.6;
-    color: var(--text-70);
-    max-width: 56ch;
-  }
-
-  .email {
-    font-size: clamp(22px, 3.4vw, 34px);
-    font-weight: 500;
-    letter-spacing: -0.02em;
-    color: var(--accent);
-    margin-top: 6px;
-  }
-
-  .cards {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 16px;
-  }
-
-  .card {
-    background: var(--surface);
-    border: 1px solid var(--hairline);
-    border-radius: 13px;
-    padding: 24px;
-  }
-
-  .card h2 {
-    font-size: 18px;
-    line-height: 1.3;
-    margin-bottom: 12px;
-  }
-
-  .card p {
-    margin: 0 0 10px;
-    font-size: 15px;
-    line-height: 1.65;
-    color: var(--text-70);
-  }
-
-  .small {
-    font-size: 13px;
-    color: var(--text-55);
-  }
-
-  .who {
-    margin-top: 40px;
-    padding-top: 20px;
-    border-top: 1px solid var(--hairline);
-    font-size: 14px;
-    color: var(--text-55);
-  }
-
-  @media (max-width: 1000px) {
-    .cards {
-      grid-template-columns: 1fr;
-    }
+  .addr svg {
+    color: var(--v-teal);
   }
 </style>
+
+<script is:inline>
+  (() => {
+    const button = document.querySelector('[data-copy]');
+    if (!button || !navigator.clipboard) return;
+    button.hidden = false;
+    button.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(button.dataset.copy);
+        const label = button.textContent;
+        button.textContent = button.dataset.done;
+        setTimeout(() => (button.textContent = label), 2000);
+      } catch {}
+    });
+  })();
+</script>

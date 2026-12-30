@@ -1,378 +1,80 @@
 ---
 import SiteFooter from '../components/SiteFooter.astro';
-import StoreBadge from '../components/StoreBadge.astro';
 import SiteHeader from '../components/SiteHeader.astro';
+import AppBadges from '../components/AppBadges.astro';
 import Base from '../layouts/Base.astro';
-import { aboutCopy } from '@locastar/shared';
-import { FEATURE_DETAIL, type FeatureItem } from '../i18n/featureList';
 import { useTranslations } from '../i18n/ui';
-import { appStoreReady, googlePlayReady, STORE_LINKS } from '../lib/site';
+import { sharedAllCategories } from '../lib/sharedData';
+import { anonClient } from '../lib/supabase';
+import '../styles/info-v2.css';
 
 /*
- * Four alternating bands, from the app's own About copy (about.find*, save*,
- * private*, contribute* in apps/mobile/src/locales/en.json). Same words as the
- * app, per the handoff — not rewritten for the web.
+ * What you can do here (2027 design, website mockup: Features). Five groups
+ * of three cards and the app band. The category count is the real one.
  */
 export const prerender = false;
 
 const origin = Astro.site?.origin ?? Astro.url.origin;
 const lang = Astro.locals.lang ?? 'en';
 const t = useTranslations(lang);
+const categoryCount = (await sharedAllCategories(anonClient()).catch(() => [])).length || 54;
 
-/*
- * The four bands are the app's own "what you can do here" copy, which already
- * exists in both languages — writing a second set of four sentences saying the
- * same thing is how two descriptions of one product start to disagree.
- */
-const about = aboutCopy(lang);
-
-const title = t('features.title');
-const description = t('features.metaDesc');
-
-/*
- * The promise, then what it actually means.
- *
- * The four leads are the app's own About copy; the lines under each come from
- * featureList.ts. Before this the page made four claims and stopped, which
- * left the one question a visitor arrives with — "so what can I actually do?"
- * — answered nowhere on the site.
- */
-const detail = FEATURE_DETAIL[lang === 'sv' ? 'sv' : 'en'];
-
-const bands = [
-  { lead: about.findLead, body: about.findBody, image: '01-find', items: detail.find },
-  { lead: about.saveLead, body: about.saveBody, image: '02-save', items: detail.save },
-  { lead: about.privateLead, body: about.privateBody, image: '03-plan', items: detail.private },
-  { lead: about.contributeLead, body: about.contributeBody, image: '04-contribute', items: detail.contribute },
+const icons: Record<string, string> = {
+  search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>',
+  near: '<circle cx="12" cy="12" r="6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/>',
+  pin: '<path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.5"/>',
+  heart: '<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10Z"/>',
+  bookmark: '<path d="M7 4h10v16l-5-4-5 4z"/>',
+  list: '<path d="M9 6h11M9 12h11M9 18h11M4 6h.01M4 12h.01M4 18h.01"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  pen: '<path d="M4 20h4L19 9l-4-4L4 16z"/>',
+  medal: '<circle cx="12" cy="15" r="5"/><path d="M8.5 3h7L13 10h-2z"/>',
+  lock: '<path d="M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3"/>',
+  person: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
+  check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+  flag: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
+  x: '<path d="M6 6l12 12M18 6L6 18"/>',
+  trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
+};
+const groups: [string, string, [string, string, string][]][] = [
+  ['v.ft.findTitle', 'v.ft.findSub', [['search', 'v.ft.search', 'v.ft.searchBody'], ['near', 'v.ft.near', 'v.ft.nearBody'], ['pin', 'v.ft.kommun', 'v.ft.kommunBody']]],
+  ['v.ft.saveTitle', 'v.ft.saveSub', [['heart', 'v.ft.like', 'v.ft.likeBody'], ['bookmark', 'v.ft.bookmark', 'v.ft.bookmarkBody'], ['list', 'v.ft.lists', 'v.ft.listsBody']]],
+  ['v.ft.leaveTitle', 'v.ft.leaveSub', [['plus', 'v.ft.add', 'v.ft.addBody'], ['pen', 'v.ft.review', 'v.ft.reviewBody'], ['medal', 'v.ft.badges', 'v.ft.badgesBody']]],
+  ['v.ft.privateTitle', 'v.ft.privateSub', [['lock', 'v.ft.privateEvents', 'v.ft.privateEventsBody'], ['person', 'v.ft.answers', 'v.ft.answersBody'], ['check', 'v.ft.cohosts', 'v.ft.cohostsBody']]],
+  ['v.ft.wrongTitle', 'v.ft.wrongSub', [['flag', 'v.ft.report', 'v.ft.reportBody'], ['x', 'v.ft.block', 'v.ft.blockBody'], ['trash', 'v.ft.leave', 'v.ft.leaveBody']]],
 ];
-
-const whereLabel = (item: FeatureItem) => (item.where === 'app' ? detail.whereApp : detail.whereBoth);
+type Key = Parameters<typeof t>[0];
 ---
 
-<Base title={`${title} | Locastar`} description={description} canonical={`${origin}/features`}>
-  <SiteHeader current="features" />
-
-  <main id="main">
-    <header class="wrap head">
-      <h1>{about.doTitle}</h1>
-      <p class="lead">{about.gap4}</p>
-    </header>
-
-    {
-      bands.map((band, index) => (
-        <section class={`band${index % 2 === 1 ? ' flip' : ''}`}>
-          <div class="wrap band-inner">
-            <div class="band-copy">
-              <h2>{band.lead}</h2>
-              <p>{band.body}</p>
-              <dl class="detail">
-                {band.items.map((item) => (
-                  <div class="item">
-                    <dt>{item.title}</dt>
-                    <dd>{item.body}</dd>
-                    <span class={`mono where${item.where === 'app' ? ' app' : ''}`}>{whereLabel(item)}</span>
-                  </div>
-                ))}
-              </dl>
+<Base title={`${t('v.ft.title')} | Locastar`} description={t('v.ft.lead')} canonical={`${origin}/features`}>
+  <SiteHeader />
+  <main id="main" class="inf">
+    <h1>{t('v.ft.title')}</h1>
+    <p class="inf-lead">{t('v.ft.lead')}</p>
+    {groups.map(([title, sub, cards]) => (
+      <section class="inf-sec">
+        <h2>{t(title as Key)}</h2>
+        <p class="inf-sub">{t(sub as Key)}</p>
+        <div class="inf-grid">
+          {cards.map(([icon, head, body]) => (
+            <div class="inf-card">
+              <h3>
+                <span class="inf-ic"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" set:html={icons[icon]} /></span>
+                {t(head as Key)}
+              </h3>
+              <p>{t(body as Key, { n: categoryCount })}</p>
             </div>
-            <picture class="band-art">
-              <source srcset={`/images/features/${band.image}.webp`} type="image/webp" />
-              <img
-                src={`/images/features/${band.image}.png`}
-                alt={band.lead}
-                width="1304"
-                height="880"
-                loading={index === 0 ? 'eager' : 'lazy'}
-                fetchpriority={index === 0 ? 'high' : undefined}
-              />
-            </picture>
-          </div>
-        </section>
-      ))
-    }
-
-    {
-      [detail.account, detail.safety].map((block) => (
-        <section class="wrap block">
-          <h2>{block.heading}</h2>
-          <p class="lead">{block.lead}</p>
-          <dl class="detail wide">
-            {block.items.map((item) => (
-              <div class="item">
-                <dt>{item.title}</dt>
-                <dd>{item.body}</dd>
-                <span class={`mono where${item.where === 'app' ? ' app' : ''}`}>{whereLabel(item)}</span>
-              </div>
-            ))}
-          </dl>
-        </section>
-      ))
-    }
-
-    <section class="wrap closing">
-      <div class="closing-inner on-dark">
-        <h2>{t('features.freeTitle')}</h2>
-        <p>{t('features.freeBody')}</p>
-        <div class="badges">
-          <StoreBadge store="apple" over={t('features.appStoreOver')} name="App Store" href={STORE_LINKS.appStore} ready={appStoreReady} />
-          <StoreBadge store="google" over={t('features.googlePlayOver')} name="Google Play" href={STORE_LINKS.googlePlay} ready={googlePlayReady} />
+          ))}
         </div>
+      </section>
+    ))}
+    <div class="inf-band">
+      <div>
+        <strong>{t('v.ft.freeTitle')}</strong>
+        <span>{t('v.ft.freeBody')}</span>
       </div>
-    </section>
+      <AppBadges />
+    </div>
   </main>
-
   <SiteFooter />
 </Base>
-
-<style>
-  .head {
-    padding-block: 48px 8px;
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-  }
-
-  h1 {
-    font-size: clamp(32px, 5vw, 52px);
-    line-height: 1.05;
-    letter-spacing: -0.035em;
-  }
-
-  .lead {
-    margin: 0;
-    font-size: 18px;
-    line-height: 1.6;
-    color: var(--text-70);
-    max-width: 60ch;
-  }
-
-  .band {
-    padding-block: 48px;
-  }
-
-  .band:nth-child(odd) {
-    background: var(--surface);
-  }
-
-  .band-inner {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 48px;
-    align-items: center;
-  }
-
-  .band.flip .band-inner {
-    direction: rtl;
-  }
-
-  .band.flip .band-copy {
-    direction: ltr;
-  }
-
-  .band-copy h2 {
-    font-size: clamp(22px, 3vw, 30px);
-    line-height: 1.2;
-    margin-bottom: 12px;
-  }
-
-  .band-copy p {
-    margin: 0;
-    font-size: 17px;
-    line-height: 1.65;
-    color: var(--text-70);
-    max-width: 50ch;
-  }
-
-  /*
-   * A description list, because that is what it is: a name and what it means.
-   * Hairlines rather than cards — twenty-four boxes would read as twenty-four
-   * separate things, when it is one list per promise.
-   */
-  .detail {
-    margin: 6px 0 0;
-    border-top: 1px solid var(--hairline);
-  }
-
-  .item {
-    display: grid;
-    grid-template-columns: 1fr auto;
-    gap: 2px 14px;
-    padding-block: 12px;
-    border-bottom: 1px solid var(--hairline);
-  }
-
-  .item dt {
-    grid-column: 1;
-    font-weight: 500;
-    font-size: 15.5px;
-  }
-
-  .item dd {
-    grid-column: 1;
-    margin: 0;
-    font-size: 14.5px;
-    line-height: 1.55;
-    color: var(--text-55);
-  }
-
-  /* Which product a line belongs to. Most of the map reads on the website;
-     adding, reviewing, sharing with a friend and blocking are the app's. */
-  .where {
-    grid-column: 2;
-    grid-row: 1 / span 2;
-    align-self: start;
-    padding-top: 4px;
-    font-size: 9.5px;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    color: var(--text-42);
-    white-space: nowrap;
-  }
-
-  .where.app {
-    color: var(--brand-light);
-  }
-
-  /* The two sections with no illustration run the full column. */
-  .block {
-    padding-block: 44px 0;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-
-  .block h2 {
-    font-size: clamp(22px, 3vw, 30px);
-  }
-
-  .block .lead {
-    font-size: 17px;
-    max-width: 56ch;
-  }
-
-  .detail.wide .item dd {
-    max-width: 78ch;
-  }
-
-  /*
-   * aspect-ratio, not a fixed height: the source illustrations are 1304x880.
-   * A fixed height on a fluid-width column meant the rendered box almost never
-   * matched that ratio, so the image was stretched or cropped depending on
-   * viewport width. object-fit: cover is just the safety net for the rare
-   * in-between size, not the mechanism doing the work.
-   */
-  .band-art {
-    aspect-ratio: 1304 / 880;
-    border-radius: 13px;
-    overflow: hidden;
-    background: var(--surface);
-  }
-
-  .band-art img {
-    display: block;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-  }
-
-  .closing {
-    padding-block: 56px 72px;
-  }
-
-  /*
-   * The one dark panel on the page, and the last thing on it.
-   *
-   * The same gradient the home page's hero and download band use. Spent once:
-   * a page of alternating dark panels would make the home page's own panels
-   * ordinary, and half a page of reversed text is harder to read for the
-   * people who chose the light theme on purpose.
-   */
-  .closing-inner {
-    border-radius: 14px;
-    padding: 40px;
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-    align-items: flex-start;
-    background:
-      radial-gradient(620px 300px at 18% 8%, rgba(43, 163, 163, 0.28), transparent 62%),
-      linear-gradient(150deg, #125f6f 0%, #0a2a31 52%, #07100f 100%);
-    color: var(--text);
-  }
-
-  .closing h2 {
-    font-size: 28px;
-  }
-
-  .closing p {
-    margin: 0;
-    font-size: 16px;
-    line-height: 1.6;
-    color: var(--text-70);
-    max-width: 56ch;
-  }
-
-  .badges {
-    display: flex;
-    gap: 10px;
-    flex-wrap: wrap;
-    margin-top: 6px;
-  }
-
-  .store {
-    display: flex;
-    align-items: center;
-    gap: 11px;
-    padding: 12px 20px;
-    background: var(--text);
-    border-radius: 9px;
-    color: var(--page);
-  }
-
-  .store:hover {
-    color: var(--page);
-  }
-
-  .store.waiting {
-    opacity: 0.72;
-    cursor: default;
-  }
-
-  .store-mark {
-    width: 22px;
-    height: 22px;
-    border-radius: 5px;
-    background: repeating-linear-gradient(45deg, #d9ddd9, #d9ddd9 5px, #c9cfc9 5px, #c9cfc9 10px);
-    flex: none;
-  }
-
-  .store-text {
-    display: flex;
-    flex-direction: column;
-  }
-
-  .over {
-    font-size: 8px;
-    line-height: 1.2;
-    letter-spacing: 0.1em;
-    /* The chip is inverted — its background is --text — so its ink is the
-       page colour, not a fixed dark. Hardcoded, this vanished on the light
-       theme where the chip itself turns dark. */
-    color: rgba(var(--page-rgb), 0.62);
-  }
-
-  .store-name {
-    font-weight: 600;
-    font-size: 16px;
-    line-height: 1.2;
-  }
-
-  @media (max-width: 900px) {
-    .band-inner,
-    .band.flip .band-inner {
-      grid-template-columns: 1fr;
-      direction: ltr;
-      gap: 24px;
-    }
-  }
-</style>

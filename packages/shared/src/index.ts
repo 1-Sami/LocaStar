@@ -420,6 +420,7 @@ export {
   fetchOrganisationById,
   fetchOrganisationPlaces,
   fetchMyOrganisations,
+  fetchShowcaseOrganisation,
   fetchOrganisationMembers,
   adminListOrganisations,
   adminCreateOrganisation,
