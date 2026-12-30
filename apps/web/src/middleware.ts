@@ -157,7 +157,9 @@ const isSignedIn = (request: Request) => (request.headers.get('cookie') ?? '').i
 /*
  * A visitor who chose a town or shared their location gets a Home made for
  * them (lib/home.ts), so it must neither come from nor go into the shared
- * copy every stranger gets.
+ * copy every stranger gets. The same goes for a theme choice, which is
+ * written into the HTML (layouts/Base.astro); before 2026-12-30 it was not,
+ * and strangers got the first visitor's light or dark.
  */
 const isPersonal = (request: Request) => /(?:^|;\s*)(?:ls_town|ls_near|theme)=/.test(request.headers.get('cookie') ?? '');
 
