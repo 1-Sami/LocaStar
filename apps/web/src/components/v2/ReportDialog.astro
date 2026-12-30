@@ -17,8 +17,10 @@ interface Props {
   reviewId?: string | null;
   photoId?: string | null;
   error?: string | null;
+  /** The line above the text box. A place gets "What is wrong, and what should it say?"; that question does not fit a review or a photo. */
+  detailsLabel?: string;
 }
-const { box, title, locationId, back, reviewId = null, photoId = null, error = null } = Astro.props;
+const { box, title, locationId, back, reviewId = null, photoId = null, error = null, detailsLabel } = Astro.props;
 const lang = Astro.locals.lang ?? 'en';
 const t = useTranslations(lang);
 const id = `dlg-${box}`;
@@ -41,7 +43,7 @@ const id = `dlg-${box}`;
     <label class="pick"><input type="radio" name="reason" value="Wrong information" required />{t('v.list.reasonWrong')}</label>
     <label class="pick"><input type="radio" name="reason" value="Inappropriate content" />{t('v.list.reasonInappropriate')}</label>
     <label class="pick"><input type="radio" name="reason" value="Other" />{t('v.list.reasonOther')}</label>
-    <label class="label" for={`${id}-details`}>{t('v.list.whatIsWrong')}</label>
+    <label class="label" for={`${id}-details`}>{detailsLabel ?? t('v.list.tellMore')}</label>
     <textarea id={`${id}-details`} name="details" maxlength="1000"></textarea>
     <button class="vbtn primary" type="submit">{t('v.list.submitReport')}</button>
   </form>

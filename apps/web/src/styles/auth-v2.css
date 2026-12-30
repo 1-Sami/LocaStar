@@ -202,6 +202,7 @@
   line-height: 21px;
   color: var(--v-muted);
 }
+.v .au-agree a,
 .v .au-read a,
 .v .au-alt a {
   color: var(--v-teal);

@@ -1779,7 +1779,7 @@ const photoCountLabel = photos.length === 1 ? t('v.loc.onePhoto') : t('v.loc.pho
                       <div class="rphotos">
                         {review.photos.map((url, index) => (
                           <button class="thumb" type="button" data-open-gallery={`review-${review.id}`} data-index={index} aria-label={t('loc.openGallery')}>
-                            <img src={url} alt={t('loc.reviewPhotoAlt', { place: location.name })} loading="lazy" decoding="async" />
+                            <img src={thumbnailUrl(url) ?? url} alt={t('loc.reviewPhotoAlt', { place: location.name })} loading="lazy" decoding="async" />
                           </button>
                         ))}
                         <script type="application/json" data-gallery-set={`review-${review.id}`} set:html={JSON.stringify(review.photos)} />
@@ -1977,7 +1977,7 @@ const photoCountLabel = photos.length === 1 ? t('v.loc.onePhoto') : t('v.loc.pho
                 <legend class="small">{t('rev.yourPhotos')}</legend>
                 <div class="own-grid">
                   {myReviewPhotos.map((photo) => (
-                    <label class="own-photo" style={`background-image:url("${photo.url}")`}>
+                    <label class="own-photo" style={`background-image:url("${thumbnailUrl(photo.url) ?? photo.url}")`}>
                       <input type="checkbox" name="removePhoto" value={photo.id} />
                       <span>{t('rev.removePhoto')}</span>
                     </label>
@@ -2028,6 +2028,7 @@ const photoCountLabel = photos.length === 1 ? t('v.loc.onePhoto') : t('v.loc.pho
     <ReportDialog
       box="report"
       title={t(location.kind === 'activity' ? 'v.loc.reportEvent' : 'v.loc.reportPlace')}
+      detailsLabel={t('v.list.whatIsWrong')}
       locationId={location.id}
       back={backHere}
       error={reportBox === 'report' ? reportErrorText : null}
@@ -2386,7 +2387,7 @@ const photoCountLabel = photos.length === 1 ? t('v.loc.onePhoto') : t('v.loc.pho
         <ul class="modtrash-list">
           {modTrash.map((photo) => (
             <li class="modtrash-item">
-              <span class="modtrash-thumb" style={`background-image:url("${photo.url}")`} />
+              <span class="modtrash-thumb" style={`background-image:url("${thumbnailUrl(photo.url) ?? photo.url}")`} />
               <span class="modtrash-by">{photo.uploaderName ?? t('loc.modNobody')}</span>
               <form method="POST">
                 <input type="hidden" name="intent" value="photo" />

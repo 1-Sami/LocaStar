@@ -34,8 +34,10 @@ interface Props {
   saved?: boolean;
   /** Its place in a numbered list (website mockup: List), on the photo. */
   number?: number;
+  /** For the first cards on the screen: their photo is wanted at once, not lazily. */
+  eager?: boolean;
 }
-const { item, liked = false, saved = false, number } = Astro.props;
+const { item, liked = false, saved = false, number, eager = false } = Astro.props;
 const lang = Astro.locals.lang ?? 'en';
 const t = useTranslations(lang);
 const color = categoryColor(item.categorySlug);
@@ -48,7 +50,7 @@ const directions = item.lat !== null && item.lng !== null ? `https://www.google.
 
 <article class="res" style={`border-color:${color}`}>
   <a class="thumb" href={href} tabindex="-1" aria-hidden="true">
-    {item.image ? <img src={item.image} alt="" loading="lazy" decoding="async" /> : <span class="blank" style={`background:${color}`} />}
+    {item.image ? <img src={item.image} alt="" loading={eager ? 'eager' : 'lazy'} decoding="async" /> : <span class="blank" style={`background:${color}`} />}
     <span class="tag" style={`background:${color}`}>{item.categoryLabel}</span>
     {number !== undefined && <span class="num" aria-label={t('v.list.number1', { n: number })}>{number}</span>}
   </a>

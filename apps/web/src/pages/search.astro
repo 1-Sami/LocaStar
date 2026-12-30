@@ -522,7 +522,7 @@ const SHORT_CATS = 16;
         {
           items.length > 0 ? (
             <div class="grid">
-              {items.map((item) => <ResultCard item={item} liked={marks.liked.has(item.id)} saved={marks.saved.has(item.id)} />)}
+              {items.map((item, index) => <ResultCard item={item} liked={marks.liked.has(item.id)} saved={marks.saved.has(item.id)} eager={index < 4} />)}
             </div>
           ) : (
             <div class="nothing">

@@ -1,5 +1,5 @@
 ---
-import { fetchBlockedUsers, fetchPublicLists } from '@locastar/shared';
+import { fetchBlockedUsers, fetchPublicLists, thumbnailUrl } from '@locastar/shared';
 import SiteFooter from '../components/SiteFooter.astro';
 import SiteHeader from '../components/SiteHeader.astro';
 import Base from '../layouts/Base.astro';
@@ -92,9 +92,14 @@ const jsonLd = [
     {note && <p class="note" role="status">{note}</p>}
 
     <div class="cards">
-      {lists.map((list) => {
+      {lists.map((list, index) => {
         const [front, middle, rear] = listColours(list.id);
-        const [first, ...rest] = list.previewLocations.map((pl) => pl.imageUrl).filter((u): u is string => Boolean(u));
+        // The small copies (boxes 107-171 px wide), and at once for the first row on the screen.
+        const [first, ...rest] = list.previewLocations
+          .map((pl) => pl.imageUrl)
+          .filter((u): u is string => Boolean(u))
+          .map((u) => thumbnailUrl(u) ?? u);
+        const loading = index < 4 ? 'eager' : 'lazy';
         const by = list.ownerUsername ?? list.ownerDisplayName ?? '';
         return (
           <article class="stack">
@@ -102,10 +107,10 @@ const jsonLd = [
             <div class="mid" style={`background:${middle}`} />
             <div class="front" style={`background:${front}`}>
               <div class="pics">
-                {first ? <img class="big" src={first} alt="" loading="lazy" decoding="async" /> : <span class="big none" />}
+                {first ? <img class="big" src={first} alt="" loading={loading} decoding="async" /> : <span class="big none" />}
                 {rest.length > 0 && (
                   <div class="small">
-                    {rest.slice(0, 2).map((src) => <img src={src} alt="" loading="lazy" decoding="async" />)}
+                    {rest.slice(0, 2).map((src) => <img src={src} alt="" loading={loading} decoding="async" />)}
                   </div>
                 )}
               </div>
@@ -115,7 +120,11 @@ const jsonLd = [
                 <div class="foot">
                   <span class="counts">
                     <span>{t(list.itemCount === 1 ? 'v.home.onePlace' : 'v.home.nPlaces', { n: formatNumber(list.itemCount, lang) })}</span>
-                    <span>{t(list.likeCount === 1 ? 'v.home.oneLike' : 'v.home.nLikes', { n: formatNumber(list.likeCount, lang) })}</span>
+                    {/* A heart and the number: "gilla-markeringar" broke onto two lines on a phone. */}
+                    <span class="likes" aria-label={t(list.likeCount === 1 ? 'v.home.oneLike' : 'v.home.nLikes', { n: formatNumber(list.likeCount, lang) })}>
+        <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M12 20s-7-4.4-9.3-9A5 5 0 0 1 12 6.2 5 5 0 0 1 21.3 11c-2.3 4.6-9.3 9-9.3 9z" /></svg>
+        <span aria-hidden="true">{formatNumber(list.likeCount, lang)}</span>
+      </span>
                   </span>
                   <form method="post" action="/api/list">
                     <input type="hidden" name="action" value="like" />
@@ -323,6 +332,11 @@ const jsonLd = [
     font-size: 14px;
     line-height: 19px;
     font-weight: 600;
+  }
+  .likes {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
   }
   .like {
     position: relative;

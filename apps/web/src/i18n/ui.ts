@@ -1313,6 +1313,10 @@ export const ui = {
     'v.inv.submitOne': 'Invite 1 person',
     'v.inv.submitN': 'Invite {n} people',
     'v.inv.none': 'Choose someone to invite.',
+    'v.list.tellMore': 'Tell us more (optional)',
+    'v.auth.agreeBefore': 'I have read and agree to the',
+    'v.auth.agreeAnd': 'and the',
+    'v.auth.agreeAfter': '.',
   },
 
   sv: {
@@ -2598,6 +2602,10 @@ export const ui = {
     'v.inv.submitOne': 'Bjud in 1 person',
     'v.inv.submitN': 'Bjud in {n} personer',
     'v.inv.none': 'Välj någon att bjuda in.',
+    'v.list.tellMore': 'Berätta mer (valfritt)',
+    'v.auth.agreeBefore': 'Jag har läst och godkänner',
+    'v.auth.agreeAnd': 'och',
+    'v.auth.agreeAfter': '.',
   },
 } as const;
 

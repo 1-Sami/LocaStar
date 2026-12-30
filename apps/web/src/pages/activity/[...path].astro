@@ -413,7 +413,7 @@ const pagesNow = near ? (nearRows.length === PAGE_SIZE ? page + 1 : page) : page
     </div>
 
     <div class="grid">
-      {items.map((item) => <ResultCard item={item} liked={marks.liked.has(item.id)} saved={marks.saved.has(item.id)} />)}
+      {items.map((item, index) => <ResultCard item={item} liked={marks.liked.has(item.id)} saved={marks.saved.has(item.id)} eager={index < 4} />)}
     </div>
 
     {

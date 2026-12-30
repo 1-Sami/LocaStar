@@ -44,6 +44,13 @@
       }
       if (event.target.tagName === 'DIALOG') event.target.close();
     });
+    // A report box: "Other" needs the text filled in; the others do not.
+    document.addEventListener('change', function (event) {
+      var reason = event.target.closest('input[name="reason"]');
+      if (!reason || !reason.form) return;
+      var details = reason.form.querySelector('textarea[name="details"]');
+      if (details) details.required = reason.value === 'Other';
+    });
     function auto() {
       document.querySelectorAll('dialog[data-auto-open]').forEach(function (d) {
         if (d.showModal && !d.open) d.showModal();

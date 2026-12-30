@@ -188,12 +188,19 @@ const description = isSignUp ? t('auth.signUpDesc') : t('auth.signInDesc');
                     <span class="au-box" aria-hidden="true">
                       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7" /></svg>
                     </span>
-                    <span>{t('v.auth.agree')}</span>
+                    {/*
+                      The terms named once, as links in the sentence (owner,
+                      2026-12-30). A link inside a label does not tick the box,
+                      and it opens in a new tab so the form is not emptied.
+                    */}
+                    <span>
+                      {t('v.auth.agreeBefore')}{' '}
+                      <a href={p('/legal/terms')} target="_blank" rel="noopener">{t('v.auth.terms')}</a>{' '}
+                      {t('v.auth.agreeAnd')}{' '}
+                      <a href={p('/legal/privacy')} target="_blank" rel="noopener">{t('v.auth.privacy')}</a>
+                      {t('v.auth.agreeAfter')}
+                    </span>
                   </label>
-                  <p class="au-read">
-                    {t('v.auth.readBefore')} <a href={p('/legal/terms')}>{t('v.auth.terms')}</a> {t('v.auth.readAnd')}{' '}
-                    <a href={p('/legal/privacy')}>{t('v.auth.privacy')}</a>
-                  </p>
                 </>
               )}
 
