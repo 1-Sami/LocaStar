@@ -24,21 +24,18 @@ const p = (href: string) => localePath(href, lang);
 >
   <SiteHeader />
 
-  <main id="main" class="wrap">
-    <div class="panel">
-      <span class="mono code">404</span>
-      <h1>{t('notFound.title')}</h1>
-      <p class="lead">
-        {t('notFound.lead')}
-      </p>
-      <p class="sub">
-        {t('notFound.sub')}
-      </p>
-      <div class="actions">
-        <a class="cta" href={p('/search')}>{t('notFound.searchMap')}</a>
-        <a class="ghost" href={p('/categories')}>{t('notFound.browse')}</a>
-        <a class="ghost" href={p('/')}>{t('notFound.startAgain')}</a>
-      </div>
+  <main id="main" class="nf">
+    <span class="pin" aria-hidden="true">
+      <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z" /><circle cx="12" cy="9.5" r="2.5" /></svg>
+    </span>
+    <h1>{t('v.nf.title')}</h1>
+    <p>{t('v.nf.lead')}</p>
+    <div class="actions">
+      <a class="btn primary" href={p('/search')}>
+        <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7" /><path d="M16.5 16.5L21 21" /></svg>
+        {t('v.nav.search')}
+      </a>
+      <a class="btn" href={p('/')}>{t('v.nf.home')}</a>
     </div>
   </main>
 
@@ -46,74 +43,76 @@ const p = (href: string) => localePath(href, lang);
 </Base>
 
 <style>
-  main {
-    padding-block: 64px 80px;
-  }
-
-  .panel {
-    max-width: 640px;
-  }
-
-  .code {
-    font-size: 11px;
-    letter-spacing: 0.22em;
-    color: var(--accent);
-  }
-
-  h1 {
-    font-size: clamp(40px, 8vw, 68px);
-    line-height: 1;
-    letter-spacing: -0.04em;
-    margin: 14px 0 18px;
-  }
-
-  .lead {
-    margin: 0 0 12px;
-    font-size: 20px;
-    line-height: 1.55;
-    color: var(--text-70);
-  }
-
-  .sub {
-    margin: 0;
-    font-size: 15px;
-    line-height: 1.65;
-    color: var(--text-55);
-    max-width: 56ch;
-  }
-
-  .actions {
+  /* 2027 design (website mockup: NotFound). */
+  .nf {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 560px;
+    margin: 0 auto;
+    padding: 96px 24px 120px;
     display: flex;
-    gap: 10px;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    text-align: center;
+  }
+  .pin {
+    width: 64px;
+    height: 64px;
+    border-radius: 18px;
+    background: var(--v-field);
+    color: var(--v-teal);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 8px;
+  }
+  h1 {
+    margin: 0;
+    font-size: 32px;
+    line-height: 39px;
+    font-weight: 700;
+    letter-spacing: -0.025em;
+  }
+  p {
+    margin: 0;
+    font-size: 17px;
+    line-height: 25px;
+    color: var(--v-muted);
+  }
+  .actions {
+    margin-top: 10px;
+    display: flex;
     flex-wrap: wrap;
-    margin-top: 28px;
+    justify-content: center;
+    gap: 10px;
   }
-
-  .cta {
-    background: var(--accent);
-    color: var(--page);
-    border-radius: 9px;
-    padding: 14px 24px;
+  .btn {
+    box-sizing: border-box;
+    height: 48px;
+    padding: 0 20px;
+    border: 1px solid var(--v-line2);
+    border-radius: 12px;
+    color: var(--v-text) !important;
+    text-decoration: none;
+    font-size: 15px;
     font-weight: 600;
-    font-size: 15px;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
   }
-
-  .cta:hover {
-    background: #f0b94e;
-    color: var(--page);
+  .btn.primary {
+    border-color: transparent;
+    background: #14747a;
+    color: #ffffff !important;
   }
-
-  .ghost {
-    border: 1px solid var(--border);
-    border-radius: 9px;
-    padding: 14px 22px;
-    font-weight: 500;
-    font-size: 15px;
-    color: var(--text);
-  }
-
-  .ghost:hover {
-    color: var(--accent);
-    border-color: var(--accent);
+  @media (max-width: 760px) {
+    .nf {
+      padding: 64px 16px 80px;
+    }
+    h1 {
+      font-size: 26px;
+      line-height: 32px;
+    }
   }
 </style>

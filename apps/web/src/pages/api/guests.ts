@@ -7,6 +7,7 @@ import {
   inviteCohost,
   removeCohost,
   respondToCohostInvite,
+  setRsvp,
   shareLocation,
 } from '@locastar/shared';
 import type { APIRoute } from 'astro';
@@ -81,6 +82,13 @@ export const POST: APIRoute = async ({ request, cookies, redirect }) => {
       case 'list-visible':
         await setGuestListVisible(supabase, locationId, String(form.get('visible') ?? '') === '1');
         return redirect(withParam(back, 'guestDone', 'saved') + '#guests');
+      case 'rsvp': {
+        // I'm coming / I can't come (0196). Sent again, it changes the answer;
+        // an empty answer takes it back. The database checks it is their event.
+        const answer = String(form.get('answer') ?? '');
+        await setRsvp(supabase, locationId, answer === 'coming' || answer === 'cant' ? answer : null);
+        return redirect(withParam(back, 'guestDone', 'rsvp') + '#rsvp');
+      }
       case 'leave':
         await leavePrivateEvent(supabase, locationId, user.id);
         // The event is no longer theirs to see; its page would be a 404.

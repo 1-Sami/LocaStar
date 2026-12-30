@@ -4,6 +4,7 @@ import {
   deleteReviewPhoto,
   fetchMyActiveBan,
   fetchReviewPhotos,
+  setReviewLiked,
   submitReview,
 } from '@locastar/shared';
 import type { APIRoute } from 'astro';
@@ -47,6 +48,18 @@ export const POST: APIRoute = async ({ request, cookies, redirect }) => {
     return redirect(`${localePath('/auth/sign-in', lang)}?next=${encodeURIComponent(back)}`);
   }
   if (!isUuid(locationId)) return new Response('Unknown place', { status: 400 });
+
+  // Liking somebody's review (0207): one like per person, given or taken back.
+  if (action === 'like') {
+    const reviewId = String(form.get('reviewId') ?? '');
+    if (!isUuid(reviewId)) return new Response('Unknown review', { status: 400 });
+    try {
+      await setReviewLiked(supabase, reviewId, user.id, String(form.get('on') ?? '') === '1');
+    } catch (error) {
+      console.error('Review like failed', error);
+    }
+    return redirect(`${back}#review-${reviewId}`);
+  }
 
   /*
    * The review is found by who is asking and where, never by an id from the

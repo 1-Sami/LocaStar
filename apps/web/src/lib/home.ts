@@ -89,7 +89,7 @@ export type HomeData = {
   hidden: string[];
 };
 
-function readNear(cookies: AstroCookies): { lat: number; lng: number } | null {
+export function readNear(cookies: AstroCookies): { lat: number; lng: number } | null {
   const raw = cookies.get('ls_near')?.value;
   if (!raw) return null;
   const [lat, lng] = raw.split(',').map(Number);

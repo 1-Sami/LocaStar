@@ -42,18 +42,27 @@ import {
   type GalleryPhoto,
   type LevelState,
   type ReviewPhoto,
+  fetchUpcomingEvents,
+  isRedesignLive,
+  thumbnailUrl,
 } from '@locastar/shared';
 import SiteFooter from '../../components/SiteFooter.astro';
 import SiteHeader from '../../components/SiteHeader.astro';
 import Seal from '../../components/Seal.astro';
+import EventCard from '../../components/v2/EventCard.astro';
+import ResultCard, { type ResultItem } from '../../components/v2/ResultCard.astro';
 import Base from '../../layouts/Base.astro';
 import { addFormCopy, editFormCopy } from '../../i18n/addForm';
 import { useTranslations, localePath } from '../../i18n/ui';
-import { categoryColor, coverStyle, longDate, longDateRange, metaDescription, ratingLabel, relativeDate } from '../../lib/format';
+import { categoryColor, coverStyle, formatKm, formatNumber, longDate, longDateRange, metaDescription, ratingLabel, relativeDate } from '../../lib/format';
+import { readNear, type EventCard as EventCardData } from '../../lib/home';
+import { kommunBase } from '../../lib/kommunPage';
+import { viewerMarks } from '../../lib/marks';
+import { eventWhen } from '../../lib/when';
 import { isUuid } from '../../lib/ids';
 import { currentUser } from '../../lib/auth';
 import { anonClient } from '../../lib/supabase';
-import { sharedCategoryCityCounts } from '../../lib/sharedData';
+import { sharedCategoryCityCounts, sharedKommunSummaries } from '../../lib/sharedData';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 export const prerender = false;
@@ -790,6 +799,146 @@ const seasonLabel =
       : location.available_winter
         ? t('loc.winter')
         : t('loc.notStated');
+
+/* ---- 2027 design (website mockup: Place, PlaceNew, Event, EventCancelled, Private, Invited) ---- */
+const STAR = 'M12 2l3 6.7 7.2.8-5.4 4.9 1.5 7.2L12 18l-6.3 3.6 1.5-7.2L1.8 9.5 9 8.7z';
+const nf = (n: number, digits?: number) => formatNumber(n, lang, digits);
+const isCancelled = isEvent && Boolean(location.cancelled_at);
+const DAY_MS = 86_400_000;
+// Calendar days in Stockholm, so "Starts tomorrow" means tomorrow there, not in 24 hours.
+const stockholmDay = (ms: number) => Date.parse(`${new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Stockholm' }).format(new Date(ms))}T00:00:00Z`) / DAY_MS;
+/*
+ * The event's state in one line (mockup: "On now · 21 days left", "Starts in
+ * 7 days"). Worked out on the server, so a cached page can be a few minutes
+ * behind; the dates under it are exact.
+ */
+const eventState = (() => {
+  if (!isEvent || isCancelled || !location.starts_at) return null;
+  const now = Date.now();
+  const start = Date.parse(location.starts_at);
+  const end = location.expires_at ? Date.parse(location.expires_at) : null;
+  if (now < start) {
+    const days = stockholmDay(start) - stockholmDay(now);
+    return { live: false, line: days <= 0 ? t('v.ev.startsToday') : days === 1 ? t('v.ev.startsTomorrow') : t('v.ev.startsIn', { n: nf(days) }) };
+  }
+  if (end === null || now <= end) {
+    const left = end === null ? null : stockholmDay(end) - stockholmDay(now);
+    const tail = left === null ? null : left <= 0 ? t('v.ev.lastDay') : t(left === 1 ? 'v.ev.oneDayLeft' : 'v.ev.daysLeft', { n: nf(left) });
+    return { live: true, line: [t('v.ev.onNow'), tail].filter(Boolean).join(' · ') };
+  }
+  const ago = stockholmDay(now) - stockholmDay(end);
+  return { live: false, line: ago <= 0 ? t('v.ev.endedToday') : t(ago === 1 ? 'v.ev.endedOneDay' : 'v.ev.endedDays', { n: nf(ago) }) };
+})();
+const eventDates = isEvent ? longDateRange(location.starts_at, location.expires_at, dateLocale) : null;
+const cancelledWhen = isCancelled ? eventWhen(location.starts_at, location.expires_at, lang) : null;
+// The page stays a week after cancelling, as the app says (cancel_event).
+const removedOn = isCancelled ? longDate(new Date(Date.parse(location.cancelled_at!) + 7 * DAY_MS).toISOString(), dateLocale) : null;
+
+/*
+ * Whoever added a place may edit it for 48 hours (0199, owner 2026-12-25), as
+ * the edit page already says. The page shows how long is left (mockup:
+ * PlaceNew), and stops offering Edit once the database would revert the save.
+ */
+let editHoursLeft: number | null = null;
+if (viewerId && location.created_by === viewerId && location.kind === 'place' && !location.organisation_id) {
+  const otherwise = canSetCover || Boolean(location.is_verified && location.claimed_by === viewerId);
+  const left = 48 - (Date.now() - Date.parse(location.created_at)) / 3_600_000;
+  if (left > 0) editHoursLeft = Math.ceil(left);
+  else if (!otherwise && (await isRedesignLive(readClient).catch(() => false))) canEditThis = false;
+}
+
+/* Which reviews the visitor has liked (0207), so the heart is filled. */
+let likedReviews = new Set<string>();
+if (viewerId && reviews.length > 0) {
+  const { supabase: authed } = await session();
+  const { data: likedRows } = await authed
+    .from('review_likes')
+    .select('review_id')
+    .eq('user_id', viewerId)
+    .in('review_id', reviews.map((r) => r.id));
+  likedReviews = new Set(((likedRows ?? []) as { review_id: string }[]).map((r) => r.review_id));
+}
+
+/* "4.4 km away", only when the visitor has shared where they are (Home's ls_near). */
+const near = readNear(Astro.cookies);
+const awayKm = (() => {
+  if (!near) return null;
+  const rad = Math.PI / 180;
+  const dLat = (location.lat - near.lat) * rad;
+  const dLng = (location.lng - near.lng) * rad;
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(near.lat * rad) * Math.cos(location.lat * rad) * Math.sin(dLng / 2) ** 2;
+  return formatKm(2 * 6_371_000 * Math.asin(Math.sqrt(a)), lang);
+})();
+
+/* "More to do in Huddinge": the municipality page, from the cached list. */
+const kommun = !isPrivateEvent && location.kommun_code
+  ? ((await sharedKommunSummaries(supabase).catch(() => [])).find((k) => k.code === location.kommun_code) ?? null)
+  : null;
+const kommunHref = kommun ? `${kommunBase(lang)}/${kommun.slug}` : null;
+
+/* Phone and email, written as tappable links. */
+const phone = location.phone?.trim() || null;
+const phoneHref = phone ? `tel:${phone.replace(/[^\d+]/g, '')}` : null;
+const email = location.email?.trim() && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(location.email.trim()) ? location.email.trim() : null;
+
+/* The places under the page, as the cards on Search (mockup: "More places nearby"). */
+const nearItems: ResultItem[] = nearby.map((place) => {
+  const url = place.cover_photo_path ? mediaUrl(supabase, place.cover_photo_path) : null;
+  return {
+    id: place.id,
+    name: place.name,
+    categorySlug: place.category_slug,
+    categoryLabel: categoryName(place.category_slug, lang) ?? place.category_label ?? '',
+    image: url ? (thumbnailUrl(url) ?? url) : placeholderImageUrl(place.category_slug),
+    rating: place.avg_rating,
+    reviews: place.review_count,
+    address: place.address,
+    city: place.city,
+    distanceM: place.distance_m,
+    lat: place.result_lat ?? null,
+    lng: place.result_lng ?? null,
+  };
+});
+const nearMarks = await viewerMarks(Astro.cookies, Astro.request.headers, nearItems.map((i) => i.id));
+
+/* An event's page ends with other events, as on Home (mockup: "More events"). */
+const otherEvents: EventCardData[] = isEvent && !isPrivateEvent
+  ? (await fetchUpcomingEvents(supabase, 5).catch(() => []))
+      .filter((e) => e.id !== location.id)
+      .slice(0, 4)
+      .map((e) => {
+        const url = e.coverPhotoPath ? mediaUrl(supabase, e.coverPhotoPath) : null;
+        return {
+          id: e.id,
+          name: e.name,
+          categorySlug: e.categorySlug ?? null,
+          image: url ? (thumbnailUrl(url) ?? url) : placeholderImageUrl(e.categorySlug ?? null),
+          startsAt: e.startsAt,
+          expiresAt: e.expiresAt,
+        };
+      })
+  : [];
+
+/* The guest list split by answer (0196), for the Coming / No answer / Can't come tabs. */
+const guestRows = guests?.guests ?? [];
+const coming = guestRows.filter((g) => g.rsvp === 'coming');
+const cant = guestRows.filter((g) => g.rsvp === 'cant');
+const noAnswer = guestRows.filter((g) => !g.rsvp);
+const guestTab = (['coming', 'none', 'cant'] as const).includes(Astro.url.searchParams.get('guests') as 'coming')
+  ? (Astro.url.searchParams.get('guests') as 'coming' | 'none' | 'cant')
+  : 'coming';
+const startedOrOver = isEvent && location.starts_at ? Date.parse(location.starts_at) <= Date.now() : false;
+/* The calendar file: anyone for a public event, the host and guests for a private one. */
+const calendarHref = isEvent && !isCancelled && (!isPrivateEvent || guests) ? `/location/${location.id}/calendar.ics` : null;
+const initial = (name: string | null | undefined) => (name?.trim()?.[0] ?? '?').toUpperCase();
+const AVATAR_TINTS = ['#69316B', '#1F6F73', '#7A4B12', '#2F5D9E', '#6B2F3A', '#3F6B2F'];
+const tint = (name: string | null | undefined) => AVATAR_TINTS[[...(name ?? '')].reduce((n, c) => n + c.charCodeAt(0), 0) % AVATAR_TINTS.length];
+// relativeDate is written in capitals for the old mono labels; the new cards say it in a sentence.
+const ago = (iso: string) => {
+  const said = relativeDate(iso, lang).toLowerCase();
+  return said.charAt(0).toUpperCase() + said.slice(1);
+};
+const photoCountLabel = photos.length === 1 ? t('v.loc.onePhoto') : t('v.loc.photos', { n: nf(photos.length) });
 ---
 
 <Base
@@ -802,884 +951,889 @@ const seasonLabel =
 >
   <SiteHeader />
 
-  <main id="main">
-    {
-      categoryHref && (
-        <nav class="wrap crumbs" aria-label={t('loc.breadcrumb')}>
-          <a href={p('/categories')}>{t('nav.categories')}</a>
+  <main id="main" class="wrap pmain">
+    {/* The trail back up. A private event's is the visitor's own account. */}
+    <nav class="crumbs" aria-label={t('loc.breadcrumb')}>
+      {isPrivateEvent ? (
+        <a href={p('/account')}>{t('v.loc.profile')}</a>
+      ) : isEvent ? (
+        <>
+          <a href={p('/search')}>{t('v.nav.search')}</a>
           <span aria-hidden="true">/</span>
-          <a href={p(categoryHref)}>{category}</a>
+          <a href={`${p('/search')}?kind=activity`}>{t('v.home.events')}</a>
+        </>
+      ) : (
+        <>
+          <a href={p('/categories')}>{t('nav.categories')}</a>
+          {categoryHref && (
+            <>
+              <span aria-hidden="true">/</span>
+              <a href={p(categoryHref)}>{category}</a>
+            </>
+          )}
           {townHref && city && (
             <>
               <span aria-hidden="true">/</span>
               <a href={p(townHref)}>{city}</a>
             </>
           )}
-          <span aria-hidden="true">/</span>
-          <span aria-current="page">{location.name}</span>
-        </nav>
-      )
-    }
+        </>
+      )}
+      <span aria-hidden="true">/</span>
+      <span class="here" aria-current="page">{location.name}</span>
+    </nav>
+
     {
       photos.length > 0 ? (
         <>
-        {/*
-          Real <img> elements, not background-image: Google Images only lists
-          what is an image in the markup, so as backgrounds none of these could
-          be found there (2026-11-27). object-fit gives the same crop the
-          background did. The alt is the place's own heading, which says what
-          and where; the button keeps its "Open the photo" label, which is
-          what a screen reader announces for it.
-        */}
-        <div class={`mosaic count-${Math.min(photos.length, 4)}`}>
-          <button
-            class="shot main"
-            type="button"
-            data-open-gallery="place"
-            data-index="0"
-            aria-label={t('loc.openGallery')}
-          >
-            <img src={photos[0].url} alt={photoAlt(0)} fetchpriority="high" decoding="async" />
-          </button>
-          {photos.length === 2 && (
-            <button
-              class="shot"
-              type="button"
-              data-open-gallery="place"
-              data-index="1"
-              aria-label={t('loc.openGallery')}
-            >
-              <img src={photos[1].url} alt={photoAlt(1)} decoding="async" />
+          {/*
+            Real <img> elements, not background-image: Google Images only lists
+            what is an image in the markup (2026-11-27). The first photo, then
+            up to two beside it; the viewer pages through every one.
+          */}
+          <div class={`mosaic n${Math.min(photos.length, 3)}`}>
+            <button class="shot main" type="button" data-open-gallery="place" data-index="0" aria-label={t('loc.openGallery')}>
+              <img src={photos[0].url} alt={photoAlt(0)} fetchpriority="high" decoding="async" />
+              <span class="count">
+                <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></svg>
+                {photoCountLabel}
+              </span>
             </button>
-          )}
-          {photos.length >= 3 && (
-            <div class="mosaic-side">
-              <button
-                class="shot"
-                type="button"
-                data-open-gallery="place"
-                data-index="1"
-                aria-label={t('loc.openGallery')}
-              >
-                <img src={photos[1].url} alt={photoAlt(1)} decoding="async" />
-              </button>
-              {photos.length === 3 ? (
-                <button
-                  class="shot"
-                  type="button"
-                  data-open-gallery="place"
-                  data-index="2"
-                  aria-label={t('loc.openGallery')}
-                >
-                  <img src={photos[2].url} alt={photoAlt(2)} decoding="async" />
-                </button>
-              ) : (
-                <div class="mosaic-pair">
-                  <button
-                    class="shot"
-                    type="button"
-                    data-open-gallery="place"
-                    data-index="2"
-                    aria-label={t('loc.openGallery')}
-                  >
-                    <img src={photos[2].url} alt={photoAlt(2)} decoding="async" />
+            {photos.length >= 2 && (
+              <div class="mside">
+                {photos.slice(1, 3).map((photo, i) => (
+                  <button class="shot" type="button" data-open-gallery="place" data-index={i + 1} aria-label={t('loc.openGallery')}>
+                    <img src={photo.url} alt={photoAlt(i + 1)} decoding="async" loading="lazy" />
                   </button>
-                  <button
-                    class="shot last"
-                    type="button"
-                    data-open-gallery="place"
-                    data-index="3"
-                    aria-label={t('loc.openGallery')}
-                  >
-                    <img src={photos[3].url} alt={photoAlt(3)} decoding="async" />
-                    {photos.length > 4 && <span class="mono more">+{photos.length - 4}</span>}
-                  </button>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-
-        {/*
-          The mosaic shows four at most, but the gallery pages through every
-          one — which is the point of the "+N" badge. The full list travels as
-          JSON rather than as more markup nobody sees.
-        */}
-        <script
-          type="application/json"
-          data-gallery-set="place"
-          set:html={JSON.stringify(photos.map((photo) => photo.url))}
-        />
+                ))}
+              </div>
+            )}
+          </div>
+          <script type="application/json" data-gallery-set="place" set:html={JSON.stringify(photos.map((photo) => photo.url))} />
         </>
       ) : illustration ? (
-        /* No photo yet, but the category has an illustration: a drawing, said to
-           be one, never a photo of somewhere else. It opens no gallery and is
-           left out of the structured data — Google would read it as a picture
-           of this place. */
+        /* No photo yet: the category's drawing, said to be one, never a photo
+           of somewhere else. It opens no gallery and is left out of the
+           structured data — Google would read it as a picture of this place. */
         <div
           class="illustration"
           style={`background-color:${colour};background-image:url("${illustration}");background-position:center ${placeholderFocusY(location.category_slug)}%`}
         >
-          <span class="mono illustration-tag">{t('loc.illustration')}</span>
+          <span class="illustration-tag">{t('loc.illustration')}</span>
         </div>
       ) : (
-        /* The common case once: most places have no photo. A flat tile in the
-           category colour with the category named — never a broken image, never
-           a grey box, never a stock photo of somewhere else. */
         <div class="no-photo" style={`background:${colour}`}>
-          <span class="mono">{category ?? 'LocaStar'}</span>
+          <span>{category ?? 'Locastar'}</span>
         </div>
       )
     }
 
-    <div class="wrap body">
-      <div class="col-main">
+    <div class="split">
+      <header class="head">
         {
-          addedNotes.length > 0 && (
-            <div class="added" role="status">
-              {addedNotes.map((line) => (
-                <p>{line}</p>
-              ))}
+          (addedNotes.length > 0 || closedLine || stateNote || modError || moderated) && (
+            <div class="notes" role="status">
+              {addedNotes.map((line) => <p>{line}</p>)}
+              {closedLine && <p class="warn">{closedLine}</p>}
+              {stateNote && <p>{stateNote}</p>}
+              {modError && <p class="warn">{modError}</p>}
+              {moderated && !modError && <p>{t('loc.modDone')}</p>}
             </div>
           )
         }
-        {closedLine && <p class="closed-banner" role="status">{closedLine}</p>}
-        <header class="head">
-          <div class="badges">
-            {category && <span class="badge" style={`background:${colour}`}>{category}</span>}
-            {location.kind === 'activity' && <span class="badge outline">{t('loc.activity')}</span>}
-            {(location.available_summer || location.available_winter) && (
-              <span class="mono season">
-                {[location.available_summer && t('loc.summer'), location.available_winter && t('loc.winter')]
-                  .filter(Boolean)
-                  .join(' · ')}
-              </span>
-            )}
-            {/* Only when somebody has answered: is_free is three-valued, and
-                "not stated" is not a claim this page should make either way. */}
-            {location.is_free !== null && (
-              <span class={`mono price${location.is_free ? ' free' : ''}`}>
-                {location.is_free ? t('search.free') : t('search.paid')}
-              </span>
-            )}
-          </div>
-
-          <h1>{location.name}</h1>
-          {stateNote && <p class="state-note">{stateNote}</p>}
-
-          <div class="meta">
-            {
-              isPrivateEvent ? (
-                <span class="mono private-tag">{t('gst.privateTag')}</span>
-              ) : rating.rated ? (
-                <>
-                  <span class="mono star">★ {rating.avg}</span>
-                  <span class="soft">
-                    {rating.count} {rating.count === 1 ? 'review' : 'reviews'}
-                  </span>
-                </>
-              ) : (
-                /* Not empty stars — those read as "rated badly" rather than
-                   "nobody has been yet". */
-                <span class="mono unrated">{t('common.notRated')}</span>
-              )
-            }
-            {location.address && (
-              <>
-                <span class="rule" />
-                <span class="soft">{location.address}</span>
-              </>
-            )}
-          </div>
-        </header>
-
-        {location.description && <p class="description">{location.description}</p>}
-
-        <div class:list={['info', { owned: factCount === 4 }]} style={`--facts: ${Math.max(factCount, 1)}; --facts-phone: ${Math.min(Math.max(factCount, 1), 3)}`}>
-          {/*
-            For an event this box carries the dates, not the hours. "Opening
-            hours: varies by day" is true and useless on a festival page — the
-            one thing somebody needs is when it runs, and until now that was
-            visible on the card that linked here but nowhere on the page it led
-            to. The times by day are in their own box underneath.
-          */}
-          {isEvent ? (
-            <div class="card">
-              <span class="mono label">{t('loc.eventDates')}</span>
-              <div class="value">{longDateRange(location.starts_at, location.expires_at, dateLocale)}</div>
-              {alwaysOpen && !location.hours_not_applicable && <span class="sub">{t('loc.open247')}</span>}
-            </div>
+        <div class="chips">
+          {isPrivateEvent ? (
+            <span class="chip private">
+              <svg aria-hidden="true" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></svg>
+              {t('v.loc.privateEvent')}
+            </span>
           ) : (
-            !weekHours && (
-              <div class="card">
-                <span class="mono label">{t('loc.openingHours')}</span>
-                <div class="value">
-                  {location.hours_not_applicable ? t('loc.hoursNa') : alwaysOpen ? t('loc.open247') : t('loc.notStated')}
-                </div>
-              </div>
-            )
+            category && <span class="chip cat">{category}</span>
           )}
-          {!isPrivateEvent && (
-            <div class="card">
-              <span class="mono label">{t('loc.season')}</span>
-              <div class="value">{seasonLabel}</div>
-            </div>
-          )}
-          <div class="card">
-            <span class="mono label">{t('loc.addedBy')}</span>
-            <div class="value">
-              {location.creator_visible && location.creator_username ? location.creator_username : t('loc.someone')}
-              {location.creator_mark && <> <Seal mark={location.creator_mark} size={16} lang={lang} /></>}
-            </div>
-            <span class="sub">{longDate(location.created_at, dateLocale)}</span>
-          </div>
-          {/*
-            Its own box beside "Added by" (owner, 2026-12-18): who added a place
-            and who runs it are different facts, and the creator keeps their
-            credit after an owner is verified. When organisation accounts come,
-            this is where the organisation's name and link will go.
-          */}
-          {verifiedOwner && (
-            <div class="card owner">
-              {/* An organisation's event says who arranges it (2026-12-17). */}
-              <span class="mono label">
-                {location.organisation_slug
-                  ? location.kind === 'activity'
-                    ? t('loc.arrangedBy')
-                    : t('loc.managedBy')
-                  : t('loc.verifiedOwner')}
-              </span>
-              {/* An organisation, when one manages it, links to its own page with
-                  all its places (owner, 2026-12-18); otherwise the person whose
-                  claim was approved. */}
-              {location.organisation_slug ? (
-                <a class="value" href={p(`/org/${location.organisation_slug}`)}>✓ {location.organisation_name}</a>
-              ) : (
-                <div class="value">✓ {location.owner_username ?? t('loc.someone')}</div>
-              )}
-            </div>
-          )}
-          {/*
-            Nofollow when a person typed it rather than OpenStreetMap: a new
-            account can add a place, and a followed link from a page on a site
-            like this one is worth something to a spammer.
-          */}
-          {weekHours && (
-            <details
-              class="card hours"
-              data-hours={JSON.stringify(weekHours)}
-              data-hours-copy={JSON.stringify(hoursCopy)}
-              data-starts={isEvent ? (location.starts_at ?? '') : ''}
-              data-ends={isEvent ? (location.expires_at ?? '') : ''}
-              data-shut={closedNow ? '1' : ''}
-            >
-              <summary>
-                <span class="mono label">{t('loc.openingHours')}</span>
-                <span class="value" data-hours-status>{hoursFallback}</span>
-                <span class="sub toggle">
-                  {t('loc.allDays')} <span class="chev" aria-hidden="true">▾</span>
-                </span>
-              </summary>
-              <ul class="week">
-                {DAY_KEYS.map((day) => {
-                  const entry = weekHours[day];
-                  return (
-                    <li data-day={day} class:list={{ today: day === swedishDay }}>
-                      <span>{addCopy.days[day]}</span>
-                      <span>{entry ? `${entry.open}–${entry.close}` : t('loc.closedDay')}</span>
-                    </li>
-                  );
-                })}
-              </ul>
-            </details>
-          )}
-          {website && (
-            <a
-              class="card site"
-              data-stat="website"
-              href={website.href}
-              target="_blank"
-              rel={location.created_by ? 'ugc nofollow noopener' : 'noopener'}
-            >
-              <span class="mono label">{t('loc.website')}</span>
-              <span class="value">
-                {website.host} <span aria-hidden="true">↗</span>
-              </span>
-            </a>
-          )}
+          {isEvent && !isPrivateEvent && <span class="chip event">{t('v.loc.event')}</span>}
+          <span class="grow" />
+          {canEditThis && <a class="edit" href={p(`/location/${location.id}/edit`)}>{t('v.loc.edit')}</a>}
         </div>
-
-        <div class="hairline" />
-
-        {isPrivateEvent ? (
-        <section class="guests" id="guests">
-          {guestError && (
-            <p class="g-note bad" role="alert">
-              {guestError === 'notfound' ? t('gst.notFound') : guestError === 'refused' ? t('gst.refused') : t('gst.failed')}
+        <h1>{location.name}</h1>
+        {
+          isPrivateEvent && guests ? (
+            <p class="by">
+              <span class="mini" style={`background:${tint(guests.host?.username)}`}>{initial(guests.host?.username)}</span>
+              {guests.isHost
+                ? t('v.loc.youHost')
+                : guests.isCohost
+                  ? t('v.loc.youCohost', { name: guests.host?.username ?? t('gst.someone') })
+                  : t('v.loc.invitedYou', { name: guests.invitedBy ?? guests.host?.username ?? t('gst.someone') })}
             </p>
-          )}
-          {guestDone && !guestError && (
-            <p class="g-note ok" role="status">
-              {guestDone === 'invited' ? t('gst.doneInvited') : guestDone === 'removed' ? t('gst.doneRemoved') : guestDone === 'asked' ? t('gst.doneAsked') : t('gst.doneSaved')}
+          ) : verifiedOwner ? (
+            <p class="by">
+              <svg class="tick" aria-hidden="true" width="17" height="17" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="currentColor" /><path d="M7.5 12.5l3 3 6-6.5" fill="none" stroke="#0b090e" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></svg>
+              {location.organisation_slug ? (
+                <span>
+                  <b>{t('v.loc.verified')}</b> · {location.kind === 'activity' ? t('loc.arrangedBy') : t('loc.managedBy')}{' '}
+                  <a href={p(`/org/${location.organisation_slug}`)}>{location.organisation_name}</a>
+                </span>
+              ) : (
+                <span>
+                  <b>{t('v.loc.verified')}</b>
+                  {location.owner_username ? ` · ${location.owner_username}` : ''}
+                </span>
+              )}
             </p>
-          )}
-          {!guests ? (
-            <p class="soft">{t('gst.notYours')}</p>
-          ) : guests.isHost || guests.isCohost ? (
-            <>
-              <div class="reviews-head">
-                <h2>{t('gst.invitedCount', { count: String((guests.guests ?? []).length) })}</h2>
-              </div>
-              {guests.isCohost && <p class="soft">{t('gst.cohostingNote', { host: guests.host?.username ?? t('gst.someone') })}</p>}
-              {guests.publishAt && new Date(guests.publishAt) > new Date() && (
-                <p class="soft">{t('gst.heldNote', { date: guestDate(guests.publishAt) })}</p>
-              )}
-              <form class="invite-form" method="post" action="/api/guests">
-                <input type="hidden" name="action" value="invite" />
-                <input type="hidden" name="locationId" value={location.id} />
-                <input type="hidden" name="back" value={backHere} />
-                <label class="visually-hidden" for="invite-username">{t('gst.inviteLabel')}</label>
-                <input id="invite-username" name="username" required minlength="2" autocomplete="off" placeholder={t('gst.invitePlaceholder')} />
-                <button class="primary" type="submit">{t('gst.invite')}</button>
-              </form>
-              {(guests.guests ?? []).length === 0 ? (
-                <p class="soft">{t('gst.noneYet')}</p>
+          ) : null
+        }
+        {
+          !isPrivateEvent && !isCancelled && (
+            <a class="stars" href="#reviews">
+              {rating.rated ? (
+                <>
+                  <span class="row5" aria-label={t('v.loc.starsOf', { n: nf(location.avg_rating, 1) })}>
+                    {[1, 2, 3, 4, 5].map((n) => (
+                      <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill={location.avg_rating >= n - 0.25 ? '#E8A93B' : 'none'} stroke="#E8A93B" stroke-width="1.6"><path d={STAR} /></svg>
+                    ))}
+                  </span>
+                  <span>{t(location.review_count === 1 ? 'v.loc.ratingOne' : 'v.loc.rating', { avg: nf(location.avg_rating, 1), n: nf(location.review_count) })}</span>
+                </>
               ) : (
-                <ul class="guest-list">
-                  {(guests.guests ?? []).map((g) => (
-                    <li>
-                      <span class="g-name">
-                        {g.userId === readerId ? t('gst.you') : (g.username ?? t('gst.someone'))}
-                        {g.cohost === 'accepted' ? (
-                          <span class="g-cohost">{t('gst.cohost')}</span>
-                        ) : g.cohost === 'invited' ? (
-                          <span class="soft g-held">{t('gst.cohostAsked')}</span>
-                        ) : null}
-                        {g.invitedBy && <span class="soft g-held">{t('gst.invitedBy', { name: g.invitedBy })}</span>}
-                        {g.held && <span class="soft g-held">{t('gst.goesOut', { date: guestDate(guests.publishAt) })}</span>}
-                      </span>
-                      <span class="g-actions">
-                      {/* cohostShareId only comes to the host: choosing co-hosts is theirs alone. */}
-                      {g.cohostShareId && (
-                        <form method="post" action="/api/guests">
-                          <input type="hidden" name="action" value={g.cohost ? 'remove-cohost' : 'make-cohost'} />
-                          <input type="hidden" name="locationId" value={location.id} />
-                          <input type="hidden" name="back" value={backHere} />
-                          <input type="hidden" name="shareId" value={g.cohostShareId} />
-                          {g.cohost ? (
-                            <button class="g-make soft-btn" type="submit" data-confirm={t('gst.removeCohostConfirm', { name: g.username ?? t('gst.someone') })}>
-                              {t('gst.removeCohost')}
-                            </button>
-                          ) : (
-                            <button class="g-make" type="submit" data-confirm={t('gst.makeCohostConfirm', { name: g.username ?? t('gst.someone') })}>
-                              {t('gst.makeCohost')}
-                            </button>
-                          )}
-                        </form>
-                      )}
-                      {g.shareId && (
-                        <form method="post" action="/api/guests">
-                          <input type="hidden" name="action" value="remove" />
-                          <input type="hidden" name="shareId" value={g.shareId} />
-                          <input type="hidden" name="locationId" value={location.id} />
-                          <input type="hidden" name="back" value={backHere} />
-                          <button class="g-remove" type="submit" data-confirm={t('gst.removeConfirm', { name: g.username ?? t('gst.someone') })}>
-                            {t('gst.remove')}
-                          </button>
-                        </form>
-                      )}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
+                <>
+                  <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="var(--v-muted)" stroke-width="1.6"><path d={STAR} /></svg>
+                  <span>{t('v.home.noReviews')}</span>
+                </>
               )}
-              {/* The host's two switches are on the Edit page (owner, 2026-12-17). */}
-              {guests.isHost ? (
-                <p class="soft">{t('gst.settingsMoved')}</p>
-              ) : (
-              <form method="post" action="/api/guests">
-                <input type="hidden" name="action" value="leave" />
-                <input type="hidden" name="locationId" value={location.id} />
-                <input type="hidden" name="back" value={backHere} />
-                <button class="g-remove" type="submit" data-confirm={t('gst.leaveConfirm')}>{t('gst.leave')}</button>
-              </form>
-              )}
-            </>
-          ) : (
+            </a>
+          )
+        }
+        {
+          isCancelled ? (
             <>
-              <div class="reviews-head">
-                <h2>{t('gst.title')}</h2>
+              <div class="banner bad">
+                <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
+                <div>
+                  <b>{t('v.ev.cancelled')}</b>
+                  {cancelledWhen && <span>{t('v.ev.wasPlanned', { when: cancelledWhen })}</span>}
+                </div>
               </div>
-              {guests.myCohost === 'invited' && (
-                <div class="g-ask">
-                  <strong>{t('gst.cohostAskTitle', { name: guests.host?.username ?? t('gst.someone') })}</strong>
-                  <span class="soft">{t('gst.cohostAskBody')}</span>
-                  <div class="g-ask-actions">
-                    <form method="post" action="/api/guests">
-                      <input type="hidden" name="action" value="cohost-accept" />
-                      <input type="hidden" name="locationId" value={location.id} />
-                      <input type="hidden" name="back" value={backHere} />
-                      <button class="primary" type="submit">{t('gst.accept')}</button>
-                    </form>
-                    <form method="post" action="/api/guests">
-                      <input type="hidden" name="action" value="cohost-decline" />
-                      <input type="hidden" name="locationId" value={location.id} />
-                      <input type="hidden" name="back" value={backHere} />
-                      <button class="ghost" type="submit">{t('gst.decline')}</button>
-                    </form>
-                  </div>
+              {location.cancel_reason && (
+                <div class="card reason">
+                  <span class="small">{t('v.ev.whyCancelled')}</span>
+                  <q>{location.cancel_reason}</q>
                 </div>
               )}
-              <p>{t('gst.invitedBy', { name: guests.invitedBy ?? guests.host?.username ?? t('gst.someone') })}</p>
-              {/* Only offered when the host allows it (0173); the database refuses otherwise anyway. */}
-              {guests.guestsCanInvite && (
-                <>
-                  <p class="soft">{t('gst.youCanInvite')}</p>
-              <form class="invite-form" method="post" action="/api/guests">
-                <input type="hidden" name="action" value="invite" />
-                <input type="hidden" name="locationId" value={location.id} />
-                <input type="hidden" name="back" value={backHere} />
-                <label class="visually-hidden" for="invite-username-guest">{t('gst.inviteLabel')}</label>
-                <input id="invite-username-guest" name="username" required minlength="2" autocomplete="off" placeholder={t('gst.invitePlaceholder')} />
-                <button class="primary" type="submit">{t('gst.invite')}</button>
-              </form>
-                </>
-              )}
-              {guests.guests ? (
-                <>
-                  <p class="soft">{t('gst.hostSharesList')}</p>
-                  <ul class="guest-list">
-                    {guests.guests.map((g) => (
-                      <li>
-                        <span class="g-name">
-                          {g.userId === readerId ? t('gst.you') : (g.username ?? t('gst.someone'))}
-                          {g.cohost === 'accepted' && <span class="g-cohost">{t('gst.cohost')}</span>}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                </>
-              ) : (
-                <p class="soft">
-                  {guests.count > 1 ? t('gst.youAndOthers', { count: String(guests.count - 1) }) : t('gst.onlyYou')}
-                </p>
-              )}
-              <form method="post" action="/api/guests">
-                <input type="hidden" name="action" value="leave" />
-                <input type="hidden" name="locationId" value={location.id} />
-                <input type="hidden" name="back" value={backHere} />
-                <button class="g-remove" type="submit" data-confirm={t('gst.leaveConfirm')}>{t('gst.leave')}</button>
-              </form>
+              {removedOn && <p class="small">{t('v.ev.removedOn', { date: removedOn })}</p>}
             </>
-          )}
-        </section>
-        ) : (
-        <section class="reviews" id="reviews">
-          <div class="reviews-head">
-            <h2>{t('loc.reviews')}</h2>
-            {reviews.length > 1 && <span class="mono soft">{t('loc.mostRecent')}</span>}
-          </div>
-
-          {reviewErrorText && <p class="rev-note bad" role="alert">{reviewErrorText}</p>}
-          {!reviewErrorText && reviewDone === 'saved' && <p class="rev-note done">{t('rev.saved')}</p>}
-          {!reviewErrorText && reviewDone === 'deleted' && <p class="rev-note done">{t('rev.deleted')}</p>}
-
-          {/*
-            Writing a review. The same fields as the app's write-review screen
-            — stars required, title, text and photos optional — and the same
-            rule underneath: one review per person per place, so writing again
-            edits the first. Folded away by default so a page that is mostly
-            read is not opened by a form; it opens on its own when something
-            needs fixing.
-          */}
-          {
-            viewerId ? (
-              <details class="composer" open={reviewError ? true : undefined}>
-                <summary class="composer-toggle">{myReview ? t('rev.edit') : t('rev.write')}</summary>
-                <form class="composer-form" method="post" action="/api/review" enctype="multipart/form-data" data-review-form>
-                  <input type="hidden" name="action" value="save" />
-                  <input type="hidden" name="locationId" value={location.id} />
-                  <input type="hidden" name="back" value={backHere} />
-
-                  {location.kind === 'activity' && <p class="composer-sub">{t('rev.activityNote')}</p>}
-                  {myReview && myReview.status !== 'visible' && <p class="composer-sub">{t('rev.hiddenNote')}</p>}
-
-                  {/* Highest first in the markup so that, laid out right to
-                      left, a hovered or chosen star lights every star before
-                      it with plain sibling selectors. */}
-                  <fieldset class="stars-pick">
-                    <legend>{t('rev.rating')}</legend>
-                    <div class="stars-row">
-                      {[5, 4, 3, 2, 1].map((n) => (
-                        <>
-                          <input type="radio" name="rating" id={`rate-${n}`} value={n} checked={myReview?.rating === n} required />
-                          <label for={`rate-${n}`} title={t('rev.stars', { n })}>
-                            <span aria-hidden="true">★</span>
-                            <span class="visually-hidden">{t('rev.stars', { n })}</span>
-                          </label>
-                        </>
-                      ))}
-                    </div>
-                  </fieldset>
-
-                  <input class="field" name="title" value={myReview?.title ?? ''} placeholder={t('rev.titlePh')} aria-label={t('rev.titlePh')} />
-                  <textarea class="field" name="body" rows="5" placeholder={t('rev.bodyPh')} aria-label={t('rev.bodyPh')}>{myReview?.body ?? ''}</textarea>
-
-                  {
-                    myReviewPhotos.length > 0 && (
-                      <fieldset class="own-photos">
-                        <legend>{t('rev.yourPhotos')}</legend>
-                        <div class="own-photo-grid">
-                          {myReviewPhotos.map((photo) => (
-                            <label class="own-photo" style={`background-image:url("${photo.url}")`}>
-                              <input type="checkbox" name="removePhoto" value={photo.id} />
-                              <span>{t('rev.removePhoto')}</span>
-                            </label>
-                          ))}
-                        </div>
-                      </fieldset>
-                    )
-                  }
-
-                  <label class="composer-photos">
-                    <span>{t('rev.photos')}</span>
-                    <input type="file" name="photos" accept="image/jpeg,image/png,image/webp" multiple data-review-photos />
-                  </label>
-                  <p class="composer-sub">{t('rev.photoRights')}</p>
-
-                  <button class="cta composer-submit" type="submit" data-submitting={t('rev.submitting')}>
-                    {myReview ? t('rev.update') : t('rev.submit')}
-                  </button>
-                </form>
-
-                {
-                  myReview && (
-                    <form class="composer-delete" method="post" action="/api/review">
-                      <input type="hidden" name="action" value="delete" />
-                      <input type="hidden" name="locationId" value={location.id} />
-                      <input type="hidden" name="back" value={backHere} />
-                      <button class="mono composer-delete-btn" type="submit" data-confirm={t('rev.deleteConfirm')}>
-                        {t('rev.delete')}
-                      </button>
-                    </form>
-                  )
-                }
-              </details>
-            ) : (
-              <a class="composer-signin" href={`${p('/auth/sign-in')}?next=${encodeURIComponent(backHere + '#reviews')}`}>
-                {t('rev.signIn')} →
-              </a>
-            )
-          }
-
-          {
-            reviews.length === 0 ? (
-              <div class="empty">
-                <p class="empty-lead">{t('loc.noReviews')}</p>
-                <p class="sub">{t('loc.noReviewsSub')}</p>
+          ) : eventState ? (
+            <div class={`banner${eventState.live || !startedOrOver ? ' teal' : ''}`}>
+              <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
+              <div>
+                <b>{eventState.line}</b>
+                {eventDates && <span>{eventDates}</span>}
               </div>
-            ) : (
-              <div class="review-list">
-                {reviews.map((review) => (
-                  <article class="review">
-                    {/* The seal sits on the picture, never among the level and stars. */}
-                    <div class:list={['av-wrap', { ringed: review.author_mark }]}>
-                      <div
-                        class="avatar"
-                        style={
-                          review.author_avatar_url
-                            ? `background-image:url("${review.author_avatar_url}")`
-                            : `background:${colour}`
-                        }
-                      />
-                      {review.author_mark && <Seal mark={review.author_mark} size={20} lang={lang} corner />}
-                    </div>
-                    <div class="review-body">
-                      <div class="review-head">
-                        <span class="who">{review.author_name}</span>
-                        {review.user_id && (reviewerLevels.get(review.user_id)?.number ?? 1) > 1 && (
-                          <span class="level-tag">
-                            <span aria-hidden="true">◆</span>
-                            {ach.level[reviewerLevels.get(review.user_id)!.id]}
-                          </span>
-                        )}
-                        <span class="mono star" aria-label={`${review.rating} out of 5`}>
-                          {'★'.repeat(review.rating)}
-                          {'☆'.repeat(5 - review.rating)}
-                        </span>
-                        <span class="mono when">{relativeDate(review.created_at, lang)}</span>
-                        <a class="mono report" href={`/report?review=${review.id}&location=${location.id}`}>
-                          REPORT
-                        </a>
-                        {isModerator && (
-                          <form class="mod-inline" method="POST">
-                            <input type="hidden" name="intent" value="review" />
-                            <input type="hidden" name="reviewId" value={review.id} />
-                            <button
-                              class="mono mod-remove"
-                              type="submit"
-                              data-confirm={t('loc.modRemoveReviewConfirm')}
-                            >
-                              {t('loc.modRemoveReview')}
-                            </button>
-                          </form>
-                        )}
-                      </div>
-                      {review.title && <strong class="review-title">{review.title}</strong>}
-                      {review.body && <p class="review-text">{review.body}</p>}
-                      {replies.get(review.id) && (
-                        <div class="org-reply">
-                          <p class="mono org-reply-who">
-                            ✓ {t('loc.replyFrom', { org: replies.get(review.id)!.organisation?.name ?? location.organisation_name ?? '' })}
-                            {isModerator && (
-                              <form class="mod-inline" method="POST">
-                                <input type="hidden" name="intent" value="review-reply" />
-                                <input type="hidden" name="reviewId" value={review.id} />
-                                <button class="mono mod-remove" type="submit" data-confirm={t('loc.modRemoveReplyConfirm')}>
-                                  {t('loc.modRemoveReply')}
-                                </button>
-                              </form>
-                            )}
-                          </p>
-                          <p class="org-reply-text">{replies.get(review.id)!.body}</p>
-                        </div>
-                      )}
-                      {review.photos.length > 0 && (
-                        <div class="review-photos">
-                          {review.photos.map((url, index) => (
-                            <button
-                              class="thumb"
-                              type="button"
-                              data-open-gallery={`review-${review.id}`}
-                              data-index={index}
-                              aria-label={t('loc.openGallery')}
-                            >
-                              <img
-                                src={url}
-                                alt={t('loc.reviewPhotoAlt', { place: location.name })}
-                                loading="lazy"
-                                decoding="async"
-                              />
-                            </button>
-                          ))}
-                          <script
-                            type="application/json"
-                            data-gallery-set={`review-${review.id}`}
-                            set:html={JSON.stringify(review.photos)}
-                          />
-                        </div>
-                      )}
-                    </div>
-                  </article>
+            </div>
+          ) : editHoursLeft !== null ? (
+            <div class="banner teal">
+              <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
+              <div>
+                <b>{t(editHoursLeft === 1 ? 'v.loc.editHoursOne' : 'v.loc.editHours', { n: nf(editHoursLeft) })}</b>
+                <span>{t('v.loc.editAfter')}</span>
+              </div>
+            </div>
+          ) : null
+        }
+      </header>
+
+      <div class="sidecol">
+      <aside class="top" id="rsvp">
+        {
+          /* A guest's answer (0196), first thing on the side (mockup: Invited). */
+          isPrivateEvent && guests && !guests.isHost && !guests.isCohost && (
+            <section class="card rsvp">
+              <h3>{t('v.loc.areYouComing')}</h3>
+              <div class="two">
+                {(['coming', 'cant'] as const).map((answer) => (
+                  <form method="post" action="/api/guests">
+                    <input type="hidden" name="action" value="rsvp" />
+                    <input type="hidden" name="locationId" value={location.id} />
+                    <input type="hidden" name="back" value={backHere} />
+                    <input type="hidden" name="answer" value={guests.myRsvp === answer ? '' : answer} />
+                    <button class={`choice${guests.myRsvp === answer ? ' on' : ''}`} type="submit" disabled={startedOrOver || isCancelled} aria-pressed={guests.myRsvp === answer ? 'true' : 'false'}>
+                      {answer === 'coming' ? t('v.loc.imComing') : t('v.loc.cantCome')}
+                    </button>
+                  </form>
                 ))}
               </div>
-            )
-          }
+              <p class="small">{startedOrOver ? t('v.loc.rsvpClosed') : t('v.loc.rsvpChange')}</p>
+              {guestDone === 'rsvp' && !guestError && <p class="small ok">{t('gst.doneSaved')}</p>}
+            </section>
+          )
+        }
+        <section class="card actions">
+          {isCancelled ? (
+            <div class="btns">
+              <a class="btn ghost" href={p(`/report?location=${location.id}`)}>
+                <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4h11l-1.5 4L16 12H5" /></svg>
+                {t('v.loc.report')}
+              </a>
+              <button class="btn ghost" type="button" data-share={canonical} data-name={location.name} data-label={t('v.loc.copyLink')} data-copied={t('loc.linkCopied')} data-press-copy={t('loc.pressCopy')}>
+                {t('v.loc.copyLink')}
+              </button>
+            </div>
+          ) : (
+            <div class="btns">
+              <a class="btn primary" href={mapsHref} rel="noopener noreferrer" target="_blank" data-stat="directions">
+                <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2l10 10-10 10L2 12z" /><path d="M9 13v-2h5l-2-2M14 11l-2 2" /></svg>
+                <span class="lbl">{t('common.directions')}</span>
+              </a>
+              {!isPrivateEvent && (
+                <form method="post" action="/api/save">
+                  <input type="hidden" name="action" value="favorite" />
+                  <input type="hidden" name="locationId" value={location.id} />
+                  <input type="hidden" name="on" value={isFavourite ? '0' : '1'} />
+                  <input type="hidden" name="back" value={backHere} />
+                  <button class="btn sq" type="submit" aria-label={t('v.res.like')} aria-pressed={isFavourite ? 'true' : 'false'}>
+                    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill={isFavourite ? '#D9484E' : 'none'} stroke={isFavourite ? '#D9484E' : 'currentColor'} stroke-width="2" stroke-linejoin="round"><path d="M12 20s-7-4.4-9.3-9A5 5 0 0 1 12 6.2 5 5 0 0 1 21.3 11c-2.3 4.6-9.3 9-9.3 9z" /></svg>
+                  </button>
+                </form>
+              )}
+              {isPrivateEvent && guests && (guests.isHost || guests.isCohost || guests.guestsCanInvite) ? (
+                <a class="btn ghost grow" href="#invite" data-open-invite>
+                  <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14" /></svg>
+                  {t('v.loc.invitePeople')}
+                </a>
+              ) : (
+                <form method="post" action="/api/save">
+                  <input type="hidden" name="action" value="bucket_list" />
+                  <input type="hidden" name="locationId" value={location.id} />
+                  <input type="hidden" name="on" value={isBookmarked ? '0' : '1'} />
+                  <input type="hidden" name="back" value={backHere} />
+                  <button class="btn sq" type="submit" aria-label={t('v.home.bookmark')} aria-pressed={isBookmarked ? 'true' : 'false'}>
+                    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill={isBookmarked ? '#E8A93B' : 'none'} stroke={isBookmarked ? '#E8A93B' : 'currentColor'} stroke-width="2" stroke-linejoin="round"><path d="M6 3h12v18l-6-5-6 5z" /></svg>
+                  </button>
+                </form>
+              )}
+              <details class="more">
+                <summary class="btn sq" aria-label={t('v.loc.more')}>
+                  <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>
+                </summary>
+                <div class="menu">
+                  {!isPrivateEvent && (
+                    viewerId ? (
+                      <button type="button" data-open-dialog="dlg-list">
+                        <b>{t('loc.addToList')}</b>
+                        {inListCount > 0 && (
+                          <span>{inListCount === 1 ? t('loc.inOneList', { name: myLists.find((l) => l.has)!.name }) : t('loc.inLists', { count: inListCount })}</span>
+                        )}
+                      </button>
+                    ) : (
+                      <a href={`${p('/auth/sign-in')}?next=${encodeURIComponent(backHere)}`}>
+                        <b>{t('loc.addToList')}</b>
+                        <span>{t('loc.needAccount')}</span>
+                      </a>
+                    )
+                  )}
+                  {!isPrivateEvent && (
+                    <button type="button" data-share={canonical} data-name={location.name} data-label={t('loc.share')} data-copied={t('loc.linkCopied')} data-press-copy={t('loc.pressCopy')}>
+                      <b>{t('loc.share')}</b>
+                    </button>
+                  )}
+                  {!isPrivateEvent && !location.is_verified && (
+                    claimState === 'sent' || myClaim?.status === 'pending' ? (
+                      <span class="item">
+                        <b>{t(location.kind === 'activity' ? 'v.loc.claimEvent' : 'v.loc.claimPlace')}</b>
+                        <span>{t('claim.pending')}</span>
+                      </span>
+                    ) : (
+                      <button type="button" data-open-dialog="dlg-claim">
+                        <b>{t(location.kind === 'activity' ? 'v.loc.claimEvent' : 'v.loc.claimPlace')}</b>
+                        <span>{t('v.loc.claimSub')}</span>
+                      </button>
+                    )
+                  )}
+                  <a href={p(`/report?location=${location.id}`)}>
+                    <b>{t(location.kind === 'activity' ? 'v.loc.reportEvent' : 'v.loc.reportPlace')}</b>
+                    <span>{t('v.loc.reportSub')}</span>
+                  </a>
+                  {calendarHref && (
+                    <a href={calendarHref} download>
+                      <b>{t('v.loc.calendar')}</b>
+                    </a>
+                  )}
+                  {(isAdmin || canDeleteOwn) && (
+                    <form method="POST">
+                      <input type="hidden" name="intent" value="delete-location" />
+                      <button
+                        class="danger"
+                        type="submit"
+                        data-confirm={t(location.kind === 'activity' ? 'loc.adminDeleteEventConfirm' : 'loc.adminDeletePlaceConfirm', { name: location.name })}
+                      >
+                        <b>
+                          {canDeleteOwn
+                            ? t(location.kind === 'activity' ? 'loc.deleteOwnEvent' : 'loc.deleteOwnPlace')
+                            : t(location.kind === 'activity' ? 'loc.adminDeleteEvent' : 'loc.adminDeletePlace')}
+                        </b>
+                        <span>{t('v.loc.deleteForGood')}</span>
+                      </button>
+                    </form>
+                  )}
+                </div>
+              </details>
+            </div>
+          )}
+
+          <ul class="facts">
+            {location.address && (
+              <li>
+                <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z" /><circle cx="12" cy="9.5" r="2.5" /></svg>
+                <span>{location.address}</span>
+              </li>
+            )}
+            {kommun && kommunHref && (
+              <li>
+                <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 21V9l8-5 8 5v12M9 21v-6h6v6" /></svg>
+                <a class="teal" href={kommunHref}>{t('v.loc.moreToDo', { name: kommun.name })}</a>
+              </li>
+            )}
+            {(awayKm || location.is_free !== null) && (
+              <li>
+                <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="6.5" /><path d="M12 2v3.5M12 18.5V22M2 12h3.5M18.5 12H22" /></svg>
+                <span>
+                  {[awayKm ? t('v.loc.away', { km: awayKm }) : null, location.is_free === null ? null : location.is_free ? t('search.free') : t('search.paid')]
+                    .filter(Boolean)
+                    .join(' · ')}
+                </span>
+              </li>
+            )}
+            {!weekHours && !isEvent && (alwaysOpen || location.hours_not_applicable) && (
+              <li>
+                <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
+                <span>{location.hours_not_applicable ? t('loc.hoursNa') : t('loc.open247')}</span>
+              </li>
+            )}
+            {phone && phoneHref && (
+              <li>
+                <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2" /></svg>
+                <a class="teal" href={phoneHref} data-stat="phone">{phone}</a>
+              </li>
+            )}
+            {website && (
+              <li>
+                <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" /></svg>
+                {/* Nofollow when a person typed it rather than OpenStreetMap: a
+                    followed link from here is worth something to a spammer. */}
+                <a class="teal" href={website.href} target="_blank" rel={location.created_by ? 'ugc nofollow noopener' : 'noopener'} data-stat="website">{website.host}</a>
+              </li>
+            )}
+            {email && (
+              <li>
+                <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 7l9 6 9-6" /></svg>
+                <a class="teal" href={`mailto:${email}`}>{email}</a>
+              </li>
+            )}
+          </ul>
+
+          {calendarHref && !isCancelled && (
+            <a class="btn ghost wide" href={calendarHref} download>
+              <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></svg>
+              {t('v.loc.calendar')}
+            </a>
+          )}
+
+          {saved === 'favorite' && <p class="small ok">{t('loc.doneFavourite')}</p>}
+          {saved === 'bucket_list' && <p class="small ok">{t('loc.doneBookmark')}</p>}
+          {saved === 'add-to-list' && <p class="small ok">{t('loc.doneList')}</p>}
+          {claimState === 'sent' && <p class="small ok">{t('claim.pending')}</p>}
         </section>
+      </aside>
+      <aside class="bottom">
+        {weekHours && (
+          <section
+            class="card hours"
+            data-hours={JSON.stringify(weekHours)}
+            data-hours-copy={JSON.stringify(hoursCopy)}
+            data-starts={isEvent ? (location.starts_at ?? '') : ''}
+            data-ends={isEvent ? (location.expires_at ?? '') : ''}
+            data-shut={closedNow ? '1' : ''}
+          >
+            <h3>{t('loc.openingHours')}</h3>
+            <p class="status" data-hours-status>{hoursFallback}</p>
+            <ul class="week">
+              {DAY_KEYS.map((day) => {
+                const entry = weekHours[day];
+                return (
+                  <li data-day={day} class:list={{ today: day === swedishDay }}>
+                    <span>{addCopy.days[day]}</span>
+                    <span>{entry ? `${entry.open} – ${entry.close}` : t('loc.closedDay')}</span>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
         )}
+        {placeStats && (
+          <section class="card stats">
+            <div class="statshead">
+              <h3>{t('stats.heading')}</h3>
+              <span class="small">{t('v.loc.statsWho')}</span>
+            </div>
+            <dl>
+              <div><dd>{nf(placeStats.views)}</dd><dt>{t('stats.views')}</dt></div>
+              <div><dd>{nf(placeStats.directions)}</dd><dt>{t('stats.directions')}</dt></div>
+              <div><dd>{nf(placeStats.website_taps)}</dd><dt>{t('v.loc.statWebsite')}</dt></div>
+              <div><dd>{nf(placeStats.phone_taps)}</dd><dt>{t('v.loc.statPhone')}</dt></div>
+            </dl>
+          </section>
+        )}
+      </aside>
       </div>
 
-      <aside class="col-side">
-        <div class="panel">
-          {/*
-            The map is out for v1 — see the note on the search page. What
-            actually gets somebody here is the Directions button below, which
-            is a plain link to Google or Apple Maps: no key, no tile server,
-            no cost, and on a phone it opens the maps app directly.
-          */}
-          <p class="map-soon">{t('loc.mapSoon')}</p>
-          <div class="panel-actions">
-            <a class="cta" href={mapsHref} rel="noopener noreferrer" target="_blank" data-stat="directions">{t('common.directions')}</a>
-            <div class="secondary">
-              {!isPrivateEvent && (
-              <form method="post" action="/api/save">
-                <input type="hidden" name="action" value="favorite" />
-                <input type="hidden" name="locationId" value={location.id} />
-                <input type="hidden" name="on" value={isFavourite ? '0' : '1'} />
-                <input type="hidden" name="back" value={backHere} />
-                <button class={`ghost${isFavourite ? ' on' : ''}`} type="submit">
-                  {isFavourite ? t('loc.saved') : t('loc.save')}
-                </button>
-              </form>
-              )}
+      <div class="body">
+        {location.description && <p class="description">{location.description}</p>}
+        <p class="added">
+          {location.creator_visible && location.creator_username
+            ? location.created_by && location.created_by === viewerId
+              ? t('v.loc.addedByYou')
+              : t('v.loc.addedBy', { name: location.creator_username })
+            : t('v.loc.addedBy', { name: t('loc.someone') })}
+          {location.creator_mark && <> <Seal mark={location.creator_mark} size={15} lang={lang} /></>}
+          {' · '}
+          {longDate(location.created_at, dateLocale)}
+          {!isPrivateEvent && (location.available_summer || location.available_winter) && ` · ${seasonLabel}`}
+        </p>
+      </div>
 
-              <form method="post" action="/api/save">
-                <input type="hidden" name="action" value="bucket_list" />
-                <input type="hidden" name="locationId" value={location.id} />
-                <input type="hidden" name="on" value={isBookmarked ? '0' : '1'} />
-                <input type="hidden" name="back" value={backHere} />
-                <button class={`ghost${isBookmarked ? ' on' : ''}`} type="submit">
-                  {isBookmarked ? t('loc.bookmarked') : t('loc.bookmark')}
-                </button>
-              </form>
 
-              {!isPrivateEvent && (
-              <button
-                class="ghost"
-                type="button"
-                data-share={canonical}
-                data-name={location.name}
-                data-label={t('loc.share')}
-                data-copied={t('loc.linkCopied')}
-                data-press-copy={t('loc.pressCopy')}
-              >
-                {t('loc.share')}
-              </button>
-              )}
-            </div>
-
-            {
-              viewerId && !isPrivateEvent ? (
-                <form method="post" action="/api/save" class="to-list">
-                  <input type="hidden" name="action" value="add-to-list" />
-                  <input type="hidden" name="locationId" value={location.id} />
-                  <input type="hidden" name="back" value={backHere} />
-                  <select name="listId" aria-label={t('loc.chooseList')}>
-                    {myLists.map((l) => (
-                      <option value={l.id}>{l.has ? `✓ ${l.name}` : l.name}</option>
-                    ))}
-                    <option value="__new">{t('loc.newList')}</option>
-                  </select>
-                  <input
-                    name="newListName"
-                    placeholder={t('loc.nameNewList')}
-                    aria-label={t('loc.nameForNewList')}
-                    class="new-list"
-                  />
-                  <button class="ghost" type="submit">{t('loc.addToList')}</button>
-                </form>
-              ) : null
-            }
-
-            {
-              inListCount > 0 && (
-                <span class="note in-lists">
-                  {inListCount === 1
-                    ? t('loc.inOneList', { name: myLists.find((l) => l.has)!.name })
-                    : t('loc.inLists', { count: inListCount })}
-                </span>
-              )
-            }
-
-            {!viewerId && <span class="note">{t('loc.needAccount')}</span>}
-
-            {modError && <span class="note">{modError}</span>}
-            {moderated && !modError && <span class="note done">{t('loc.modDone')}</span>}
-            {saved === 'favorite' && <span class="note done">{t('loc.doneFavourite')}</span>}
-            {saved === 'bucket_list' && <span class="note done">{t('loc.doneBookmark')}</span>}
-            {saved === 'add-to-list' && <span class="note done">{t('loc.doneList')}</span>}
-          </div>
-        </div>
-
-        {/*
-          Where "Get the LocaStar app" used to be (owner, 2026-12-18: the app
-          is offered in enough places already). Claiming was app-only until
-          then — the website offered it only while adding a place — so the
-          owner of an existing place had no way to ask from here.
-        */}
-        {!isPrivateEvent && !location.is_verified && (
-          <div class="panel quiet claim" id="claim">
-            {claimState === 'sent' || myClaim?.status === 'pending' ? (
-              <span>{t('claim.pending')}</span>
-            ) : (
-              <details open={claimState === 'short' || claimState === 'error' ? true : undefined}>
-                <summary>
-                  {t(location.kind === 'activity' ? 'claim.askEvent' : 'claim.askPlace')}{' '}
-                  <span class="claim-open">{t('claim.open')}</span>
-                </summary>
-                {viewerId ? (
-                  <form class="claim-form" method="POST">
-                    <input type="hidden" name="intent" value="claim" />
-                    <span>{t('claim.explain', { min: String(CLAIM_MIN_WORDS) })}</span>
-                    <textarea class="field" name="notes" rows="4" required aria-label={t('claim.notesLabel')} placeholder={t('claim.notesLabel')}></textarea>
-                    {claimState === 'short' && <span class="claim-error">{t('claim.tooShort', { min: String(CLAIM_MIN_WORDS) })}</span>}
-                    {claimState === 'error' && <span class="claim-error">{t('claim.failed')}</span>}
-                    <button class="cta claim-send" type="submit">{t('claim.send')}</button>
-                  </form>
-                ) : (
-                  <a href={`${p('/auth/sign-in')}?next=${encodeURIComponent(backHere + '#claim')}`}>{t('claim.signIn')} →</a>
-                )}
-              </details>
+      <div class="rest">
+        {isPrivateEvent ? (
+          <section class="card guests" id="guests">
+            {guestError && (
+              <p class="small warn" role="alert">
+                {guestError === 'notfound' ? t('gst.notFound') : guestError === 'refused' ? t('gst.refused') : t('gst.failed')}
+              </p>
             )}
-          </div>
-        )}
-
-        {placeStats && (
-          <div class="panel quiet stats">
-            <strong>{t('stats.heading')}</strong>
-            <dl class="stats-grid">
-              <div>
-                <dt>{t('stats.views')}</dt>
-                <dd>{placeStats.views}</dd>
-                <span>{t('stats.viewsSplit', { app: String(placeStats.app_views), web: String(placeStats.web_views) })}</span>
+            {guestDone && guestDone !== 'rsvp' && !guestError && (
+              <p class="small ok" role="status">
+                {guestDone === 'invited' ? t('gst.doneInvited') : guestDone === 'removed' ? t('gst.doneRemoved') : guestDone === 'asked' ? t('gst.doneAsked') : t('gst.doneSaved')}
+              </p>
+            )}
+            <h3>{t('gst.title')}</h3>
+            {!guests ? (
+              <p class="small">{t('gst.notYours')}</p>
+            ) : (
+              <>
+                {guests.myCohost === 'invited' && (
+                  <div class="ask">
+                    <b>{t('gst.cohostAskTitle', { name: guests.host?.username ?? t('gst.someone') })}</b>
+                    <span class="small">{t('gst.cohostAskBody')}</span>
+                    <div class="two">
+                      <form method="post" action="/api/guests">
+                        <input type="hidden" name="action" value="cohost-accept" />
+                        <input type="hidden" name="locationId" value={location.id} />
+                        <input type="hidden" name="back" value={backHere} />
+                        <button class="btn primary" type="submit">{t('gst.accept')}</button>
+                      </form>
+                      <form method="post" action="/api/guests">
+                        <input type="hidden" name="action" value="cohost-decline" />
+                        <input type="hidden" name="locationId" value={location.id} />
+                        <input type="hidden" name="back" value={backHere} />
+                        <button class="btn ghost" type="submit">{t('gst.decline')}</button>
+                      </form>
+                    </div>
+                  </div>
+                )}
+                {guests.guests ? (
+                  <>
+                    <div class="tabs" role="tablist">
+                      {([['coming', coming.length, 'v.loc.tabComing'], ['none', noAnswer.length, 'v.loc.tabNone'], ['cant', cant.length, 'v.loc.tabCant']] as const).map(([key, n, label]) => (
+                        <a role="tab" aria-selected={guestTab === key ? 'true' : 'false'} href={`${backHere}?guests=${key}#guests`} data-guest-tab={key}>
+                          {t(label, { n: nf(n) })}
+                        </a>
+                      ))}
+                    </div>
+                    {(['coming', 'none', 'cant'] as const).map((key) => {
+                      const rows = key === 'coming' ? coming : key === 'cant' ? cant : noAnswer;
+                      return (
+                        <ul class="people" data-guest-panel={key} hidden={guestTab !== key}>
+                          {rows.length === 0 && (
+                            <li class="small">{key === 'coming' ? t('v.loc.nobodyYes') : key === 'none' ? t('v.loc.allAnswered') : t('v.loc.nobodyNo')}</li>
+                          )}
+                          {rows.map((g) => (
+                            <li>
+                              <span class="mini big" style={`background:${tint(g.username)}`}>{initial(g.username)}</span>
+                              <span class="who">
+                                <b>{g.userId === readerId ? t('gst.you') : (g.username ?? t('gst.someone'))}</b>
+                                {g.cohost === 'accepted' && <span class="small">{t('gst.cohost')}</span>}
+                                {g.cohost === 'invited' && <span class="small">{t('gst.cohostAsked')}</span>}
+                                {g.invitedBy && <span class="small">{t('gst.invitedBy', { name: g.invitedBy })}</span>}
+                                {g.held && <span class="small">{t('gst.goesOut', { date: guestDate(guests.publishAt) })}</span>}
+                              </span>
+                              {(g.cohostShareId || g.shareId) && (
+                                <details class="more">
+                                  <summary class="dots" aria-label={t('v.loc.more')}>
+                                    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>
+                                  </summary>
+                                  <div class="menu">
+                                    {/* cohostShareId only comes to the host: choosing co-hosts is theirs alone. */}
+                                    {g.cohostShareId && (
+                                      <form method="post" action="/api/guests">
+                                        <input type="hidden" name="action" value={g.cohost ? 'remove-cohost' : 'make-cohost'} />
+                                        <input type="hidden" name="locationId" value={location.id} />
+                                        <input type="hidden" name="back" value={backHere} />
+                                        <input type="hidden" name="shareId" value={g.cohostShareId} />
+                                        <button type="submit" data-confirm={t(g.cohost ? 'gst.removeCohostConfirm' : 'gst.makeCohostConfirm', { name: g.username ?? t('gst.someone') })}>
+                                          <b>{g.cohost ? t('gst.removeCohost') : t('gst.makeCohost')}</b>
+                                        </button>
+                                      </form>
+                                    )}
+                                    {g.shareId && (
+                                      <form method="post" action="/api/guests">
+                                        <input type="hidden" name="action" value="remove" />
+                                        <input type="hidden" name="shareId" value={g.shareId} />
+                                        <input type="hidden" name="locationId" value={location.id} />
+                                        <input type="hidden" name="back" value={backHere} />
+                                        <button class="danger" type="submit" data-confirm={t('gst.removeConfirm', { name: g.username ?? t('gst.someone') })}>
+                                          <b>{t('gst.remove')}</b>
+                                        </button>
+                                      </form>
+                                    )}
+                                  </div>
+                                </details>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      );
+                    })}
+                  </>
+                ) : (
+                  <p class="small">
+                    {t('v.loc.onlyHostSees')} {guests.count > 1 ? t('gst.youAndOthers', { count: String(guests.count - 1) }) : t('gst.onlyYou')}
+                  </p>
+                )}
+                {(guests.isHost || guests.isCohost) && (
+                  <p class="small">
+                    {t(
+                      guests.guestsSeeList
+                        ? guests.guestsCanInvite ? 'v.loc.listSeeInvite' : 'v.loc.listSeeNoInvite'
+                        : guests.guestsCanInvite ? 'v.loc.listNoSeeInvite' : 'v.loc.listNoSeeNoInvite'
+                    )}
+                  </p>
+                )}
+                {guests.isCohost && <p class="small">{t('gst.cohostingNote', { host: guests.host?.username ?? t('gst.someone') })}</p>}
+                {guests.publishAt && new Date(guests.publishAt) > new Date() && <p class="small">{t('gst.heldNote', { date: guestDate(guests.publishAt) })}</p>}
+                {(guests.isHost || guests.isCohost || guests.guestsCanInvite) && (
+                  <details class="invite" id="invite" open={guestError ? true : undefined}>
+                    <summary class="btn ghost">{t('v.loc.invitePeople')}</summary>
+                    <form class="inviteform" method="post" action="/api/guests">
+                      <input type="hidden" name="action" value="invite" />
+                      <input type="hidden" name="locationId" value={location.id} />
+                      <input type="hidden" name="back" value={backHere} />
+                      <label class="visually-hidden" for="invite-username">{t('gst.inviteLabel')}</label>
+                      <input id="invite-username" name="username" required minlength="2" autocomplete="off" placeholder={t('gst.invitePlaceholder')} />
+                      <button class="btn primary" type="submit">{t('gst.invite')}</button>
+                    </form>
+                  </details>
+                )}
+                {!guests.isHost && (
+                  <form method="post" action="/api/guests">
+                    <input type="hidden" name="action" value="leave" />
+                    <input type="hidden" name="locationId" value={location.id} />
+                    <input type="hidden" name="back" value={backHere} />
+                    <button class="linkbtn" type="submit" data-confirm={t('gst.leaveConfirm')}>{t('gst.leave')}</button>
+                  </form>
+                )}
+              </>
+            )}
+          </section>
+        ) : (
+          <section class="reviews" id="reviews">
+            {!isCancelled && (reviews.length > 0 || myReview) && (
+              <div class="rhead">
+                <h2>{t('loc.reviews')}</h2>
+                {viewerId ? (
+                  <button class="btn primary" type="button" data-open-dialog="dlg-review">
+                    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z" /></svg>
+                    {myReview ? t('rev.edit') : t('rev.write')}
+                  </button>
+                ) : (
+                  <a class="btn primary" href={`${p('/auth/sign-in')}?next=${encodeURIComponent(backHere + '#reviews')}`}>{t('rev.write')}</a>
+                )}
               </div>
-              <div><dt>{t('stats.directions')}</dt><dd>{placeStats.directions}</dd></div>
-              <div><dt>{t('stats.website')}</dt><dd>{placeStats.website_taps}</dd></div>
-              <div><dt>{t('stats.phone')}</dt><dd>{placeStats.phone_taps}</dd></div>
-            </dl>
-            <span>{t('stats.note')}</span>
-          </div>
+            )}
+            {reviewErrorText && <p class="small warn" role="alert">{reviewErrorText}</p>}
+            {!reviewErrorText && reviewDone === 'saved' && <p class="small ok">{t('rev.saved')}</p>}
+            {!reviewErrorText && reviewDone === 'deleted' && <p class="small ok">{t('rev.deleted')}</p>}
+
+            {isCancelled ? (
+              <div class="card empty">
+                <b>{t('v.ev.noReviews')}</b>
+                <span class="small">{t('v.ev.noReviewsCancelled')}</span>
+              </div>
+            ) : reviews.length === 0 && !myReview ? (
+              <div class="card empty">
+                <b>{t('v.loc.firstReview')}</b>
+                <span class="small">{t('v.loc.firstReviewSub')}</span>
+                {viewerId ? (
+                  <button class="btn primary" type="button" data-open-dialog="dlg-review">{t('rev.write')}</button>
+                ) : (
+                  <a class="btn primary" href={`${p('/auth/sign-in')}?next=${encodeURIComponent(backHere + '#reviews')}`}>{t('rev.write')}</a>
+                )}
+              </div>
+            ) : (
+              reviews.map((review) => {
+                const level = review.user_id ? reviewerLevels.get(review.user_id) : undefined;
+                const mine = Boolean(viewerId && review.user_id === viewerId);
+                const liked = likedReviews.has(review.id);
+                const reply = replies.get(review.id);
+                return (
+                  <article class="card review" id={`review-${review.id}`}>
+                    <div class="rtop">
+                      <span class="av">
+                        {review.author_avatar_url ? (
+                          <img src={review.author_avatar_url} alt="" loading="lazy" />
+                        ) : (
+                          <span class="mini big" style={`background:${tint(review.author_name)}`}>{initial(review.author_name)}</span>
+                        )}
+                        {review.author_mark && <Seal mark={review.author_mark} size={18} lang={lang} corner />}
+                      </span>
+                      <span class="who">
+                        <b>{review.author_name}</b>
+                        {level && level.number > 1 && <span class="small">{ach.level[level.id]}</span>}
+                      </span>
+                      {mine ? (
+                        <button class="dots box" type="button" data-open-dialog="dlg-review" aria-label={t('rev.edit')}>
+                          <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z" /></svg>
+                        </button>
+                      ) : (
+                        <details class="more">
+                          <summary class="dots" aria-label={t('v.loc.reviewMore')}>
+                            <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>
+                          </summary>
+                          <div class="menu">
+                            <a href={p(`/report?review=${review.id}&location=${location.id}`)}>
+                              <b>{t('v.loc.reportReview')}</b>
+                              <span>{t('v.loc.reportSub')}</span>
+                            </a>
+                            {isModerator && (
+                              <form method="POST">
+                                <input type="hidden" name="intent" value="review" />
+                                <input type="hidden" name="reviewId" value={review.id} />
+                                <button class="danger" type="submit" data-confirm={t('loc.modRemoveReviewConfirm')}><b>{t('loc.modRemoveReview')}</b></button>
+                              </form>
+                            )}
+                            {isModerator && reply && (
+                              <form method="POST">
+                                <input type="hidden" name="intent" value="review-reply" />
+                                <input type="hidden" name="reviewId" value={review.id} />
+                                <button class="danger" type="submit" data-confirm={t('loc.modRemoveReplyConfirm')}><b>{t('loc.modRemoveReply')}</b></button>
+                              </form>
+                            )}
+                          </div>
+                        </details>
+                      )}
+                    </div>
+                    <div class="rmeta">
+                      <span class="row5" aria-label={t('v.loc.starsOf', { n: String(review.rating) })}>
+                        {[1, 2, 3, 4, 5].map((n) => (
+                          <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill={review.rating >= n ? '#E8A93B' : 'none'} stroke="#E8A93B" stroke-width="1.6"><path d={STAR} /></svg>
+                        ))}
+                      </span>
+                      <span class="small">{ago(review.created_at)}</span>
+                    </div>
+                    {review.title && <b class="rtitle">{review.title}</b>}
+                    {review.body && <p class="rtext">{review.body}</p>}
+                    {review.photos.length > 0 && (
+                      <div class="rphotos">
+                        {review.photos.map((url, index) => (
+                          <button class="thumb" type="button" data-open-gallery={`review-${review.id}`} data-index={index} aria-label={t('loc.openGallery')}>
+                            <img src={url} alt={t('loc.reviewPhotoAlt', { place: location.name })} loading="lazy" decoding="async" />
+                          </button>
+                        ))}
+                        <script type="application/json" data-gallery-set={`review-${review.id}`} set:html={JSON.stringify(review.photos)} />
+                      </div>
+                    )}
+                    {mine ? (
+                      review.likeCount > 0 && (
+                        <span class="likes small">
+                          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 20s-7-4.4-9.3-9A5 5 0 0 1 12 6.2 5 5 0 0 1 21.3 11c-2.3 4.6-9.3 9-9.3 9z" /></svg>
+                          {nf(review.likeCount)}
+                        </span>
+                      )
+                    ) : (
+                      <form method="post" action="/api/review" class="likeform">
+                        <input type="hidden" name="action" value="like" />
+                        <input type="hidden" name="locationId" value={location.id} />
+                        <input type="hidden" name="reviewId" value={review.id} />
+                        <input type="hidden" name="on" value={liked ? '0' : '1'} />
+                        <input type="hidden" name="back" value={backHere} />
+                        <button class="likes" type="submit" aria-pressed={liked ? 'true' : 'false'} aria-label={t('v.loc.likeReview')}>
+                          <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill={liked ? '#D9484E' : 'none'} stroke={liked ? '#D9484E' : 'currentColor'} stroke-width="2" stroke-linejoin="round"><path d="M12 20s-7-4.4-9.3-9A5 5 0 0 1 12 6.2 5 5 0 0 1 21.3 11c-2.3 4.6-9.3 9-9.3 9z" /></svg>
+                          {review.likeCount > 0 ? nf(review.likeCount) : t('v.res.like')}
+                        </button>
+                      </form>
+                    )}
+                    {reply && (
+                      <div class="reply">
+                        <b>
+                          <svg class="tick" aria-hidden="true" width="15" height="15" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="currentColor" /><path d="M7.5 12.5l3 3 6-6.5" fill="none" stroke="#0b090e" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></svg>
+                          {t('loc.replyFrom', { org: reply.organisation?.name ?? location.organisation_name ?? '' })}
+                        </b>
+                        <p>{reply.body}</p>
+                      </div>
+                    )}
+                  </article>
+                );
+              })
+            )}
+          </section>
         )}
 
-        {canEditThis && (
-          <div class="panel quiet">
-            {editCopy.lead} <a href={p(`/location/${location.id}/edit`)}>{location.kind === 'activity' ? editCopy.titleEvent : editCopy.titlePlace}</a>
-          </div>
-        )}
-
-        {(isAdmin || canDeleteOwn) && (
-          <form class="panel quiet admin-delete" method="POST">
-            <input type="hidden" name="intent" value="delete-location" />
-            <button
-              class="admin-delete-btn"
-              type="submit"
-              data-confirm={t(location.kind === 'activity' ? 'loc.adminDeleteEventConfirm' : 'loc.adminDeletePlaceConfirm', { name: location.name })}
-            >
-              {canDeleteOwn
-                ? t(location.kind === 'activity' ? 'loc.deleteOwnEvent' : 'loc.deleteOwnPlace')
-                : t(location.kind === 'activity' ? 'loc.adminDeleteEvent' : 'loc.adminDeletePlace')}
-            </button>
-          </form>
-        )}
-
-        <div class="panel quiet">
-          {t('loc.wrong')} <a href={p(`/report?location=${location.id}`)}>{t('loc.reportIt')}</a>
-        </div>
-      </aside>
+        {
+          otherEvents.length > 0 ? (
+            <section class="more-row">
+              <div class="rhead">
+                <h2>{isCancelled ? t('v.ev.otherEvents') : t('v.ev.moreEvents')}</h2>
+                <a class="showmore" href={`${p('/search')}?kind=activity`}>{t('v.home.showMore')}</a>
+              </div>
+              <div class="evgrid">{otherEvents.map((e) => <EventCard event={e} />)}</div>
+            </section>
+          ) : (
+            nearItems.length > 0 && !isPrivateEvent && (
+              <section class="more-row">
+                <div class="rhead">
+                  <h2>{t('v.loc.moreNearby')}</h2>
+                  {categoryHref && <a class="showmore" href={p(categoryHref)}>{t('v.home.showMore')}</a>}
+                </div>
+                <div class="resgrid">
+                  {nearItems.map((item) => <ResultCard item={item} liked={nearMarks.liked.has(item.id)} saved={nearMarks.saved.has(item.id)} />)}
+                </div>
+              </section>
+            )
+          )
+        }
+      </div>
     </div>
 
+    {/* ---- dialogs: add to list, claim, write a review ---- */}
     {
-      nearby.length > 0 && (
-        <section class="wrap nearby">
-          <h2>{t('loc.nearby', { name: category ? category.toLowerCase() : t('loc.nearbyPlaces') })}</h2>
-          <div class="nearby-grid">
-            {nearby.map((place) => {
-              const placeColour = categoryColor(place.category_slug);
-              const placeRating = ratingLabel(place.avg_rating, place.review_count);
-              const cover = coverStyle(publicUrl(place.cover_photo_path), place.category_slug);
-              return (
-                <a class="near-card" href={p(`/location/${place.id}`)} style={`border-color:${placeColour}`}>
-                  {cover ? (
-                    <div class="near-photo" style={cover} />
-                  ) : (
-                    <div class="near-photo flat" style={`background:${placeColour}`}>
-                      <span class="mono">{place.category_label ?? ''}</span>
-                    </div>
-                  )}
-                  <div class="near-body">
-                    <span class="near-name">{place.name}</span>
-                    <span class="mono near-meta">
-                      {placeRating.rated ? `★ ${placeRating.avg}` : t('common.notRated')}
-                      {` · ${(place.distance_m / 1000).toFixed(1)} km`}
-                    </span>
-                  </div>
-                </a>
-              );
-            })}
+      viewerId && !isPrivateEvent && (
+        <dialog class="dlg" id="dlg-list" aria-labelledby="dlg-list-h">
+          <div class="dhead">
+            <h2 id="dlg-list-h">{t('loc.addToList')}</h2>
+            <button class="x" type="button" data-close-dialog aria-label={t('common.close')}>
+              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
+            </button>
           </div>
-        </section>
+          <form class="dform" method="post" action="/api/save">
+            <input type="hidden" name="action" value="add-to-list" />
+            <input type="hidden" name="locationId" value={location.id} />
+            <input type="hidden" name="back" value={backHere} />
+            <div class="lists">
+              {myLists.map((l, i) => (
+                <label class="pick">
+                  <input type="radio" name="listId" value={l.id} checked={i === 0} />
+                  <span>{l.has ? `✓ ${l.name}` : l.name}</span>
+                </label>
+              ))}
+              <label class="pick">
+                <input type="radio" name="listId" value="__new" checked={myLists.length === 0} />
+                <span>{t('v.loc.newList')}</span>
+              </label>
+            </div>
+            <input class="field" name="newListName" placeholder={t('loc.nameNewList')} aria-label={t('loc.nameForNewList')} />
+            <button class="btn primary" type="submit">{t('loc.addToList')}</button>
+          </form>
+        </dialog>
       )
     }
+    {
+      !isPrivateEvent && !location.is_verified && !(claimState === 'sent' || myClaim?.status === 'pending') && (
+        <dialog class="dlg" id="dlg-claim" aria-labelledby="dlg-claim-h" data-auto-open={claimState === 'short' || claimState === 'error' ? '1' : undefined}>
+          <div class="dhead">
+            <h2 id="dlg-claim-h">{t(location.kind === 'activity' ? 'v.loc.claimEvent' : 'v.loc.claimPlace')}</h2>
+            <button class="x" type="button" data-close-dialog aria-label={t('common.close')}>
+              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
+            </button>
+          </div>
+          {viewerId ? (
+            <form class="dform" method="POST" id="claim">
+              <input type="hidden" name="intent" value="claim" />
+              <p class="small">{t('claim.explain', { min: String(CLAIM_MIN_WORDS) })}</p>
+              <textarea class="field" name="notes" rows="5" required aria-label={t('claim.notesLabel')} placeholder={t('claim.notesLabel')}></textarea>
+              {claimState === 'short' && <p class="small warn">{t('claim.tooShort', { min: String(CLAIM_MIN_WORDS) })}</p>}
+              {claimState === 'error' && <p class="small warn">{t('claim.failed')}</p>}
+              <button class="btn primary" type="submit">{t('claim.send')}</button>
+            </form>
+          ) : (
+            <a class="btn primary" href={`${p('/auth/sign-in')}?next=${encodeURIComponent(backHere)}`}>{t('claim.signIn')}</a>
+          )}
+        </dialog>
+      )
+    }
+    {
+      viewerId && !isPrivateEvent && !isCancelled && (
+        <dialog class="dlg" id="dlg-review" aria-labelledby="dlg-review-h" data-auto-open={reviewError ? '1' : undefined}>
+          <div class="dhead">
+            <h2 id="dlg-review-h">{myReview ? t('rev.edit') : t('rev.write')}</h2>
+            <button class="x" type="button" data-close-dialog aria-label={t('common.close')}>
+              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
+            </button>
+          </div>
+          <form class="dform" method="post" action="/api/review" enctype="multipart/form-data" data-review-form>
+            <input type="hidden" name="action" value="save" />
+            <input type="hidden" name="locationId" value={location.id} />
+            <input type="hidden" name="back" value={backHere} />
+            {location.kind === 'activity' && <p class="small">{t('rev.activityNote')}</p>}
+            {myReview && myReview.status !== 'visible' && <p class="small">{t('rev.hiddenNote')}</p>}
+            {/* Highest first in the markup so that, laid out right to left, a
+                hovered or chosen star lights every star before it. */}
+            <fieldset class="stars-pick">
+              <legend class="visually-hidden">{t('rev.rating')}</legend>
+              <div class="stars-row">
+                {[5, 4, 3, 2, 1].map((n) => (
+                  <>
+                    <input type="radio" name="rating" id={`rate-${n}`} value={n} checked={myReview?.rating === n} required />
+                    <label for={`rate-${n}`} title={t('rev.stars', { n })}>
+                      <svg aria-hidden="true" width="34" height="34" viewBox="0 0 24 24" stroke-width="1.6"><path d={STAR} /></svg>
+                      <span class="visually-hidden">{t('rev.stars', { n })}</span>
+                    </label>
+                  </>
+                ))}
+              </div>
+            </fieldset>
+            <input class="field" name="title" value={myReview?.title ?? ''} placeholder={t('rev.titlePh')} aria-label={t('rev.titlePh')} />
+            <textarea class="field" name="body" rows="5" placeholder={t('rev.bodyPh')} aria-label={t('rev.bodyPh')}>{myReview?.body ?? ''}</textarea>
+            {myReviewPhotos.length > 0 && (
+              <fieldset class="own-photos">
+                <legend class="small">{t('rev.yourPhotos')}</legend>
+                <div class="own-grid">
+                  {myReviewPhotos.map((photo) => (
+                    <label class="own-photo" style={`background-image:url("${photo.url}")`}>
+                      <input type="checkbox" name="removePhoto" value={photo.id} />
+                      <span>{t('rev.removePhoto')}</span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            )}
+            <label class="addphoto">
+              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></svg>
+              <span>{t('rev.photos')}</span>
+              <input type="file" name="photos" accept="image/jpeg,image/png,image/webp" multiple data-review-photos />
+            </label>
+            <p class="small">{t('rev.photoRights')}</p>
+            <button class="btn primary" type="submit" data-submitting={t('rev.submitting')}>{myReview ? t('rev.update') : t('rev.submit')}</button>
+          </form>
+          {myReview && (
+            <form method="post" action="/api/review">
+              <input type="hidden" name="action" value="delete" />
+              <input type="hidden" name="locationId" value={location.id} />
+              <input type="hidden" name="back" value={backHere} />
+              <button class="linkbtn danger" type="submit" data-confirm={t('rev.deleteConfirm')}>{t('rev.delete')}</button>
+            </form>
+          )}
+        </dialog>
+      )
+    }
+
     {/*
     One overlay for every gallery on the page, filled from whichever set was
     clicked. The hidden attribute keeps it out of the accessibility tree
@@ -2140,1128 +2294,1175 @@ const seasonLabel =
   })();
 </script>
 
-<style>
-  /* ---- photo mosaic, 2fr/1fr at 420px as the mockup sets it ---- */
-  /* The mockup is a 1440px canvas — the photos stop there, they do not bleed
-     to the edge of a wide monitor. */
-  .mosaic,
-  .no-photo {
-    max-width: 1440px;
-    margin-inline: auto;
-  }
-
-  /* Amber rather than red: shut for now is not the same as gone. */
-  .closed-banner {
-    margin: 0 0 18px;
-    padding: 11px 15px;
-    border: 1px solid rgba(232, 169, 59, 0.5);
-    border-left-width: 3px;
-    border-radius: 9px;
-    font-size: 15px;
-    font-weight: 600;
-    color: var(--text);
-    background: rgba(232, 169, 59, 0.1);
-  }
-
+<script is:inline>
   /*
-   * The mosaic adapts to how many photos there actually are.
-   *
-   * The mockup draws four. 985 of 998 places have none, and of those that do
-   * most have one or two — laying every case out as a four-photo grid left a
-   * black hole where the missing pictures would have been.
+   * The 2027 page's small parts: dialogs (add to list, claim, write a review)
+   * open from any [data-open-dialog] and open by themselves when the server
+   * sends one back with an error in it; a ⋯ menu closes when you click
+   * elsewhere or open another; the guest tabs switch in place, with the
+   * ?guests= link underneath for when the script has not run.
    */
-  .mosaic {
-    display: grid;
-    gap: 6px;
-    height: 420px;
-    padding: 6px;
-  }
+  (function () {
+    document.addEventListener('click', function (event) {
+      var opener = event.target.closest('[data-open-dialog]');
+      if (opener) {
+        var dlg = document.getElementById(opener.getAttribute('data-open-dialog'));
+        if (dlg && dlg.showModal) {
+          event.preventDefault();
+          var menu = opener.closest('details.more');
+          if (menu) menu.open = false;
+          dlg.showModal();
+        }
+        return;
+      }
+      if (event.target.closest('[data-close-dialog]')) {
+        var open = event.target.closest('dialog');
+        if (open) open.close();
+        return;
+      }
+      if (event.target.tagName === 'DIALOG') event.target.close();
+      document.querySelectorAll('details.more[open]').forEach(function (d) {
+        if (!d.contains(event.target)) d.open = false;
+      });
+      var tab = event.target.closest('[data-guest-tab]');
+      if (tab) {
+        event.preventDefault();
+        var key = tab.getAttribute('data-guest-tab');
+        document.querySelectorAll('[data-guest-tab]').forEach(function (a) {
+          a.setAttribute('aria-selected', a === tab ? 'true' : 'false');
+        });
+        document.querySelectorAll('[data-guest-panel]').forEach(function (ul) {
+          ul.hidden = ul.getAttribute('data-guest-panel') !== key;
+        });
+      }
+      var invite = event.target.closest('[data-open-invite]');
+      if (invite) {
+        var box = document.getElementById('invite');
+        if (box) box.open = true;
+      }
+    });
+    document.querySelectorAll('dialog[data-auto-open]').forEach(function (d) {
+      if (d.showModal) d.showModal();
+    });
+  })();
+</script>
 
-  .mosaic.count-1 {
-    grid-template-columns: 1fr;
-  }
-
-  .mosaic.count-2 {
-    grid-template-columns: 1fr 1fr;
-  }
-
-  .mosaic.count-3,
-  .mosaic.count-4 {
-    grid-template-columns: 2fr 1fr;
-  }
-
-  .mosaic-side {
-    display: grid;
-    grid-template-rows: 1fr 1fr;
-    gap: 6px;
-  }
-
-  .mosaic-pair {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 6px;
-  }
-
-  .shot {
-    background-size: cover;
-    background-position: center;
-    background-repeat: no-repeat;
-    background-color: var(--surface);
-  }
-
-  .shot.last {
+<style>
+  /* 2027 design (website mockup: Place, PlaceNew, Event, EventCancelled, Private, Invited). */
+  .pmain {
+    width: 100%;
+    max-width: 1440px;
+    margin: 0 auto;
+    box-sizing: border-box;
+    padding: 32px 64px 72px;
     display: flex;
-    align-items: center;
-    justify-content: center;
+    flex-direction: column;
+    gap: 28px;
+  }
+  .crumbs {
+    font-size: 14px;
+    line-height: 20px;
+    color: var(--v-muted);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .crumbs a {
+    color: var(--v-muted) !important;
+    text-decoration: none;
+  }
+  .crumbs a:hover {
+    color: var(--v-text) !important;
+  }
+  .crumbs .here {
+    color: var(--v-text);
   }
 
-  /* The photo fills its tile and crops like the background-image it replaced.
-     The tile clips it, so the rounded corners still apply. */
-  .shot,
-  .thumb {
-    position: relative;
+  /* ---- photos ---- */
+  .mosaic {
+    height: 420px;
+    display: grid;
+    grid-template-columns: minmax(0, 2.1fr) minmax(0, 1fr);
+    gap: 6px;
+    border-radius: 18px;
     overflow: hidden;
   }
-
-  .shot > img,
-  .thumb > img {
+  .mosaic.n1 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mside {
+    display: grid;
+    grid-auto-rows: minmax(0, 1fr);
+    gap: 6px;
+  }
+  .shot {
+    position: relative;
+    display: block;
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    border: 0;
+    background: var(--v-field);
+    cursor: zoom-in;
+    overflow: hidden;
+  }
+  .shot img {
     position: absolute;
     inset: 0;
     width: 100%;
     height: 100%;
     object-fit: cover;
-    object-position: center;
     display: block;
   }
-
-  /* Positioned, or the absolutely placed photo paints over the "+N". */
-  .more {
-    position: relative;
-    z-index: 1;
-    font-size: 15px;
-    letter-spacing: 0.1em;
-    color: var(--text);
-    background: rgba(7, 16, 15, 0.66);
-    padding: 8px 12px;
-    border-radius: 6px;
-  }
-
-  .illustration {
-    position: relative;
-    max-width: 1440px;
-    height: 420px;
-    margin-inline: auto;
-    background-size: cover;
-    /* background-position is inline: each drawing's subject sits at its own height. */
-    background-repeat: no-repeat;
-  }
-
-  .illustration-tag {
+  .count {
     position: absolute;
-    right: var(--gutter);
-    bottom: 16px;
-    font-size: 10px;
-    letter-spacing: 0.14em;
-    color: #fff;
-    background: rgba(7, 16, 15, 0.62);
-    padding: 6px 10px;
-    border-radius: 999px;
+    right: 14px;
+    bottom: 14px;
+    padding: 6px 12px;
+    border-radius: 10px;
+    background: rgba(10, 12, 16, 0.7);
+    color: #ffffff;
+    font-size: 14px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    gap: 8px;
   }
-
+  .illustration,
   .no-photo {
-    height: 260px;
+    position: relative;
+    height: 320px;
+    border-radius: 18px;
+    background-size: cover;
+    background-repeat: no-repeat;
     display: flex;
     align-items: flex-end;
-    padding: 24px var(--gutter);
+    justify-content: flex-end;
+  }
+  .illustration-tag,
+  .no-photo span {
+    margin: 14px;
+    padding: 6px 12px;
+    border-radius: 10px;
+    background: rgba(10, 12, 16, 0.7);
+    color: #ffffff;
+    font-size: 13px;
+    font-weight: 600;
   }
 
-  .no-photo .mono {
-    font-size: 12px;
-    letter-spacing: 0.16em;
-    color: rgba(255, 255, 255, 0.85);
-  }
-
-  /* ---- body ---- */
-  .body {
+  /* ---- the two columns. On a phone the side card comes right under the
+     heading, then the text, the hours and the reviews, as in the mockup. ---- */
+  .split {
     display: grid;
-    grid-template-columns: 1fr 400px;
-    gap: 56px;
-    padding-top: 44px;
+    grid-template-columns: minmax(0, 1fr) 400px;
+    grid-template-areas:
+      'head side'
+      'body side'
+      'rest side';
+    grid-template-rows: auto auto 1fr;
+    column-gap: 40px;
+    row-gap: 22px;
+    align-items: start;
   }
-
-  .col-main {
+  .sidecol {
+    grid-area: side;
+    position: sticky;
+    top: 88px;
     display: flex;
     flex-direction: column;
-    gap: 34px;
+    gap: 16px;
     min-width: 0;
   }
+  .head { grid-area: head; }
+  .top { grid-area: top; }
+  .body { grid-area: body; }
+  .bottom { grid-area: bottom; }
+  .rest { grid-area: rest; }
+  .top,
+  .bottom,
+  .body,
+  .rest {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-width: 0;
+  }
+  .card {
+    box-sizing: border-box;
+    padding: 20px;
+    border-radius: 18px;
+    background: var(--v-field);
+  }
+  .small {
+    margin: 0;
+    font-size: 14px;
+    line-height: 20px;
+    color: var(--v-muted);
+  }
+  .small.ok {
+    color: var(--v-teal);
+  }
+  .small.warn,
+  .warn {
+    color: #f58e92;
+  }
+  .grow {
+    flex: 1;
+  }
 
+  /* ---- heading ---- */
   .head {
     display: flex;
     flex-direction: column;
-    gap: 14px;
-  }
-
-  .badges {
-    display: flex;
-    align-items: center;
     gap: 10px;
-    flex-wrap: wrap;
   }
-
-  /* The badge always carries the category name — colour is never the only
-     signal, which is what keeps it accessible. */
-  .badge {
-    font-family: var(--font-mono);
-    font-weight: 500;
-    font-size: 9.5px;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    padding: 6px 10px;
-    border-radius: 5px;
-    color: #fff;
+  .notes {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 12px 16px;
+    border-radius: 14px;
+    border: 1px solid var(--v-line);
   }
-
-  .badge.outline {
-    background: transparent;
-    border: 1px solid rgba(var(--ink-rgb), 0.2);
-    color: var(--text-70);
+  .notes p {
+    margin: 0;
+    font-size: 14px;
+    line-height: 20px;
   }
-
-  .season {
-    font-size: 12px;
-    letter-spacing: 0.08em;
-    color: var(--text-42);
-  }
-
-  /* Outlined, not filled: the category badge beside it is the loud one, and a
-     second solid chip would compete with it for the same glance. Free takes
-     the accent colour because it is the answer people look for. */
-  .price {
-    font-size: 11px;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    padding: 4px 9px;
-    border-radius: 999px;
-    border: 1px solid var(--border);
-    color: var(--text-70);
-  }
-
-  .price.free {
-    border-color: var(--accent);
-    color: var(--accent);
-  }
-
-  h1 {
-    font-size: clamp(34px, 5vw, 60px);
-    line-height: 1.02;
-    letter-spacing: -0.035em;
-  }
-
-  .meta {
+  .chips {
     display: flex;
     align-items: center;
-    gap: 18px;
-    flex-wrap: wrap;
+    gap: 8px;
+    min-height: 32px;
   }
-
-  .star {
-    font-size: 17px;
-    letter-spacing: 0.02em;
-    color: var(--accent);
+  .chip {
+    padding: 4px 12px;
+    border-radius: 10px;
+    font-size: 14px;
+    line-height: 20px;
+    font-weight: 600;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
   }
-
-  .unrated {
-    font-size: 11.5px;
-    letter-spacing: 0.14em;
-    color: var(--text-42);
+  .chip.cat {
+    background: color-mix(in srgb, var(--v-teal) 18%, transparent);
+    color: var(--v-teal);
   }
-
-  .soft {
-    font-size: 15px;
-    color: var(--text-55);
+  .chip.event {
+    background: color-mix(in srgb, var(--v-gold) 22%, transparent);
+    color: var(--v-gold);
   }
-
-  .rule {
-    width: 1px;
-    height: 15px;
-    background: rgba(var(--ink-rgb), 0.18);
+  .chip.private {
+    background: color-mix(in srgb, #b25bb5 26%, transparent);
+    color: #e3a7e5;
   }
-
-  .description {
-    font-size: 19px;
-    line-height: 1.65;
-    color: var(--text-70);
-    margin: 0;
-    max-width: 640px;
-    text-wrap: pretty;
+  :global([data-theme='light']) .chip.private {
+    color: #7a2f7d;
   }
-
-  /* --facts is the number of one-fact cards, set on the element. */
-  .info {
-    display: grid;
-    grid-template-columns: repeat(var(--facts, 3), 1fr);
-    gap: 16px;
-  }
-
-  .card {
-    background: var(--surface);
-    border: 1px solid var(--hairline);
-    border-radius: 11px;
-    padding: 18px;
-  }
-
-  .label {
-    font-size: 9.5px;
-    letter-spacing: 0.16em;
-    color: var(--text-42);
-  }
-
-  .value {
-    font-size: 16px;
-    line-height: 1.4;
-    margin-top: 10px;
-  }
-
-  .sub {
-    font-size: 12.5px;
-    color: var(--text-55);
-  }
-
-  /*
-   * The whole width, under the three cards rather than a fourth beside them:
-   * the row is three columns at every size, so a fourth card sat on a line of
-   * its own a third wide. One line — label, then the domain.
-   */
-  .card.site {
-    grid-column: 1 / -1;
+  .edit {
+    height: 40px;
     display: flex;
-    align-items: baseline;
-    gap: 14px;
+    align-items: center;
+    color: var(--v-teal) !important;
+    text-decoration: none;
+    font-size: 15px;
+    font-weight: 600;
+  }
+  h1 {
+    margin: 0;
+    font-size: 32px;
+    line-height: 39px;
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    overflow-wrap: anywhere;
+  }
+  .by {
+    margin: 0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 15px;
+    line-height: 21px;
+  }
+  .by b {
+    color: var(--v-teal);
+    font-weight: 600;
+  }
+  .by a {
+    color: var(--v-text) !important;
+  }
+  .tick {
+    flex: none;
+    color: var(--v-teal);
+  }
+  .stars {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 15px;
+    color: var(--v-muted) !important;
+    text-decoration: none;
+  }
+  .row5 {
+    display: inline-flex;
+    gap: 1px;
+  }
+  .mini {
+    flex: none;
+    width: 22px;
+    height: 22px;
+    border-radius: 7px;
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .mini.big {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    font-size: 18px;
+  }
+
+  /* ---- the side card ---- */
+  .btns {
+    display: flex;
+    gap: 8px;
+  }
+  .btns form {
+    display: flex;
+  }
+  .btn {
+    box-sizing: border-box;
+    height: 48px;
+    padding: 0 18px;
+    border: 1px solid var(--v-line2);
+    border-radius: 12px;
+    background: transparent;
+    color: var(--v-text) !important;
+    text-decoration: none;
+    font: inherit;
+    font-size: 15px;
+    font-weight: 600;
+    white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    cursor: pointer;
+  }
+  .btn.primary {
+    flex: 1;
+    border-color: transparent;
+    background: #14747a;
+    color: #ffffff !important;
+  }
+  .rhead .btn.primary,
+  .empty .btn.primary,
+  .dform .btn.primary {
+    flex: none;
+  }
+  .btn.sq {
+    flex: none;
+    width: 50px;
+    padding: 0;
+  }
+  .btn.primary {
     min-width: 0;
   }
-
-  .card.site .value {
-    margin-top: 0;
+  .lbl {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .btn.ghost {
+    flex: 1;
+  }
+  .btn.wide {
+    width: 100%;
+    margin-top: 6px;
+  }
+  .btn:hover {
+    border-color: var(--v-muted);
+  }
+  .btn[disabled] {
+    opacity: 0.5;
+    cursor: default;
+  }
+  details.more {
+    position: relative;
+  }
+  details.more > summary {
+    list-style: none;
+  }
+  details.more > summary::-webkit-details-marker {
+    display: none;
+  }
+  .menu {
+    position: absolute;
+    right: 0;
+    top: calc(100% + 8px);
+    z-index: 30;
+    width: 290px;
+    box-sizing: border-box;
+    padding: 6px;
+    border: 1px solid var(--v-line);
+    border-radius: 14px;
+    background: var(--v-panel);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+    display: flex;
+    flex-direction: column;
+  }
+  .menu form {
+    margin: 0;
+  }
+  .menu a,
+  .menu button,
+  .menu .item {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 48px;
+    padding: 8px 12px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--v-text) !important;
+    text-decoration: none;
+    text-align: left;
+    font: inherit;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 2px;
+    cursor: pointer;
+  }
+  .menu .item {
+    cursor: default;
+  }
+  .menu a:hover,
+  .menu button:hover {
+    background: var(--v-chip);
+  }
+  .menu b {
+    font-size: 15px;
+    font-weight: 600;
+  }
+  .menu span {
+    font-size: 13px;
+    color: var(--v-muted);
+  }
+  .menu .danger b {
+    color: #f58e92;
+  }
+  .facts {
+    list-style: none;
+    margin: 16px 0 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .facts li {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    font-size: 15px;
+    line-height: 21px;
+    min-width: 0;
+  }
+  .facts svg {
+    flex: none;
+    margin-top: 1px;
+    color: var(--v-muted);
+  }
+  .facts span,
+  .facts a {
     min-width: 0;
     overflow-wrap: anywhere;
   }
-
-  .card.site:hover {
-    border-color: var(--accent);
+  .teal {
+    color: var(--v-teal) !important;
+    text-decoration: none;
+    font-weight: 500;
   }
-
-  /* The week of opening hours: one line, opening to the seven days. */
-  .card.hours {
-    grid-column: 1 / -1;
-    padding: 0;
+  .teal:hover {
+    text-decoration: underline;
   }
-
-  .card.hours summary {
+  .card .small.ok,
+  .card .small.warn {
+    margin-top: 10px;
+  }
+  .rsvp {
     display: flex;
-    flex-wrap: wrap;
-    align-items: baseline;
-    gap: 6px 14px;
-    padding: 18px;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .rsvp h3,
+  .hours h3,
+  .stats h3,
+  .guests h3 {
+    margin: 0;
+    font-size: 17px;
+    line-height: 23px;
+    font-weight: 700;
+  }
+  .two {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .two form {
+    display: flex;
+  }
+  .choice {
+    flex: 1;
+    height: 44px;
+    border: 1px solid var(--v-line2);
+    border-radius: 12px;
+    background: var(--v-bg);
+    color: var(--v-text);
+    font: inherit;
+    font-size: 15px;
+    font-weight: 600;
     cursor: pointer;
-    list-style: none;
+  }
+  .choice.on {
+    border-color: transparent;
+    background: #14747a;
+    color: #ffffff;
   }
 
-  .card.hours summary::-webkit-details-marker {
+  /* ---- hours and numbers ---- */
+  .hours {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .status {
+    margin: 0;
+    font-size: 14px;
+    color: var(--v-teal);
+  }
+  .status:empty {
     display: none;
   }
-
-  .card.hours summary:hover .toggle {
-    color: var(--accent);
-  }
-
-  .card.hours .value {
-    margin-top: 0;
-  }
-
-  .card.hours .value:empty {
-    display: none;
-  }
-
-  .card.hours .toggle {
-    margin-left: auto;
-  }
-
-  .card.hours .chev {
-    display: inline-block;
-    transition: transform 0.15s;
-  }
-
-  .card.hours[open] .chev {
-    transform: rotate(180deg);
-  }
-
   .week {
     list-style: none;
     margin: 0;
-    padding: 0 18px 16px;
-    display: grid;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
     gap: 6px;
-    max-width: 340px;
   }
-
   .week li {
     display: flex;
     justify-content: space-between;
-    gap: 16px;
-    font-size: 14px;
-    color: var(--text-55);
+    gap: 12px;
+    font-size: 15px;
+    line-height: 21px;
+    color: var(--v-muted);
   }
-
   .week li.today {
-    color: var(--text);
-    font-weight: 600;
+    color: var(--v-text);
+    font-weight: 700;
   }
-
-  /* The organisation that manages the place, as a link to its page. */
-  .card.owner a.value {
-    display: block;
-    color: var(--accent);
-    font-weight: 500;
-  }
-
-  .hairline {
-    height: 1px;
-    background: var(--hairline);
-  }
-
-  /* Why a page only its viewer can see is not public. */
-  .state-note {
-    margin: 6px 0 0;
-    display: inline-block;
-    padding: 6px 12px;
-    border-radius: 999px;
-    border: 1px solid rgba(232, 169, 59, 0.45);
-    background: rgba(232, 169, 59, 0.12);
-    color: #c98b1d;
-    font-size: 13.5px;
-    font-weight: 500;
-  }
-
-  /* ---- admin: delete the place ---- */
-  .admin-delete {
-    border-color: rgba(224, 82, 82, 0.35);
-  }
-
-  .admin-delete-btn {
-    background: none;
-    border: 0;
-    padding: 0;
-    cursor: pointer;
-    font-family: inherit;
-    font-size: 14px;
-    font-weight: 600;
-    color: #e05252;
-  }
-
-  .admin-delete-btn:hover {
-    text-decoration: underline;
-  }
-
-  /* ---- writing a review ---- */
-  .rev-note {
-    margin: 0;
-    font-size: 14px;
-    line-height: 1.5;
-    padding: 10px 14px;
-    border-radius: 9px;
-    border: 1px solid var(--hairline);
-  }
-
-  .rev-note.done {
-    color: var(--ok);
-  }
-
-  .rev-note.bad {
-    color: #e05252;
-    border-color: rgba(224, 82, 82, 0.4);
-  }
-
-  .composer {
-    border: 1px solid var(--hairline);
-    border-radius: 11px;
-    background: var(--surface);
-  }
-
-  .composer-toggle {
-    cursor: pointer;
-    padding: 14px 18px;
-    font-weight: 600;
-    font-size: 15px;
-    color: var(--accent);
-  }
-
-  .composer[open] .composer-toggle {
-    border-bottom: 1px solid var(--hairline);
-  }
-
-  .composer-form {
+  .statshead {
     display: flex;
-    flex-direction: column;
-    gap: 14px;
-    padding: 18px;
-  }
-
-  .composer-sub {
-    margin: 0;
-    font-size: 13px;
-    line-height: 1.5;
-    color: var(--text-55);
-  }
-
-  .stars-pick {
-    border: 0;
-    margin: 0;
-    padding: 0;
-  }
-
-  .stars-pick legend {
-    font-size: 13px;
-    font-weight: 600;
-    margin-bottom: 6px;
-  }
-
-  .stars-row {
-    display: inline-flex;
-    flex-direction: row-reverse;
-    gap: 4px;
-  }
-
-  .stars-row input {
-    position: absolute;
-    opacity: 0;
-    width: 1px;
-    height: 1px;
-  }
-
-  .stars-row label {
-    cursor: pointer;
-    font-size: 32px;
-    line-height: 1;
-    color: rgba(var(--ink-rgb), 0.22);
-    transition: color 0.1s;
-  }
-
-  /* Row-reversed, so "after" in the markup is "before" on screen. */
-  .stars-row label:hover,
-  .stars-row label:hover ~ label,
-  .stars-row input:checked ~ label {
-    color: #e8a93b;
-  }
-
-  .stars-row input:focus-visible + label {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
-    border-radius: 4px;
-  }
-
-  .field {
-    background: var(--surface-alt);
-    border: 1px solid rgba(var(--ink-rgb), 0.22);
-    border-radius: 8px;
-    color: var(--text);
-    font-family: inherit;
-    font-size: 15px;
-    padding: 11px 12px;
-    width: 100%;
-    box-sizing: border-box;
-  }
-
-  textarea.field {
-    resize: vertical;
-    line-height: 1.55;
-  }
-
-  .own-photos {
-    border: 0;
-    margin: 0;
-    padding: 0;
-  }
-
-  .own-photos legend {
-    font-size: 13px;
-    font-weight: 600;
-    margin-bottom: 6px;
-  }
-
-  .own-photo-grid {
-    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
     flex-wrap: wrap;
+  }
+  .statshead .small {
+    font-size: 13px;
+  }
+  .stats dl {
+    margin: 14px 0 0;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 8px;
   }
-
-  .own-photo {
-    width: 96px;
-    height: 72px;
-    border-radius: 6px;
-    background-size: cover;
-    background-position: center;
+  .stats dl div {
     display: flex;
-    align-items: flex-end;
-    cursor: pointer;
-    overflow: hidden;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .stats dd {
+    margin: 0;
+    font-size: 24px;
+    line-height: 30px;
+    font-weight: 700;
+  }
+  .stats dt {
+    font-size: 13px;
+    color: var(--v-muted);
   }
 
-  .own-photo span {
-    flex: 1;
+  /* ---- text and banners ---- */
+  .banner {
     display: flex;
-    align-items: center;
-    gap: 5px;
-    padding: 4px 6px;
-    font-size: 11.5px;
-    color: #fff;
-    background: rgba(0, 0, 0, 0.55);
+    align-items: flex-start;
+    gap: 12px;
+    padding: 14px 16px;
+    border-radius: 14px;
+    border: 1px solid var(--v-line);
   }
-
-  .own-photo:has(input:checked) {
-    outline: 2px solid #e05252;
-    opacity: 0.6;
+  .banner div {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 14px;
+    line-height: 20px;
   }
-
-  .composer-photos {
+  .banner b {
+    font-size: 15px;
+  }
+  .banner.teal {
+    border-color: color-mix(in srgb, var(--v-teal) 55%, transparent);
+    background: color-mix(in srgb, var(--v-teal) 12%, transparent);
+  }
+  .banner.teal svg,
+  .banner.teal span {
+    color: var(--v-teal);
+  }
+  .banner.bad {
+    border-color: color-mix(in srgb, #f58e92 55%, transparent);
+    background: color-mix(in srgb, #d9484e 12%, transparent);
+  }
+  .banner.bad svg,
+  .banner.bad span {
+    color: #f58e92;
+  }
+  .reason {
     display: flex;
     flex-direction: column;
     gap: 6px;
-    font-size: 13px;
+  }
+  .reason q {
+    font-size: 16px;
+    line-height: 23px;
     font-weight: 600;
   }
-
-  .composer-photos input {
-    font-weight: 400;
-    font-size: 13.5px;
+  .description {
+    margin: 0;
+    font-size: 17px;
+    line-height: 26px;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
+  }
+  .added {
+    margin: 0;
+    font-size: 14px;
+    line-height: 20px;
+    color: var(--v-muted);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 4px;
   }
 
-  .composer-submit {
-    border: 0;
-    cursor: pointer;
-    font-family: inherit;
+  /* ---- guests ---- */
+  .guests {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
   }
-
-  .composer-submit:disabled {
-    opacity: 0.6;
-    cursor: default;
+  .ask {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 14px;
+    border-radius: 14px;
+    background: var(--v-chip);
   }
-
-  .composer-delete {
-    padding: 0 18px 16px;
+  .tabs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    padding: 4px;
+    border-radius: 14px;
+    background: var(--v-bg);
   }
-
-  .composer-delete-btn {
-    background: none;
-    border: 0;
+  .tabs a {
+    min-height: 40px;
+    border-radius: 10px;
+    color: var(--v-muted) !important;
+    text-decoration: none;
+    font-size: 14px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+  }
+  .tabs a[aria-selected='true'] {
+    background: var(--v-text);
+    color: var(--v-bg) !important;
+  }
+  .people {
+    list-style: none;
+    margin: 0;
     padding: 0;
-    cursor: pointer;
-    font-size: 11px;
-    letter-spacing: 0.1em;
-    color: var(--text-42);
+    display: flex;
+    flex-direction: column;
   }
-
-  .composer-delete-btn:hover {
-    color: #e05252;
+  .people[hidden] {
+    display: none;
   }
-
-  .composer-signin {
+  .people li {
+    min-height: 58px;
+    border-top: 1px solid var(--v-line5);
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .people li:first-child {
+    border-top: 0;
+  }
+  .who {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  .who b {
+    font-size: 16px;
     font-weight: 600;
-    font-size: 15px;
-    color: var(--accent);
+  }
+  .who .small {
+    font-size: 13px;
+  }
+  .dots {
+    width: 44px;
+    height: 44px;
+    border: 0;
+    border-radius: 12px;
+    background: transparent;
+    color: var(--v-muted);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+  }
+  .dots.box {
+    border: 1px solid var(--v-line2);
+    color: var(--v-text);
+  }
+  .invite > summary {
+    list-style: none;
+    width: fit-content;
+  }
+  .invite > summary::-webkit-details-marker {
+    display: none;
+  }
+  .inviteform {
+    margin-top: 10px;
+    display: flex;
+    gap: 8px;
+  }
+  .inviteform input,
+  .field {
+    box-sizing: border-box;
+    min-width: 0;
+    height: 48px;
+    padding: 0 14px;
+    border: 1px solid var(--v-line2);
+    border-radius: 12px;
+    background: var(--v-bg);
+    color: var(--v-text);
+    font: inherit;
+    font-size: 16px;
+  }
+  .inviteform input {
+    flex: 1;
+  }
+  textarea.field {
+    height: auto;
+    padding: 12px 14px;
+    resize: vertical;
+  }
+  .linkbtn {
+    align-self: flex-start;
+    padding: 0;
+    min-height: 44px;
+    border: 0;
+    background: none;
+    color: var(--v-muted);
+    font: inherit;
+    font-size: 14px;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+  .linkbtn.danger {
+    color: #f58e92;
   }
 
   /* ---- reviews ---- */
   .reviews {
     display: flex;
     flex-direction: column;
-    gap: 20px;
-  }
-
-  .reviews-head {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
-  }
-
-  .reviews-head h2 {
-    font-size: 26px;
-  }
-
-  /* ---- a private event's guest list, where the reviews would be ---- */
-  .private-tag {
-    font-size: 11px;
-    letter-spacing: 0.12em;
-    color: #4c8fe8;
-  }
-
-  .guests {
-    display: flex;
-    flex-direction: column;
     gap: 14px;
   }
-
-  .guests p {
-    margin: 0;
-  }
-
-  .g-note {
-    font-size: 14px;
-  }
-
-  .g-note.ok {
-    color: var(--ok);
-  }
-
-  .g-note.bad {
-    color: var(--danger);
-  }
-
-  .invite-form {
-    display: flex;
-    gap: 10px;
-    flex-wrap: wrap;
-  }
-
-  .invite-form input {
-    flex: 1 1 220px;
-    min-width: 0;
-  }
-
-  .guest-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-
-  .guest-list li {
+  .rhead {
+    min-height: 44px;
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    padding: 10px 14px;
-    border: 1px solid var(--hairline);
-    border-radius: 10px;
-    background: var(--surface);
   }
-
-  .g-name {
+  .rhead h2 {
+    margin: 0;
+    font-size: 22px;
+    line-height: 28px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+  .showmore {
+    color: var(--v-muted) !important;
+    text-decoration: none;
+    font-size: 14px;
+  }
+  .empty {
     display: flex;
     flex-direction: column;
-    gap: 2px;
-    color: var(--text);
+    align-items: flex-start;
+    gap: 8px;
   }
-
-  .g-held {
-    font-size: 12.5px;
+  .empty b {
+    font-size: 16px;
   }
-
-  .g-actions {
+  .review {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .rtop {
     display: flex;
     align-items: center;
-    gap: 14px;
-    flex-wrap: wrap;
-    justify-content: flex-end;
+    gap: 12px;
   }
-
-  .g-cohost {
-    font-size: 12.5px;
-    font-weight: 600;
-    color: var(--accent);
-  }
-
-  .g-make {
-    background: none;
-    border: 0;
-    padding: 0;
-    color: var(--accent);
-    font-weight: 600;
-    cursor: pointer;
-  }
-
-  .g-make.soft-btn {
-    color: var(--text-55);
-  }
-
-  .g-ask {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    padding: 14px;
-    border: 1px solid var(--hairline);
-    border-radius: 10px;
-  }
-
-  .g-ask-actions {
-    display: flex;
-    gap: 10px;
-    margin-top: 6px;
-  }
-
-  .g-remove {
-    background: none;
-    border: 0;
-    padding: 0;
-    color: var(--danger);
-    font-weight: 600;
-    cursor: pointer;
-  }
-
-  .review-list {
-    display: flex;
-    flex-direction: column;
-    gap: 18px;
-  }
-
-  .review {
-    background: var(--surface);
-    border: 1px solid var(--hairline);
-    border-radius: 11px;
-    padding: 20px;
-    display: flex;
-    gap: 16px;
-  }
-
-  .av-wrap {
+  .av {
     position: relative;
     flex: none;
-    align-self: flex-start;
-    --seal-cut: var(--surface);
+    width: 46px;
+    height: 46px;
   }
-
-  /* The gold ring of an Ambassador or staff member, as in the app. */
-  .av-wrap.ringed .avatar {
-    box-shadow:
-      0 0 0 2px var(--surface),
-      0 0 0 3.5px #e8a93b;
+  .av img {
+    width: 44px;
+    height: 44px;
+    border-radius: 12px;
+    object-fit: cover;
+    display: block;
   }
-
-  .avatar {
-    width: 42px;
-    height: 42px;
-    border-radius: 50%;
-    flex: none;
-    background-size: cover;
-    background-position: center;
-  }
-
-  .org-reply {
-    margin-top: 4px;
-    padding: 10px 14px;
-    border-left: 3px solid var(--accent);
-    background: rgba(var(--ink-rgb), 0.03);
-    border-radius: 0 8px 8px 0;
-  }
-
-  .org-reply-who {
-    margin: 0 0 4px;
-    font-size: 11px;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    color: var(--accent);
+  .rmeta {
     display: flex;
-    gap: 12px;
-    align-items: baseline;
+    align-items: center;
+    gap: 10px;
   }
-
-  .org-reply-text {
+  .rtitle {
+    font-size: 16px;
+    font-weight: 700;
+  }
+  .rtext {
     margin: 0;
-    color: var(--text-70);
-    line-height: 1.55;
-    white-space: pre-line;
-  }
-
-  .review-body {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    gap: 9px;
-    min-width: 0;
-  }
-
-  .review-head {
-    display: flex;
-    align-items: baseline;
-    gap: 12px;
-    flex-wrap: wrap;
-  }
-
-  .who {
-    font-weight: 500;
     font-size: 15px;
+    line-height: 22px;
+    white-space: pre-line;
+    overflow-wrap: anywhere;
   }
-
-  /* The reviewer's level. A name, never a number: a score beside a review has
-     nothing to compare it to except the score above it, which is the ranking
-     this design deliberately does not have. */
-  .level-tag {
+  .rphotos {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .rphotos .thumb {
+    width: 108px;
+    height: 80px;
+    padding: 0;
+    border: 0;
+    border-radius: 10px;
+    overflow: hidden;
+    cursor: zoom-in;
+    background: var(--v-chip);
+  }
+  .rphotos img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+  }
+  .likeform {
+    margin: 0;
+  }
+  .likes {
+    align-self: flex-start;
+    min-height: 40px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: var(--v-text);
+    font: inherit;
+    font-size: 14px;
+    font-weight: 500;
     display: inline-flex;
     align-items: center;
-    gap: 4px;
-    padding: 1px 7px;
-    border-radius: 999px;
-    border: 1px solid rgba(232, 169, 59, 0.45);
-    background: rgba(232, 169, 59, 0.12);
-    color: #c98b1d;
-    font-size: 11px;
-    font-weight: 600;
-    white-space: nowrap;
-  }
-
-  .review-head .star {
-    font-size: 12px;
-  }
-
-  .report {
-    font-size: 10px;
-    letter-spacing: 0.12em;
-    color: var(--text-42);
-    margin-left: auto;
-  }
-
-  .report:hover {
-    color: var(--accent);
-  }
-
-  .when {
-    font-size: 11px;
-    letter-spacing: 0.1em;
-    color: var(--text-42);
-  }
-
-  .review-title {
-    font-weight: 500;
-    font-size: 15px;
-  }
-
-  .review-text {
-    font-size: 15px;
-    line-height: 1.6;
-    color: var(--text-70);
-    margin: 0;
-  }
-
-  .review-photos {
-    display: flex;
     gap: 7px;
-    margin-top: 3px;
-    flex-wrap: wrap;
+    cursor: pointer;
   }
-
-  .thumb {
-    width: 86px;
-    height: 64px;
-    border-radius: 6px;
-    background-size: cover;
-    background-position: center;
-    background-color: var(--surface-alt);
-  }
-
-  /* The state most pages will actually be in. It names a next action rather
-     than just reporting absence. */
-  .empty {
-    background: var(--surface);
-    border: 1px solid var(--hairline);
-    border-radius: 11px;
-    padding: 26px;
-  }
-
-  .empty-lead {
-    margin: 0;
-    font-size: 17px;
-  }
-
-  .empty .sub {
-    display: block;
-    margin-top: 6px;
-  }
-
-  /* ---- side column ---- */
-  .col-side {
+  .reply {
+    padding: 12px 16px;
+    border-radius: 14px;
+    background: var(--v-sel);
     display: flex;
     flex-direction: column;
-    gap: 16px;
-    align-self: start;
-    position: sticky;
-    top: 24px;
+    gap: 4px;
   }
-
-  .panel {
-    background: var(--surface);
-    border: 1px solid rgba(var(--ink-rgb), 0.12);
-    border-radius: 13px;
-    overflow: hidden;
+  .reply b {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 14px;
   }
-
-  /* Where the map was. Sized to read as a note rather than a hole. */
-  .map-soon {
+  .reply p {
     margin: 0;
-    padding: 16px 20px 0;
-    font-size: 13px;
-    line-height: 1.55;
-    color: var(--text-55);
+    font-size: 15px;
+    line-height: 22px;
   }
 
-  .panel-actions {
-    padding: 20px;
+  /* ---- what comes after ---- */
+  .more-row {
     display: flex;
     flex-direction: column;
-    gap: 11px;
+    gap: 12px;
+    margin-top: 18px;
+  }
+  .resgrid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 430px), 1fr));
+    gap: 14px;
+  }
+  .evgrid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 200px), 1fr));
+    gap: 14px;
   }
 
-  .cta {
-    background: var(--accent);
-    border-radius: 9px;
-    padding: 14px;
-    text-align: center;
-    font-weight: 600;
-    font-size: 16px;
-    color: var(--page);
+  /* ---- dialogs ---- */
+  .dlg {
+    width: calc(100% - 32px);
+    max-width: 480px;
+    box-sizing: border-box;
+    margin: 72px auto auto;
+    padding: 14px 20px 22px;
+    border: 0;
+    border-radius: 22px;
+    background: var(--v-field);
+    color: var(--v-text);
   }
-
-  .cta:hover {
-    background: #f0b94e;
-    color: var(--page);
+  .dlg[open] {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
   }
-
-  .added {
-    border: 1px solid var(--hairline);
-    border-left: 3px solid #14747a;
-    border-radius: 10px;
-    padding: 14px 16px;
+  .dlg::backdrop {
+    background: rgba(4, 4, 6, 0.66);
+  }
+  .dhead {
+    min-height: 44px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .dhead h2 {
+    margin: 0;
+    font-size: 20px;
+    line-height: 27px;
+    font-weight: 700;
+  }
+  .x {
+    flex: none;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: 22px;
+    background: var(--v-line);
+    color: var(--v-text);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+  }
+  .dform {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .lists {
     display: flex;
     flex-direction: column;
     gap: 6px;
   }
-
-  .added p {
-    margin: 0;
-    font-size: 14.5px;
-    line-height: 1.55;
-  }
-
-  .note {
-    margin: 0;
-    font-size: 12.5px;
-    line-height: 1.5;
-    color: var(--text-42);
-    text-align: center;
-  }
-
-  /*
-   * Three exactly equal columns.
-   *
-   * Flex could not do it here: two of the three buttons are wrapped in their
-   * own form, so the flex items are a mix of forms and a bare button, and they
-   * resolved to different widths however the basis was set. Grid columns are
-   * equal by definition, whatever is inside them — which is the actual
-   * requirement. Share used to come out half again as wide as the other two.
-   */
-  .secondary {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 9px;
-  }
-
-  .secondary > form {
+  .pick {
+    min-height: 48px;
+    padding: 0 14px;
+    border: 1px solid var(--v-line2);
+    border-radius: 12px;
     display: flex;
-    min-width: 0;
+    align-items: center;
+    gap: 10px;
+    cursor: pointer;
   }
-
-  .secondary form {
-    flex: 1;
+  .pick input {
+    accent-color: #14747a;
+  }
+  .stars-pick {
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .stars-row {
     display: flex;
+    flex-direction: row-reverse;
+    justify-content: flex-end;
+    gap: 4px;
   }
-
-  .to-list {
+  .stars-row input {
+    position: absolute;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .stars-row label {
+    cursor: pointer;
+    color: var(--v-muted);
+  }
+  .stars-row label svg {
+    display: block;
+    fill: none;
+    stroke: currentColor;
+  }
+  .stars-row label:hover,
+  .stars-row label:hover ~ label,
+  .stars-row input:checked ~ label {
+    color: #e8a93b;
+  }
+  .stars-row label:hover svg,
+  .stars-row label:hover ~ label svg,
+  .stars-row input:checked ~ label svg {
+    fill: #e8a93b;
+  }
+  .stars-row input:focus-visible + label {
+    outline: 2px solid var(--v-teal);
+    border-radius: 6px;
+  }
+  .own-photos {
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .own-grid {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
-    margin-top: 2px;
   }
-
-  .to-list select,
-  .to-list .new-list {
-    flex: 1;
-    min-width: 0;
-    background: var(--surface-alt);
-    border: 1px solid rgba(var(--ink-rgb), 0.22);
-    border-radius: 8px;
-    color: var(--text);
-    font-family: var(--font-display);
-    font-size: 13.5px;
-    padding: 10px 11px;
+  .own-photo {
+    width: 96px;
+    height: 72px;
+    border-radius: 10px;
+    background-size: cover;
+    background-position: center;
+    display: flex;
+    align-items: flex-end;
+    padding: 4px;
+    box-sizing: border-box;
+    font-size: 12px;
+    color: #ffffff;
+    text-shadow: 0 1px 2px #000;
   }
-
-  .to-list select option {
-    background: var(--surface);
-    color: var(--text);
-  }
-
-  .to-list .new-list {
-    flex-basis: 100%;
-  }
-
-  .to-list button {
-    flex-basis: 100%;
-  }
-
-  .note.done {
-    color: var(--ok);
-  }
-
-  .ghost.on {
-    border-color: var(--accent);
-    color: var(--accent);
-  }
-
-  .ghost {
-    flex: 1;
-    border: 1px solid rgba(var(--ink-rgb), 0.22);
-    border-radius: 9px;
-    padding: 13px;
-    text-align: center;
-    font-weight: 500;
-    font-size: 14px;
-    color: var(--text);
-  }
-
-  .ghost:hover {
-    color: var(--accent);
-    border-color: var(--accent);
-  }
-
-  button.ghost {
-    width: 100%;
-    background: transparent;
-    font-family: var(--font-display);
+  .addphoto {
+    min-height: 48px;
+    padding: 0 14px;
+    border: 1px dashed var(--v-line2);
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
     cursor: pointer;
+    font-weight: 600;
+  }
+  .addphoto input {
+    min-width: 0;
+    flex: 1;
+    font-size: 13px;
+    color: var(--v-muted);
   }
 
-  .in-lists {
-    color: var(--ok);
+  @media (max-width: 1240px) {
+    .pmain {
+      padding: 28px 32px 64px;
+    }
+    .split {
+      grid-template-columns: minmax(0, 1fr) 340px;
+      column-gap: 28px;
+    }
+  }
+  @media (max-width: 1000px) {
+    .split {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-areas: 'head' 'top' 'body' 'bottom' 'rest';
+      grid-template-rows: none;
+    }
+    .sidecol {
+      display: contents;
+    }
+  }
+  @media (max-width: 760px) {
+    .pmain {
+      padding: 16px 16px 44px;
+      gap: 20px;
+    }
+    .mosaic {
+      height: 260px;
+      grid-template-columns: minmax(0, 1fr);
+      border-radius: 14px;
+    }
+    .mside {
+      display: none;
+    }
+    .illustration,
+    .no-photo {
+      height: 220px;
+      border-radius: 14px;
+    }
+    h1 {
+      font-size: 26px;
+      line-height: 32px;
+    }
+    .menu {
+      width: min(290px, calc(100vw - 32px));
+    }
+    .btn.sq {
+      width: 46px;
+    }
+    .btns {
+      gap: 6px;
+    }
+    .btn.primary {
+      padding: 0 12px;
+    }
+  }
+  /* "Vägbeskrivning" fits beside three buttons on a 390px phone only without its icon. */
+  @media (max-width: 420px) {
+    .btns .btn.primary svg {
+      display: none;
+    }
   }
 
-  /* ---- photo gallery ---- */
-  .shot,
-  .thumb {
-    /* They are buttons now, so the button chrome has to go. */
-    border: 0;
-    padding: 0;
-    cursor: zoom-in;
-    font: inherit;
-    color: inherit;
-  }
-
-  .shot:focus-visible,
-  .thumb:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
-  }
-
+  /* ---- the photo viewer and the moderators' trash, as before ---- */
   .gallery {
     position: fixed;
     inset: 0;
@@ -3356,344 +3557,6 @@ const seasonLabel =
       height: 40px;
     }
   }
-
-  .quiet-link {
-    font-weight: 500;
-    font-size: 13px;
-    margin-top: 3px;
-  }
-
-  .panel.quiet {
-    background: transparent;
-    padding: 18px 20px;
-    font-size: 13px;
-    line-height: 1.5;
-    color: var(--text-55);
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-  }
-
-  .panel.quiet strong {
-    font-weight: 500;
-    font-size: 14.5px;
-    color: var(--text);
-  }
-
-  .stats-grid {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 12px 16px;
-    margin: 6px 0 4px;
-  }
-
-  .stats-grid dt {
-    font-size: 12px;
-  }
-
-  .stats-grid dd {
-    margin: 0;
-    font-size: 22px;
-    font-weight: 600;
-    color: var(--text);
-    font-variant-numeric: tabular-nums;
-  }
-
-  .stats-grid span {
-    font-size: 12px;
-  }
-
-  .claim summary {
-    cursor: pointer;
-  }
-
-  .claim-open {
-    color: var(--accent);
-  }
-
-  .claim-form {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    margin-top: 12px;
-  }
-
-  .claim-error {
-    color: #e05252;
-  }
-
-  .claim-send {
-    align-self: flex-start;
-  }
-
-  /* ---- breadcrumbs ---- */
-  .crumbs {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
-    padding-block: 16px 0;
-    font-size: 13px;
-    color: var(--text-55);
-  }
-
-  .crumbs a {
-    color: var(--text-55);
-    text-decoration: none;
-  }
-
-  .crumbs a:hover {
-    color: var(--text);
-    text-decoration: underline;
-  }
-
-  /* The place's own name closes the trail and is not a link to here. */
-  .crumbs [aria-current='page'] {
-    color: var(--text);
-    /* The one part that can be long; the rungs above it never wrap mid-word. */
-    overflow-wrap: anywhere;
-  }
-
-  /* ---- nearby ---- */
-  .nearby {
-    padding-block: 64px 44px;
-  }
-
-  .nearby h2 {
-    font-size: 26px;
-    margin-bottom: 20px;
-  }
-
-  .nearby-grid {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 16px;
-  }
-
-  .near-card {
-    border: 1px solid;
-    border-radius: 11px;
-    overflow: hidden;
-    background: var(--surface);
-    color: var(--text);
-    display: flex;
-    flex-direction: column;
-    transition: box-shadow 120ms ease-out;
-  }
-
-  /* No lift — depth comes from the ring, per the handoff. */
-  .near-card:hover {
-    color: var(--text);
-    box-shadow: 0 0 0 3px rgba(232, 169, 59, 0.12);
-  }
-
-  .near-photo {
-    height: 120px;
-    background-size: cover;
-    background-position: center;
-  }
-
-  .near-photo.flat {
-    display: flex;
-    align-items: flex-end;
-    padding: 12px;
-  }
-
-  .near-photo.flat .mono {
-    font-size: 10px;
-    letter-spacing: 0.14em;
-    color: rgba(255, 255, 255, 0.85);
-  }
-
-  .near-body {
-    padding: 13px;
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
-  }
-
-  .near-name {
-    font-weight: 500;
-    font-size: 15px;
-    line-height: 1.2;
-  }
-
-  .near-meta {
-    font-size: 11.5px;
-    letter-spacing: 0.06em;
-    color: var(--accent);
-  }
-
-  /* ---- 768–1279: map becomes secondary, grids halve ---- */
-  @media (max-width: 1279px) {
-    .body {
-      grid-template-columns: 1fr;
-      gap: 32px;
-    }
-
-    .col-side {
-      position: static;
-    }
-
-    .nearby-grid {
-      grid-template-columns: repeat(2, 1fr);
-    }
-  }
-
-  @media (max-width: 767px) {
-    /*
-     * The other photos were hidden here, so a phone saw one picture and no
-     * sign the rest existed — the gallery they open is the only place every
-     * photo is reachable. The hero keeps its size and they sit under it as a
-     * strip: small, but present and tappable.
-     */
-    /* Every count- variant, not bare .mosaic: those set the columns with two
-       classes, and a media query adds no specificity, so a one-class rule in
-       here loses to them and the grid stayed two columns wide. */
-    .mosaic.count-1,
-    .mosaic.count-2,
-    .mosaic.count-3,
-    .mosaic.count-4 {
-      grid-template-columns: 1fr;
-      height: auto;
-    }
-
-    .mosaic > .shot {
-      height: 110px;
-    }
-
-    .mosaic > .shot:first-child {
-      height: 220px;
-    }
-
-    .illustration {
-      height: 260px;
-    }
-
-    /* Columns from however many tiles there are, not a fixed three: a place
-       with three photos has two of them here and would leave an empty cell. */
-    .mosaic-side {
-      grid-template-columns: none;
-      grid-template-rows: none;
-      grid-auto-flow: column;
-      grid-auto-columns: 1fr;
-    }
-
-    .mosaic-side .shot {
-      height: 76px;
-    }
-
-    /* Its two tiles join the row above rather than nesting inside one cell. */
-    .mosaic-pair {
-      display: contents;
-    }
-
-    /*
-     * Three across, not stacked. Each card carried one short fact and a full
-     * screen width to say it in, so the three of them pushed everything below
-     * them down by most of a screen.
-     */
-    .info {
-      grid-template-columns: repeat(var(--facts-phone, 3), 1fr);
-      gap: 8px;
-    }
-
-    .card.hours {
-      padding: 0;
-    }
-
-    .card.hours summary {
-      padding: 11px 10px;
-    }
-
-    .week {
-      padding: 0 10px 12px;
-    }
-
-    .week li {
-      font-size: 13px;
-    }
-
-    /* Four across is too narrow on a phone: the owner gets a row of its own. */
-    .info.owned {
-      grid-template-columns: repeat(3, 1fr);
-    }
-
-    .info.owned .owner {
-      grid-column: 1 / -1;
-    }
-
-    .card {
-      padding: 11px 10px;
-      border-radius: 9px;
-    }
-
-    .card .label {
-      font-size: 8.5px;
-      letter-spacing: 0.1em;
-    }
-
-    .card .value {
-      font-size: 13px;
-      line-height: 1.3;
-      margin-top: 6px;
-    }
-
-    .card .sub {
-      font-size: 10px;
-    }
-
-    /*
-     * Directions above the reviews.
-     *
-     * Both columns become one here, and the side column is second in the
-     * markup, so the way to actually get to the place sat below every review
-     * of it. display: contents drops the two column boxes so their children
-     * become items of the page grid directly, which is what makes it possible
-     * to put one of them between the facts and the reviews rather than only
-     * before or after both.
-     */
-    .col-main,
-    .col-side {
-      display: contents;
-    }
-
-    .body {
-      gap: 22px;
-    }
-
-    .col-side > * {
-      order: 2;
-    }
-
-    .hairline,
-    .reviews {
-      order: 3;
-    }
-
-    .nearby-grid {
-      grid-template-columns: 1fr;
-    }
-  }
-
-  /* --------------------------------------------------- moderator controls --- */
-  /* On the thing they act on, not gathered into a list somewhere else. */
-  .mod-inline { display: inline; margin: 0; }
-  .mod-remove {
-    font: inherit;
-    font-size: 11px;
-    letter-spacing: .1em;
-    text-transform: uppercase;
-    padding: 0;
-    border: 0;
-    background: none;
-    color: var(--text-42);
-    cursor: pointer;
-  }
-  .mod-remove:hover { color: var(--accent); }
-
-  /* The viewer's buttons, sat with the close button rather than over the
-     picture — the photo is the thing being judged and should stay unobscured. */
   /* Top left, opposite the close button. The bottom centre already carries
      the photo counter, and the first attempt sat straight on top of it. */
   .gallery-mod {
@@ -3763,3 +3626,4 @@ const seasonLabel =
   }
   .gallery-report:hover { border-color: #ffffff; color: #ffffff; }
 </style>
+
