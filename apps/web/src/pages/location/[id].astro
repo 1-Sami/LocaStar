@@ -138,6 +138,18 @@ try {
   });
 }
 
+/*
+ * A copy that was put in the trash (0222) leads to the place that was kept,
+ * permanently, so old links and Google's index land on the real page rather
+ * than a 404 (owner, 2026-12-30). Asked only when nothing was found, so a
+ * normal visit costs nothing extra.
+ */
+if (!location) {
+  const { data: moved } = await supabase.from('location_redirects').select('to_id').eq('from_id', id).maybeSingle();
+  const to = (moved as { to_id: string } | null)?.to_id;
+  if (to) return Astro.redirect(p(`/location/${to}`), 301);
+}
+
 // Genuinely absent, or hidden from anonymous readers by RLS. That is a 404.
 if (!location) return new Response(null, { status: 404 });
 
