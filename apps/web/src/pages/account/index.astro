@@ -47,6 +47,8 @@ import DialogScript from '../../components/v2/DialogScript.astro';
 import ListCardV2 from '../../components/v2/ListCardV2.astro';
 import ResultCard, { type ResultItem } from '../../components/v2/ResultCard.astro';
 import { relativeDate } from '../../lib/format';
+import { BADGE_ART_IDS, LEVEL_ART_COUNT } from '../../lib/badgeArt';
+import { BADGE_WORDS } from '../../lib/badgeWords';
 import { viewerMarks } from '../../lib/marks';
 import '../../styles/dialog-v2.css';
 import PlaceCard from '../../components/PlaceCard.astro';
@@ -521,6 +523,23 @@ const tileFor = (key: string) => {
   for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) | 0;
   return TILE[Math.abs(h) % TILE.length];
 };
+
+// Badges (website mockup): All or only yours, the three on your picture, and the 37 by group.
+const bdWords = BADGE_WORDS[lang === 'sv' ? 'sv' : 'en'];
+const bdOnlyMine = Astro.url.searchParams.get('view') === 'yours';
+const bdChosen = summaryV2 ? featuredV2(summaryV2, profile?.featured_badges ?? null) : [];
+const bdGroups = [
+  { key: 'map', label: t('v.bd.groupMap') },
+  { key: 'been', label: t('v.bd.groupBeen') },
+  { key: 'love', label: t('v.bd.groupLove') },
+  { key: 'together', label: t('v.bd.groupTogether') },
+  { key: 'part', label: t('v.bd.groupPart') },
+];
+const bdHere = p('/account?show=achievements');
+const POINTS_TABLE: [Parameters<typeof t>[0], number | null][] = [
+  ['v.bd.ptsPlace', 30], ['v.bd.ptsFirstPhoto', 25], ['v.bd.ptsEvent', 20], ['v.bd.ptsFirstReview', 15],
+  ['v.bd.ptsMorePhotos', 10], ['v.bd.ptsReviewPhoto', 10], ['v.bd.ptsReview', 5], ['v.bd.ptsFixed', 5], ['v.bd.ptsBadge', null],
+];
 
 const origin = Astro.site?.origin ?? Astro.url.origin;
 ---
@@ -998,208 +1017,156 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
       }
 
       {
-        section === 'achievements' && (
-          <>
-            <h1>{ach.title}</h1>
+        section === 'achievements' && summaryV2 && (
+          <div class="vsec">
+            <div class="vhead">
+              <h1>{t('v.acct.badges')}</h1>
+              <nav class="tabs" aria-label={t('v.acct.badges')}>
+                <a href={bdHere} aria-current={!bdOnlyMine ? 'page' : undefined}>{t('v.bd.all')}</a>
+                <a href={`${bdHere}&view=yours`} aria-current={bdOnlyMine ? 'page' : undefined}>{t('v.bd.yours')}</a>
+              </nav>
+            </div>
+            <p class="lead-v">{t('v.bd.intro')}</p>
 
-            {!achievements ? (
-              /* Never a shelf of zeros: that would be a statement about this
-                 person rather than about a request that did not come back. */
-              <p class="empty-line">
-                {showAchievements ? ach.loadFailed : ach.notForThisAccount}
-              </p>
-            ) : (
-              <>
-                <div class="level-card">
-                  <span class="level-medal" aria-hidden="true">◆</span>
-                  <span class="level-name">
-                    {ach.level[achievements.level.id]}
-                    <span class="mono level-of">
-                      {fillCopy(ach.levelNumber, { number: achievements.level.number })}
-                    </span>
-                  </span>
-                  <span class="level-points">
-                    {achievements.points}
-                    <span class="mono level-of">{ach.points}</span>
-                  </span>
-                  <span class="level-bar">
-                    <span style={`width:${Math.round(achievements.level.fraction * 100)}%`} />
-                  </span>
-                  <span class="level-next">
-                    {achievements.level.next
-                      ? fillCopy(ach.toNext, {
-                          points: achievements.level.pointsToNext,
-                          level: ach.level[achievements.level.next.id],
-                        })
-                      : ach.atTheTop}
-                  </span>
-                </div>
+            <section class="lvl">
+              {summaryV2.level.number <= LEVEL_ART_COUNT && <img src={`/art/level/${summaryV2.level.number}.svg`} width="56" height="58" alt="" />}
+              <div class="lvl-text">
+                <b>{bdWords.levels[summaryV2.level.number - 1]}</b>
+                <span>{t('v.bd.levelOf', { n: summaryV2.level.number })} · {t('v.bd.points', { n: summaryV2.points })}</span>
+                <span class="bar" aria-hidden="true"><span style={`width:${Math.round(summaryV2.level.fraction * 100)}%`} /></span>
+                {summaryV2.level.next && <span class="dim">{t('v.bd.pointsTo', { n: summaryV2.level.pointsToNext, level: bdWords.levels[summaryV2.level.next.number - 1] })}</span>}
+              </div>
+              <button class="vbtn small" type="button" data-open-dialog="dlg-points">{t('v.bd.howPoints')}</button>
+            </section>
 
-                {achievements.closest.length > 0 && (
-                  <section class="group">
-                    <div class="group-head">
-                      <h2>{ach.closest}</h2>
+            <section class="grp">
+              <h2>{t('v.bd.onPicture')}</h2>
+              <div class="pick3">
+                {bdChosen.map((bd, slot) => (
+                  <div class="slot">
+                    {BADGE_ART_IDS.has(bd.id) && <img src={`/art/badge/${bd.id}.svg`} width="48" height="48" alt="" loading="lazy" />}
+                    <b>{bdWords.badges[bd.id]?.name ?? bd.id}</b>
+                    <div class="pdo">
+                      <button class="vbtn small" type="button" data-open-dialog={`dlg-pick-${slot}`}>{t('v.bd.change')}</button>
+                      <form method="post" action="/api/account">
+                        <input type="hidden" name="back" value={bdHere} />
+                        <input type="hidden" name="action" value="feature-badge-v2" />
+                        <input type="hidden" name="op" value="remove" />
+                        <input type="hidden" name="key" value={bd.id} />
+                        <button class="vbtn small" type="submit">{t('v.bd.remove')}</button>
+                      </form>
                     </div>
-                    <div class="near-list">
-                      {achievements.closest.map((badge) => (
-                        <div class="near-row">
-                          <span class="near-text">
-                            <strong>
-                              {ach.badge[badge.id].name}
-                              {badge.tier > 0 && ` ${'I'.repeat(badge.tier)}`}
-                            </strong>
-                            <span class="near-need">{ach.badge[badge.id].need}</span>
-                          </span>
-                          <span class="mono near-count">{badge.have}/{badge.need}</span>
-                          <span class="near-bar">
-                            <span style={`width:${Math.round(badge.fraction * 100)}%`} />
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </section>
-                )}
-
-                <section class="group">
-                  <div class="group-head">
-                    <h2>
-                      {fillCopy(ach.earnedOf, {
-                        earned: achievements.earnedCount,
-                        total: achievements.totalCount,
-                      })}
-                    </h2>
                   </div>
-                  {(['coverage', 'range', 'habit'] as const).map((group) => (
-                    <div class="badge-group">
-                      <p class="mono badge-group-name">{ach.group[group]}</p>
-                      <div class="badge-grid">
-                        {achievements.badges
-                          .filter((badge) => badge.group === group)
-                          .map((badge) => (
-                            <>
-                              <button
-                                type="button"
-                                class={`badge-tile${badge.earned ? ' on' : ''}`}
-                                style={badge.earned ? `--metal:${badgeMetal(badge)}` : undefined}
-                                popovertarget={`badge-${badge.key.replace(':', '-')}`}
-                              >
-                                {/* The app's own icon for each badge (they were a star and a
-                                    diamond here), and bronze, silver, gold by tier (2026-12-20). */}
-                                <span class="badge-glyph" aria-hidden="true" set:html={badgeIconSvg(badge.id, 17, 'currentColor')} />
-                                <span class="badge-name">
-                                  {ach.badge[badge.id].name}
-                                  {badge.tier > 0 && ` ${'I'.repeat(badge.tier)}`}
-                                </span>
-                                <span class="mono badge-meta">
-                                  {badge.earned
-                                    ? fillCopy(ach.bonus, { points: badge.bonus })
-                                    : `${badge.have}/${badge.need}`}
-                                </span>
-                              </button>
-                              {/*
-                                The native popover: no script to ship, it closes on
-                                Escape and on a click outside for free, and it opens
-                                on a tap — which a :hover tooltip never would, and
-                                half the people reading this are on a phone.
-                              */}
-                              <div popover id={`badge-${badge.key.replace(':', '-')}`} class="badge-pop">
-                                <p class="badge-pop-name">
-                                  {ach.badge[badge.id].name}
-                                  {badge.tier > 0 && ` ${'I'.repeat(badge.tier)}`}
-                                </p>
-                                <p class="badge-pop-need">{ach.badge[badge.id].need}</p>
-                                <div class="near-bar" aria-hidden="true">
-                                  <span style={`width:${Math.round(badge.fraction * 100)}%`} />
-                                </div>
-                                {badge.earned && (
-                                  <form method="post" action="/api/account" class="badge-pop-form">
-                                    <input type="hidden" name="action" value="feature-badge" />
-                                    <input type="hidden" name="key" value={badge.key} />
-                                    <input type="hidden" name="back" value={p('/account?show=achievements')} />
-                                    {pictureKeys.includes(badge.key) ? (
-                                      <button class="mini" type="submit">{ach.removeFromPicture}</button>
-                                    ) : pictureKeys.length >= 3 ? (
-                                      <p class="badge-pop-need">{ach.pictureFull}</p>
-                                    ) : (
-                                      <button class="mini" type="submit">{ach.showOnPicture}</button>
-                                    )}
-                                  </form>
-                                )}
-                                <p class="mono badge-pop-foot">
-                                  <span>{badge.have}/{badge.need}</span>
-                                  <span>
-                                    {badge.earned
-                                      ? ach.earnedAlready
-                                      : fillCopy(ach.bonus, { points: badge.bonus })}
-                                  </span>
-                                </p>
-                              </div>
-                            </>
-                          ))}
-                      </div>
-                    </div>
+                ))}
+                {bdChosen.length < 3 && (
+                  <button class="slot empty" type="button" data-open-dialog="dlg-pick-new">
+                    <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14" /></svg>
+                    {t('v.bd.choose')}
+                  </button>
+                )}
+              </div>
+            </section>
+
+            {summaryV2.closest.length > 0 && (
+              <section class="grp">
+                <h2>{t('v.bd.closest')}</h2>
+                <div class="bgrid">
+                  {summaryV2.closest.map((bd) => (
+                    <button class="btile" type="button" data-open-dialog={`dlg-bd-${bd.id}`}>
+                      {BADGE_ART_IDS.has(bd.id) && <img src={`/art/badge/${bd.id}.svg`} width="44" height="44" alt="" loading="lazy" />}
+                      <b>{bdWords.badges[bd.id]?.name ?? bd.id}</b>
+                      <span class="dim">{bd.current} / {bd.goal}</span>
+                      <span class="dim small">{bdWords.badges[bd.id]?.desc}</span>
+                    </button>
                   ))}
-                </section>
-
-                <section class="group">
-                  {/*
-                    <details>, not a scripted toggle: it opens and closes with
-                    no JavaScript, keyboard and screen readers already know it,
-                    and the browser handles the state. Closed by default — both
-                    of these are reference, and the card above already answers
-                    the only urgent question, which is how far to the next
-                    level.
-                  */}
-                  <details class="disclosure">
-                    <summary><h2>{ach.howPoints}</h2></summary>
-                  <table class="points-table">
-                    <tbody>
-                      {achievements.lines.map((entry) => (
-                        <tr>
-                          <td>{ach.line[entry.id]}</td>
-                          <td class="mono num">{entry.count} × {entry.each}</td>
-                          <td class="mono num strong">{entry.points}</td>
-                        </tr>
-                      ))}
-                      <tr class="points-total">
-                        <td>{ach.fromBadges}</td>
-                        <td />
-                        <td class="mono num strong">{achievements.badgePoints}</td>
-                      </tr>
-                    </tbody>
-                  </table>
-                  </details>
-
-                  <details class="disclosure">
-                    <summary><h2>{ach.levelsTitle}</h2></summary>
-                    <table class="points-table levels-table">
-                      <thead>
-                        <tr>
-                          <th>{ach.levelsLevel}</th>
-                          <th class="num">{ach.levelsPoints}</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {LEVELS.map((entry, index) => (
-                          <tr class={index + 1 === achievements.level.number ? 'level-here' : undefined}>
-                            <td>
-                              {fillCopy(ach.levelNumber, { number: index + 1 })} · {ach.level[entry.id]}
-                              {index + 1 === achievements.level.number && (
-                                <span class="mono you-are-here">{ach.levelsYouAreHere}</span>
-                              )}
-                            </td>
-                            <td class="mono num strong">{entry.from}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </details>
-
-                  <p class="empty-line">{ach.footnote}</p>
-                </section>
-              </>
+                </div>
+              </section>
             )}
-          </>
+
+            <section class="lvl ns">
+              <div class="lvl-text">
+                <b>{summaryV2.northStar ? t('v.bd.northStarYou') : t('v.bd.northStar')}</b>
+                <span>{t('v.bd.northStarSub')}</span>
+              </div>
+              <span class="dim">{summaryV2.earnedCount} / {summaryV2.totalCount}</span>
+            </section>
+
+            {bdGroups.map((g) => {
+              const these = summaryV2.badges.filter((bd) => bd.group === g.key && (!bdOnlyMine || bd.earned));
+              return these.length > 0 && (
+                <section class="grp">
+                  <h2>{g.label}</h2>
+                  <div class="bgrid">
+                    {these.map((bd) => (
+                      <button class:list={['btile', { earned: bd.earned }]} type="button" data-open-dialog={`dlg-bd-${bd.id}`}>
+                        {BADGE_ART_IDS.has(bd.id) && <img src={`/art/badge/${bd.id}.svg`} width="44" height="44" alt="" loading="lazy" />}
+                        <b>{bdWords.badges[bd.id]?.name ?? bd.id}</b>
+                        <span class="dim">{bd.earned ? t('v.bd.done') : `${bd.current} / ${bd.goal}`}</span>
+                      </button>
+                    ))}
+                  </div>
+                </section>
+              );
+            })}
+            {bdOnlyMine && summaryV2.earnedCount === 0 && <p class="empty-v">{t('v.bd.noneEarned')}</p>}
+
+            {summaryV2.badges.map((bd) => (
+              <dialog class="dlg" id={`dlg-bd-${bd.id}`} aria-labelledby={`dlg-bd-${bd.id}-h`}>
+                <div class="dhead">
+                  <h2 id={`dlg-bd-${bd.id}-h`}>{bdWords.badges[bd.id]?.name ?? bd.id}</h2>
+                  <button class="x" type="button" data-close-dialog aria-label={t('common.close')}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
+                </div>
+                <div class="bwide">
+                  {BADGE_ART_IDS.has(bd.id) && <img src={`/art/badge/${bd.id}.svg`} width="72" height="72" alt="" loading="lazy" />}
+                  <div>
+                    <p>{bdWords.badges[bd.id]?.desc}</p>
+                    <p><b>{bd.earned ? t('v.bd.done') : `${bd.current} / ${bd.goal}`}</b> · {t('v.bd.plusPoints', { n: bd.points })}</p>
+                  </div>
+                </div>
+              </dialog>
+            ))}
+
+            {[...bdChosen.map((_, slot) => String(slot)), 'new'].map((slot) => (
+              <dialog class="dlg" id={`dlg-pick-${slot}`} aria-labelledby={`dlg-pick-${slot}-h`}>
+                <div class="dhead">
+                  <h2 id={`dlg-pick-${slot}-h`}>{t('v.bd.chooseBadge')}</h2>
+                  <button class="x" type="button" data-close-dialog aria-label={t('common.close')}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
+                </div>
+                {summaryV2.badges.filter((bd) => bd.earned && !bdChosen.some((c) => c.id === bd.id)).length === 0 ? (
+                  <p>{t('v.bd.pickEmpty')}</p>
+                ) : (
+                  <div class="bgrid pickgrid">
+                    {summaryV2.badges.filter((bd) => bd.earned && !bdChosen.some((c) => c.id === bd.id)).map((bd) => (
+                      <form method="post" action="/api/account">
+                        <input type="hidden" name="back" value={bdHere} />
+                        <input type="hidden" name="action" value="feature-badge-v2" />
+                        <input type="hidden" name="op" value={slot === 'new' ? 'add' : 'replace'} />
+                        <input type="hidden" name="slot" value={slot === 'new' ? '' : slot} />
+                        <input type="hidden" name="key" value={bd.id} />
+                        <button class="btile earned" type="submit">
+                          {BADGE_ART_IDS.has(bd.id) && <img src={`/art/badge/${bd.id}.svg`} width="40" height="40" alt="" loading="lazy" />}
+                          <b>{bdWords.badges[bd.id]?.name ?? bd.id}</b>
+                        </button>
+                      </form>
+                    ))}
+                  </div>
+                )}
+              </dialog>
+            ))}
+
+            <dialog class="dlg" id="dlg-points" aria-labelledby="dlg-points-h">
+              <div class="dhead">
+                <h2 id="dlg-points-h">{t('v.bd.howPoints')}</h2>
+                <button class="x" type="button" data-close-dialog aria-label={t('common.close')}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
+              </div>
+              <ul class="ptable">
+                {POINTS_TABLE.map(([key, n]) => (
+                  <li><span>{t(key)}</span><b>{n === null ? t('v.bd.ptsBadgeValue') : t('v.bd.plusPoints', { n })}</b></li>
+                ))}
+              </ul>
+              <p>{t('v.bd.footnote')}</p>
+            </dialog>
+          </div>
         )
       }
 
@@ -1963,6 +1930,142 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
     align-items: center;
     justify-content: center;
     cursor: pointer;
+  }
+  /* Badges (website mockup). */
+  .lead-v {
+    margin: 0;
+    max-width: 760px;
+    font-size: 16px;
+    line-height: 24px;
+    color: var(--v-muted);
+  }
+  .lvl {
+    box-sizing: border-box;
+    padding: 18px 20px;
+    border-radius: 18px;
+    background: var(--v-field);
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    flex-wrap: wrap;
+  }
+  .lvl-text {
+    flex: 1;
+    min-width: 200px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .lvl-text b {
+    font-size: 20px;
+    color: var(--v-gold);
+  }
+  .lvl.ns .lvl-text b {
+    color: var(--v-text);
+  }
+  .lvl .bar {
+    width: 220px;
+    height: 6px;
+    border-radius: 3px;
+    background: var(--v-line);
+    overflow: hidden;
+  }
+  .lvl .bar span {
+    display: block;
+    height: 100%;
+    background: #e8a93b;
+  }
+  .dim {
+    color: var(--v-muted);
+  }
+  .small {
+    font-size: 13px;
+  }
+  .pick3 {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .slot {
+    box-sizing: border-box;
+    min-height: 150px;
+    padding: 14px;
+    border-radius: 16px;
+    background: var(--v-field);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    text-align: center;
+  }
+  .slot.empty {
+    border: 1.5px dashed var(--v-muted);
+    background: transparent;
+    color: var(--v-text);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .bgrid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 10px;
+  }
+  .btile {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 120px;
+    padding: 12px;
+    border: 0;
+    border-radius: 16px;
+    background: var(--v-field);
+    color: var(--v-text);
+    font: inherit;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    text-align: center;
+    cursor: pointer;
+  }
+  .btile:not(.earned) img {
+    filter: grayscale(1);
+    opacity: 0.45;
+  }
+  .btile b {
+    font-size: 14px;
+  }
+  .btile span {
+    font-size: 13px;
+  }
+  .pickgrid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .bwide {
+    display: flex;
+    gap: 14px;
+    align-items: center;
+  }
+  .ptable {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .ptable li {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    font-size: 15px;
+  }
+  @media (max-width: 760px) {
+    .pick3,
+    .pickgrid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
   }
   @media (max-width: 1240px) {
     .lcards {

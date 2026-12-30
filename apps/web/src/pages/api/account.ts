@@ -1,6 +1,8 @@
 import {
   respondToOrgInvitation,
   fetchMyAchievementCounts,
+  fetchMyAchievementCountsV2,
+  summariseV2,
   fetchProfile,
   setFeaturedBadges,
   summarise,
@@ -168,6 +170,28 @@ export const POST: APIRoute = async ({ request, cookies, redirect }) => {
         ]);
         const result = toggleFeaturedBadge(summarise(counts), me.featured_badges, String(form.get('key') ?? ''));
         if (!('full' in result)) await setFeaturedBadges(supabase, result.keys);
+        return redirect(withParam(back, 'done', 'picture'));
+      }
+
+      /*
+       * The three badges on your picture, from the 2027 Badges page (website
+       * mockup: Badges): add one, take one off, or swap the one in a slot.
+       * Only badges you have earned in the 37-badge system can be chosen.
+       */
+      case 'feature-badge-v2': {
+        const [counts, me] = await Promise.all([fetchMyAchievementCountsV2(supabase), fetchProfile(supabase, user.id)]);
+        if (!counts) break;
+        const earned = new Set(summariseV2(counts, Date.now()).badges.filter((b) => b.earned).map((b) => b.id));
+        let keys = (me.featured_badges ?? []).filter((k) => earned.has(k)).slice(0, 3);
+        const key = String(form.get('key') ?? '');
+        const op = String(form.get('op') ?? 'add');
+        const slot = Number(form.get('slot'));
+        if (op === 'remove') keys = keys.filter((k) => k !== key);
+        else if (earned.has(key) && !keys.includes(key)) {
+          if (op === 'replace' && Number.isInteger(slot) && slot >= 0 && slot < keys.length) keys[slot] = key;
+          else if (keys.length < 3) keys.push(key);
+        }
+        await setFeaturedBadges(supabase, keys);
         return redirect(withParam(back, 'done', 'picture'));
       }
 
