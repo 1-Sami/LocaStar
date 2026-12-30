@@ -8,6 +8,8 @@ import {
   removeReviewReply,
   replyToReview,
   acceptFriendRequest,
+  sendFriendRequest,
+  deleteAllNotifications,
   deleteNotification,
   isValidUsername,
   markAllNotificationsRead,
@@ -102,6 +104,17 @@ export const POST: APIRoute = async ({ request, cookies, redirect }) => {
       case 'friend-remove':
         await removeFriendship(supabase, String(form.get('friendshipId') ?? ''));
         break;
+      /*
+       * Add friend (website mockup: Friends): picked from the same search as
+       * the Share box (api/people), so by id. The database decides who may be
+       * asked — not someone who blocked you, not twice.
+       */
+      case 'friend-add': {
+        const target = String(form.get('recipientId') ?? '');
+        if (!/^[0-9a-f-]{36}$/i.test(target) || target === user.id) break;
+        await sendFriendRequest(supabase, user.id, target);
+        break;
+      }
 
       /* ------------------------------------------------------ notifications -- */
       case 'notifications-read-all':
@@ -109,6 +122,10 @@ export const POST: APIRoute = async ({ request, cookies, redirect }) => {
         break;
       case 'notification-delete':
         await deleteNotification(supabase, String(form.get('notificationId') ?? ''));
+        break;
+      // "Delete all" (website mockup: Notifications).
+      case 'notifications-delete-all':
+        await deleteAllNotifications(supabase, user.id);
         break;
 
       /* ---------------------------------------------- role invitations -- */
