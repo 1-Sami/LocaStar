@@ -18,8 +18,12 @@ import type { SupabaseClient } from '@supabase/supabase-js';
  * database requests — and every request is a line in Supabase's logs, whose
  * free quota is what this exists to protect (2026-12-05).
  *
- * An hour, matching the sitemap: nothing here needs to be fresher, and the
- * sitemap already lets a new town page appear up to an hour late.
+ * Twelve hours (an hour until 2026-12-30). This cache is per Cloudflare data
+ * centre, so crawlers arriving through many of them kept missing it: town
+ * counts per category (5-10 KB) and municipality counts (51 KB) were about a
+ * fifth of the data the project sends out a day, over the free quota. The
+ * counts move slowly; a new town page appearing half a day late costs
+ * nothing.
  *
  * Only for the anonymous client. A signed-in reader can see places a stranger
  * cannot, so their counts are theirs and must not be stored as everyone's —
@@ -28,7 +32,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
  * A failure is thrown, not cached: storing an empty answer would hide every
  * town link for an hour because of one blip.
  */
-const SHARED_DATA_SECONDS = 3600;
+const SHARED_DATA_SECONDS = 12 * 3600;
 
 async function cached<T>(name: string, build: () => Promise<T>): Promise<T> {
   // Absent under `astro dev`, which runs on Node: there it simply asks every time.
