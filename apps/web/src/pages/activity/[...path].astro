@@ -118,7 +118,12 @@ if (townSegment) {
   }
   const wanted = citySlug(decoded);
   town = prefetchedTowns.find((row) => citySlug(row.city) === wanted);
-  if (!town || town.count < CITY_PAGE_MIN_PLACES) return new Response(null, { status: 404 });
+  /*
+   * A town that has no page (any more) leads to the activity's page instead of
+   * a 404: town names change (SCB towns, 2026-12-30), and a page Google knows
+   * must keep going somewhere (owner: every address keeps working).
+   */
+  if (!town || town.count < CITY_PAGE_MIN_PLACES) return Astro.redirect(p(`/activity/${slug}`), 301);
   // /activity/basketball/Göteborg and /goteborg both reach the page, but only
   // one spelling may be its address.
   if (townSegment !== citySlug(town.city)) {

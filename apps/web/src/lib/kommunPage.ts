@@ -182,7 +182,9 @@ async function loadTownPage(
   try {
     const towns = await fetchKommunTowns(supabase, kommun.code);
     const town = towns.find((row) => citySlug(row.city) === townSlug.toLowerCase());
-    if (!town) return { kind: 'notfound' };
+    // A town without a page (any more) leads to its municipality, not a 404:
+    // town names change (SCB towns, 2026-12-30) and old addresses must keep working.
+    if (!town) return { kind: 'redirect', path: `/${kommun.slug}` };
     if (townSlug !== citySlug(town.city)) return { kind: 'redirect', path: `/${kommun.slug}/${citySlug(town.city)}` };
     const [listing, events, categories] = await Promise.all([
       fetchTownPlaces(supabase, kommun.code, town.city, { limit: CATEGORY_PAGE_SIZE, offset: (page - 1) * CATEGORY_PAGE_SIZE }),
