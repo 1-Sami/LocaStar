@@ -296,6 +296,20 @@ const friendName = (f: (typeof friends)[number]) =>
  * its own payload actually has — there is no shared shape to lean on, and
  * guessing at one would break the moment a kind gains a field.
  */
+/*
+ * Where a notification leads (owner, 2026-12-30: an invitation to a private
+ * event was only text, with no way from it to the event). The place or event
+ * it is about, the shared list, or the friends section; nothing for the kinds
+ * that are only news.
+ */
+const notificationHref = (n: (typeof notifications)[number]): string | null => {
+  const payload = n.payload as { location_id?: string | null; list_id?: string | null };
+  if (payload.location_id) return p(`/location/${payload.location_id}`);
+  if (n.type === 'list_share' && payload.list_id) return p(`/lists/${payload.list_id}`);
+  if (n.type === 'friend_request' || n.type === 'friend_accepted') return p('/account?show=friends');
+  return null;
+};
+
 const notificationLine = (n: (typeof notifications)[number]) => {
   switch (n.type) {
     case 'share':
@@ -1050,7 +1064,9 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
                   <div class:list={['note', { unread: n.readAt === null }]}>
                     <div class="note-body">
                       <span class="mono note-kind">{t(`acct.note_${n.type}`)}</span>
-                      <p class="note-text">{notificationLine(n)}</p>
+                      <p class="note-text">
+                        {notificationHref(n) ? <a href={notificationHref(n)!}>{notificationLine(n)}</a> : notificationLine(n)}
+                      </p>
                       <span class="mono note-when">{longDate(n.createdAt)}</span>
                     </div>
                     <form method="post" action="/api/account">
