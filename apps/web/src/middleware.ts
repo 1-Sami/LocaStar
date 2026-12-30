@@ -1,5 +1,6 @@
 import { defineMiddleware } from 'astro:middleware';
 
+import { CHANGE_OVERLAP_MS, placeChangedAt } from './lib/placeChanges';
 import { signPrivatePhotos } from './lib/privateMedia';
 import { PRIVATE_PATHS } from './lib/site';
 
@@ -46,10 +47,11 @@ export const onRequest = defineMiddleware(async (context, next) => {
   const pageCache = sharedPageCache(context.request, context.url);
   if (pageCache) {
     const hit = await pageCache.cache.match(pageCache.key).catch(() => undefined);
-    if (hit) {
+    if (hit && (await stillCurrent(hit, pageCache.placeId))) {
       const served = new Response(hit.body, hit);
       served.headers.set('Cache-Control', PUBLIC_CACHE_CONTROL);
       served.headers.append('Vary', 'Cookie');
+      served.headers.delete(KEPT_AT);
       return served;
     }
   }
@@ -84,7 +86,11 @@ export const onRequest = defineMiddleware(async (context, next) => {
     !response.headers.has('set-cookie')
   ) {
     const stored = new Response(response.clone().body, response);
-    stored.headers.set('Cache-Control', `public, max-age=${PAGE_CACHE_SECONDS}`);
+    stored.headers.set(
+      'Cache-Control',
+      `public, max-age=${pageCache.placeId ? PLACE_PAGE_CACHE_SECONDS : PAGE_CACHE_SECONDS}`
+    );
+    stored.headers.set(KEPT_AT, String(Date.now()));
     stored.headers.delete('Vary');
     const put = pageCache.cache.put(pageCache.key, stored).catch((error) => {
       console.error('Could not cache the page', error);
@@ -124,12 +130,51 @@ export const onRequest = defineMiddleware(async (context, next) => {
 const PAGE_CACHE_SECONDS = 300;
 const PUBLIC_CACHE_CONTROL = `public, max-age=0, s-maxage=${PAGE_CACHE_SECONDS}, stale-while-revalidate=86400`;
 
-function sharedPageCache(request: Request, url: URL): { cache: Cache; key: Request } | null {
+/*
+ * Place pages are kept for twelve hours instead (owner, 2026-12-30). There are
+ * sixteen thousand of them and crawlers fetch them again and again, each time
+ * one request to the database, and the free plan's egress is the limit. What
+ * makes twelve hours safe is that a kept place page is checked against the
+ * database's list of changed places (lib/placeChanges.ts, migration 0226)
+ * before it is served: a removed photo, a hidden review or a place made
+ * private is gone within a minute, not twelve hours.
+ */
+const PLACE_PAGE_CACHE_SECONDS = 12 * 3600;
+const PLACE_PAGE = /^\/(?:sv\/)?location\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i;
+// When a kept copy was drawn. Stripped before the page is served.
+const KEPT_AT = 'x-locastar-kept-at';
+
+function sharedPageCache(
+  request: Request,
+  url: URL
+): { cache: Cache; key: Request; placeId: string | null } | null {
   // Absent under `astro dev`, which runs on Node.
   const cache = (globalThis as { caches?: { default?: Cache } }).caches?.default;
   if (!cache || request.method !== 'GET') return null;
   if (isPrivate(url, request)) return null;
-  return { cache, key: new Request(url.href) };
+  // Only the bare page: ?remove=why and the like are not kept for long.
+  const placeId = url.search === '' ? (PLACE_PAGE.exec(url.pathname)?.[1]?.toLowerCase() ?? null) : null;
+  return { cache, key: new Request(url.href), placeId };
+}
+
+/*
+ * Whether a kept page may still be served. Anything but a place page lives
+ * five minutes and is served as kept. A place page is served only if its place
+ * has not changed since it was drawn, and if that cannot be found out it is
+ * drawn again: a stale copy of a page someone just made private is the one
+ * thing this must never serve.
+ */
+async function stillCurrent(hit: Response, placeId: string | null): Promise<boolean> {
+  if (!placeId) return true;
+  const keptAt = Number(hit.headers.get(KEPT_AT));
+  if (!keptAt) return false;
+  try {
+    const changedAt = await placeChangedAt(placeId);
+    return changedAt === null || changedAt + CHANGE_OVERLAP_MS < keptAt;
+  } catch (error) {
+    console.error('Could not check the place for changes', error);
+    return false;
+  }
 }
 
 const isSignedIn = (request: Request) => (request.headers.get('cookie') ?? '').includes('sb-');
