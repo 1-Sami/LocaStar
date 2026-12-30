@@ -134,8 +134,15 @@ function sharedPageCache(request: Request, url: URL): { cache: Cache; key: Reque
 
 const isSignedIn = (request: Request) => (request.headers.get('cookie') ?? '').includes('sb-');
 
+/*
+ * A visitor who picked light or dark gets that theme written into the HTML
+ * (layouts/Base.astro), so the page must neither come from nor go into the
+ * shared copy every stranger gets. It did, and strangers got their theme.
+ */
+const hasTheme = (request: Request) => /(?:^|;\s*)theme=/.test(request.headers.get('cookie') ?? '');
+
 const isPrivate = (url: URL, request: Request) =>
-  isSignedIn(request) || PRIVATE_PATHS.some((prefix) => stripLocale(url.pathname).startsWith(prefix));
+  isSignedIn(request) || hasTheme(request) || PRIVATE_PATHS.some((prefix) => stripLocale(url.pathname).startsWith(prefix));
 
 /*
  * Routes the old site had and this one does not.
