@@ -52,7 +52,7 @@ const toTile = (pl: CategoryPlace): Tile => ({
   image: small(pl.coverPhotoPath, pl.categorySlug),
   rating: pl.avgRating,
   reviews: pl.reviewCount,
-  place: pl.city ?? '',
+  place: pl.city || (data.kind === 'index' ? '' : data.kommun.name),
 });
 const toItem = (pl: CategoryPlace & { isFree?: boolean | null }, slug?: string | null, label?: string): ResultItem => ({
   id: pl.id,
@@ -63,7 +63,8 @@ const toItem = (pl: CategoryPlace & { isFree?: boolean | null }, slug?: string |
   rating: pl.avgRating,
   reviews: pl.reviewCount,
   address: pl.address,
-  city: pl.city,
+  // A place with no town shows its municipality there instead.
+  city: pl.city || (data.kind === 'index' ? null : data.kommun.name),
   distanceM: null,
   lat: pl.lat ?? null,
   lng: pl.lng ?? null,
@@ -95,13 +96,13 @@ if (data.kind === 'index') {
     (top.length ? t('kom.commonest', { cats: top.join(', ') }) : '');
   suffix = `/${data.kommun.slug}`;
 } else if (data.kind === 'town') {
-  title = `${t('v.town.heading', { town: data.town.city })} — ${t('v.town.part', { kommun: data.kommun.name })} | LocaStar`;
+  title = `${t('v.town.heading', { town: data.town.city })} — ${t('v.town.part', { kommun: data.kommun.name })} | Locastar`;
   description = t('v.town.lead', { n: nf(data.town.places), town: data.town.city, kommun: data.kommun.name });
   suffix = `/${data.kommun.slug}/${citySlug(data.town.city)}`;
   pageSuffix = data.page > 1 ? `?page=${data.page}` : '';
 } else {
   const heading = t('activity.headingIn', { name: catLabel(data.category.slug, data.category.name), where: kommunName(data.kommun) });
-  title = `${heading} — ${t('activity.titleSuffix', { count: data.total })} | LocaStar`;
+  title = `${heading} — ${t('activity.titleSuffix', { count: data.total })} | Locastar`;
   if (data.page > 1) title = t('activity.titlePaged', { title, page: data.page });
   description = t('activity.metaLead', { count: data.total, name: catLabel(data.category.slug, data.category.name), where: kommunName(data.kommun) }) + t('activity.leadTail');
   suffix = `/${data.kommun.slug}/${data.category.slug}`;

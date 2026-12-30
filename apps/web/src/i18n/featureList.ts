@@ -230,7 +230,7 @@ export const FEATURE_DETAIL: Record<'en' | 'sv', FeatureDetail> = {
       },
       {
         title: 'Andras listor',
-        body: 'Bläddra bland de offentliga under Gemenskap, senaste eller mest gillade. Gilla dem du gillar, så ligger de kvar under Sparat.',
+        body: 'Bläddra bland de offentliga under Community, senaste eller mest gillade. Gilla dem du gillar, så ligger de kvar under Sparat.',
         where: 'both',
       },
       {

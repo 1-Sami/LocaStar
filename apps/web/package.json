@@ -7,7 +7,7 @@
     "dev": "astro dev",
     "build": "astro build",
     "preview": "wrangler dev",
-    "deploy": "astro build && wrangler deploy",
+    "deploy": "node ../../tools/check-immutable.mjs && astro build && wrangler deploy",
     "typecheck": "astro check"
   },
   "dependencies": {

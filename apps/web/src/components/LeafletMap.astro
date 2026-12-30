@@ -48,7 +48,7 @@ const mapId = `map-${Math.random().toString(36).slice(2, 10)}`;
 const config = JSON.stringify({ pins, zoom: zoom ?? null, tileUrl: TILE_URL, attribution: ATTRIBUTION });
 ---
 
-<link rel="stylesheet" href="/vendor/leaflet/leaflet.css" />
+<link rel="stylesheet" href="/vendor/leaflet-1.9.4/leaflet.css" />
 
 <div
   id={mapId}
@@ -70,7 +70,7 @@ const config = JSON.stringify({ pins, zoom: zoom ?? null, tileUrl: TILE_URL, att
   <span class="mono map-fallback">MAP</span>
 </div>
 
-<script is:inline src="/vendor/leaflet/leaflet.js" defer></script>
+<script is:inline src="/vendor/leaflet-1.9.4/leaflet.js" defer></script>
 
 <script is:inline>
   (function () {

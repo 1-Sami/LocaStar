@@ -17,7 +17,7 @@ import {
 import type { AstroCookies } from 'astro';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-import { sharedCategoryCounts } from './sharedData';
+import { sharedCategoryCounts, sharedTownlessKommun } from './sharedData';
 import { formatKm } from './format';
 
 /*
@@ -102,8 +102,6 @@ function readTown(cookies: AstroCookies): string | null {
   return raw && raw.length >= 2 && raw.length <= 60 ? raw : null;
 }
 
-const km = (metres: number) => (metres < 10_000 ? (metres / 1000).toFixed(1) : String(Math.round(metres / 1000)));
-
 function image(client: SupabaseClient, path: string | null, slug: string | null): string | null {
   if (!path) return placeholderImageUrl(slug);
   const url = mediaUrl(client, path);
@@ -138,7 +136,22 @@ function mixCategories<T extends { category_slug: string | null; cover_photo_pat
   return [...turnTaking(kept.filter((r) => r.cover_photo_path)), ...turnTaking(kept.filter((r) => !r.cover_photo_path))];
 }
 
-function fromNearby(client: SupabaseClient, row: NearbyLocation, lang: 'en' | 'sv', withKm: boolean): Tile {
+/**
+ * One card per name and town in a row. Some places were added twice
+ * (Väsjöbacken showed twice in Winter picks, 2026-12-30); the data is left
+ * alone, the row just skips the second.
+ */
+function oncePerNameAndTown<T extends { name: string; place: string }>(tiles: T[]): T[] {
+  const seen = new Set<string>();
+  return tiles.filter((t) => {
+    const key = `${t.name.trim().toLowerCase()}|${t.place.split(' · ')[0].trim().toLowerCase()}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+function fromNearby(client: SupabaseClient, row: NearbyLocation, lang: 'en' | 'sv', withKm: boolean, towns: Record<string, string>): Tile {
   const label = categoryName(row.category_slug, lang) ?? row.category_label ?? '';
   return {
     id: row.id,
@@ -148,11 +161,11 @@ function fromNearby(client: SupabaseClient, row: NearbyLocation, lang: 'en' | 's
     image: image(client, row.cover_photo_path, row.category_slug),
     rating: row.avg_rating,
     reviews: row.review_count,
-    place: [row.city, withKm ? formatKm(row.distance_m, lang) : null].filter(Boolean).join(' · '),
+    place: [row.city || towns[row.id], withKm ? formatKm(row.distance_m, lang) : null].filter(Boolean).join(' · '),
   };
 }
 
-function fromSaved(client: SupabaseClient, row: SavedLocation, lang: 'en' | 'sv'): Tile {
+function fromSaved(client: SupabaseClient, row: SavedLocation, lang: 'en' | 'sv', towns: Record<string, string>): Tile {
   return {
     id: row.location_id,
     name: row.name,
@@ -161,7 +174,7 @@ function fromSaved(client: SupabaseClient, row: SavedLocation, lang: 'en' | 'sv'
     image: image(client, row.cover_photo_path, row.category_slug),
     rating: row.avg_rating,
     reviews: row.review_count,
-    place: row.city ?? '',
+    place: row.city || towns[row.location_id] || '',
   };
 }
 
@@ -198,7 +211,7 @@ export async function loadHome(
       : Promise.resolve(null);
   const sort = near ? 'distance' : 'rating';
 
-  const [picked, bestRated, eventsNear, eventsSoon, popularRows, seasonRows, topIds, lists, counts, saved] = await Promise.all([
+  const [picked, bestRated, eventsNear, eventsSoon, popularRows, seasonRows, topIds, lists, counts, saved, townlessMap] = await Promise.all([
     Promise.resolve(client.rpc('home_heroes', { p_today: today, p_season: season, p_limit: HERO_COUNT })).then(({ data, error }) => {
       if (error) throw error;
       return (data ?? []) as { location_id: string; label: 'pick' | 'season'; is_ad: boolean }[];
@@ -217,7 +230,10 @@ export async function loadHome(
     fetchPublicLists(client, viewer?.id ?? null, 'most_liked').catch(fail('lists')),
     sharedCategoryCounts(client).catch(fail('category counts')),
     viewer ? fetchSavedLocations(viewer.client, viewer.id, 'bucket_list').catch(fail('bookmarks')) : Promise.resolve(null),
+    sharedTownlessKommun(client).catch(fail('municipalities for places without a town')),
   ]);
+  // A place with no town shows its municipality there instead.
+  const townless = townlessMap ?? {};
 
   // The big cards: the picks (or the season's most liked), then the best
   // rated with a photo, as the app fills them.
@@ -225,7 +241,7 @@ export async function loadHome(
   const pickLocations = pickRows.length ? await fetchLocationsByIds(client, pickRows.map((r) => r.location_id)).catch(fail('pick places')) : [];
   const heroes: Hero[] = [];
   for (const [i, row] of (pickLocations ?? []).entries()) {
-    const t = fromSaved(client, row, lang);
+    const t = fromSaved(client, row, lang, townless);
     heroes.push({ ...t, big: row.cover_photo_path ? mediaUrl(client, row.cover_photo_path) : null, label: pickRows[i]?.is_ad ? 'ad' : 'pick', free: null });
   }
   const fill = (bestRated ?? []) as (NearbyLocation | Awaited<ReturnType<typeof fetchMostLikedPlaces>>[number])[];
@@ -234,7 +250,9 @@ export async function loadHome(
     const isNearby = 'cover_photo_path' in row;
     const path = isNearby ? row.cover_photo_path : row.coverPhotoPath;
     const id = row.id;
-    if (!path || heroes.some((h) => h.id === id)) continue;
+    const town = row.city || townless[row.id] || '';
+    const twin = (h: Hero) => h.id === id || (h.name.trim().toLowerCase() === row.name.trim().toLowerCase() && h.place.toLowerCase() === town.toLowerCase());
+    if (!path || heroes.some(twin)) continue;
     const slug = (isNearby ? row.category_slug : row.categorySlug) ?? null;
     heroes.push({
       id,
@@ -245,7 +263,7 @@ export async function loadHome(
       big: mediaUrl(client, path),
       rating: isNearby ? row.avg_rating : row.avgRating,
       reviews: isNearby ? row.review_count : row.reviewCount,
-      place: row.city ?? '',
+      place: town,
       label: null,
       free: null,
     });
@@ -258,15 +276,15 @@ export async function loadHome(
   if (events.length === 0) hidden.push('events');
 
   const top10Rows = topIds && topIds.length >= 5 ? await fetchLocationsByIds(client, topIds).catch(fail('Top 10 places')) : null;
-  const top10 = (top10Rows ?? []).map((r) => fromSaved(client, r, lang));
+  const top10 = oncePerNameAndTown((top10Rows ?? []).map((r) => fromSaved(client, r, lang, townless)));
   if (top10.length < 5) hidden.push('top10');
 
-  const popular = (popularRows ?? []).map((r) => fromNearby(client, r, lang, Boolean(near)));
+  const popular = oncePerNameAndTown((popularRows ?? []).map((r) => fromNearby(client, r, lang, Boolean(near), townless)));
   if (popular.length === 0) hidden.push('popular');
-  const seasonal = mixCategories(seasonRows ?? [], SEASON_PER_CATEGORY).slice(0, ROW_LIMIT).map((r) => fromNearby(client, r, lang, Boolean(near)));
+  const seasonal = oncePerNameAndTown(mixCategories(seasonRows ?? [], SEASON_PER_CATEGORY).map((r) => fromNearby(client, r, lang, Boolean(near), townless))).slice(0, ROW_LIMIT);
   if (seasonal.length === 0) hidden.push('seasonal');
 
-  const bookmarks = saved ? saved.map((r) => fromSaved(client, r, lang)) : null;
+  const bookmarks = saved ? saved.map((r) => fromSaved(client, r, lang, townless)) : null;
   if (viewer && (!bookmarks || bookmarks.length === 0)) hidden.push('bookmarks');
 
   const publicLists = (lists ?? []).filter((l) => l.itemCount > 0).slice(0, 6);

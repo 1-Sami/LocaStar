@@ -93,7 +93,7 @@ const owner = meta.ownerUsername ?? meta.ownerDisplayName ?? 'someone on LocaSta
 const origin = Astro.site?.origin ?? Astro.url.origin;
 const canonical = `${origin}/lists/${meta.id}`;
 
-const title = `${meta.name} — ${t('list.byLine', { owner })} | LocaStar`;
+const title = `${meta.name} — ${t('list.byLine', { owner })} | Locastar`;
 const description =
   meta.description?.trim() ||
   `${items.length} ${items.length === 1 ? 'place' : 'places'} collected by ${owner} on LocaStar, with directions, photos and reviews from people who have been there.`;

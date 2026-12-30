@@ -86,3 +86,29 @@ export const sharedKommunSummaries = (anon: SupabaseClient) =>
  */
 export const sharedCategoryBySlug = async (anon: SupabaseClient, slug: string): Promise<CategorySummary | null> =>
   (await sharedAllCategories(anon)).find((c) => c.slug === slug) ?? null;
+
+/*
+ * The municipality's name for every place that has no town (about 54 on
+ * 2026-12-30), keyed by place id. A card shows it in the town's spot rather
+ * than nothing (owner, 2026-12-30). One small list for everyone, so a page of
+ * cards costs no extra query.
+ */
+export const sharedTownlessKommun = (anon: SupabaseClient) =>
+  cached('townless-kommun', async (): Promise<Record<string, string>> => {
+    const { data, error } = await anon
+      .from('locations')
+      .select('id, kommun_code')
+      .or('city.is.null,city.eq.')
+      .eq('status', 'active')
+      .eq('visibility', 'public')
+      .not('kommun_code', 'is', null)
+      .limit(2000);
+    if (error) throw error;
+    const names = new Map((await sharedKommunSummaries(anon)).map((k) => [k.code, k.name]));
+    const out: Record<string, string> = {};
+    for (const row of (data ?? []) as { id: string; kommun_code: string }[]) {
+      const name = names.get(row.kommun_code);
+      if (name) out[row.id] = name;
+    }
+    return out;
+  });

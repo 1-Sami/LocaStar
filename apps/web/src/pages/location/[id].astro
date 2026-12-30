@@ -278,7 +278,7 @@ const website = websiteLink(location.website);
 const heading = [location.name, category ? `— ${category}` : null, city ? t('loc.inCity', { city }) : null]
   .filter(Boolean)
   .join(' ');
-const title = `${heading} | LocaStar`;
+const title = `${heading} | Locastar`;
 const photoAlt = (index: number) => (index === 0 ? heading : `${heading} · ${t('loc.photoNumber', { n: String(index + 1) })}`);
 const description = metaDescription(location.description, { name: location.name, category, city });
 const origin = Astro.site?.origin ?? Astro.url.origin;

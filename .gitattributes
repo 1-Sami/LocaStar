@@ -1,0 +1,3 @@
+# Fingerprinted by their exact bytes (tools/fingerprint-fonts.mjs): converting
+# line endings on checkout would change the bytes and break the name.
+apps/web/public/fonts/** -text

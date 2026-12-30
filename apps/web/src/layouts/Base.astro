@@ -1,4 +1,5 @@
 ---
+import { FONT_PRELOADS, FONT_STYLESHEET } from '../lib/fontFiles';
 import '../styles/tokens.css';
 import '../styles/v2.css';
 
@@ -138,7 +139,7 @@ const theme = themeCookie === 'light' || themeCookie === 'dark' ? themeCookie : 
     }
 
     <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="LocaStar" />
+    <meta property="og:site_name" content="Locastar" />
     <meta property="og:locale" content={lang === 'sv' ? 'sv_SE' : 'en_GB'} />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
@@ -173,27 +174,14 @@ const theme = themeCookie === 'light' || themeCookie === 'dark' ? themeCookie : 
     }
 
     {/*
-      Served from this origin, not fonts.googleapis.com — see the note in
-      public/fonts/fonts.css. The latin face of each is preloaded because both
-      are used above the fold on every page, and a preload started here beats
-      one discovered part-way through the stylesheet.
+      Served from this origin, not fonts.googleapis.com — see tools/fetch-fonts.mjs.
+      The names carry a fingerprint of the bytes (lib/fontFiles.ts), because
+      browsers keep /fonts/* for a year without asking again. The latin face of
+      each is preloaded because it is used above the fold on every page, and a
+      preload started here beats one discovered part-way through the stylesheet.
     */}
-    <link rel="preload" href="/fonts/inter-latin.woff2" as="font" type="font/woff2" crossorigin />
-    <link
-      rel="preload"
-      href="/fonts/spline-sans-latin.woff2"
-      as="font"
-      type="font/woff2"
-      crossorigin
-    />
-    <link
-      rel="preload"
-      href="/fonts/jetbrains-mono-latin.woff2"
-      as="font"
-      type="font/woff2"
-      crossorigin
-    />
-    <link rel="stylesheet" href="/fonts/fonts.css" />
+    {FONT_PRELOADS.map((href) => <link rel="preload" href={href} as="font" type="font/woff2" crossorigin />)}
+    <link rel="stylesheet" href={FONT_STYLESHEET} />
 
     {/*
       On every page, not just the home page's own WebSite block — this is what

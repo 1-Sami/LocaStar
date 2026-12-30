@@ -40,6 +40,8 @@ const OUT = path.join('apps', 'web', 'public', 'fonts');
 
 const sheet = await (await fetch(CSS_URL, { headers: { 'User-Agent': UA } })).text();
 fs.mkdirSync(OUT, { recursive: true });
+// Start empty: the old files carry fingerprinted names and would linger.
+for (const f of fs.readdirSync(OUT)) fs.rmSync(path.join(OUT, f));
 
 const blocks = [...sheet.matchAll(/\/\* (\S+) \*\/\s*(@font-face \{[\s\S]*?\})/g)];
 const seen = new Set();
@@ -86,3 +88,6 @@ ${faces.join('\n\n')}
 `
 );
 console.log(`\n${faces.length} faces written to ${OUT}`);
+
+// New names for anything whose bytes changed, and the manifest Base.astro reads.
+await import('./fingerprint-fonts.mjs');

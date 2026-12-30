@@ -18,7 +18,7 @@ import Base from '../layouts/Base.astro';
 import { useTranslations, localePath } from '../i18n/ui';
 import { byCategoryName, categoryColor, coverStyle, formatNumber, ratingLabel } from '../lib/format';
 import { anonClient } from '../lib/supabase';
-import { sharedCategoryCounts } from '../lib/sharedData';
+import { sharedCategoryCounts, sharedTownlessKommun } from '../lib/sharedData';
 
 export const prerender = false;
 
@@ -339,6 +339,8 @@ const townFromWords = centre !== null && !near;
 const whereKeep = [...url.searchParams.entries()].filter(([k, v]) => !['lat', 'lng', 'km', 'page', 'near'].includes(k) && !(k === 'q' && townFromWords) && !(k === 'sort' && v === 'distance'));
 const MARK = '\u0000';
 const marks = await viewerMarks(Astro.cookies, Astro.request.headers, rows.map((r) => r.id));
+// A place with no town shows its municipality there instead.
+const townless = await sharedTownlessKommun(supabase).catch(() => ({}) as Record<string, string>);
 const items: ResultItem[] = rows.map((r) => {
   const url = r.coverPhotoPath ? mediaUrl(supabase, r.coverPhotoPath) : null;
   return {
@@ -350,7 +352,7 @@ const items: ResultItem[] = rows.map((r) => {
     rating: r.avgRating,
     reviews: r.reviewCount,
     address: r.address,
-    city: r.city,
+    city: r.city || townless[r.id] || null,
     distanceM: near || centre ? r.distanceM : null,
     lat: r.lat,
     lng: r.lng,

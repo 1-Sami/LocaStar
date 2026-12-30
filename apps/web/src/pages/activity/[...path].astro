@@ -19,7 +19,7 @@ import Base from '../../layouts/Base.astro';
 import { useTranslations, localePath } from '../../i18n/ui';
 import { categoryColor, coverStyle, formatNumber, ratingLabel } from '../../lib/format';
 import { anonClient } from '../../lib/supabase';
-import { sharedAllCategories, sharedCategoryBySlug, sharedCategoryCityCounts, sharedCategoryCounts } from '../../lib/sharedData';
+import { sharedAllCategories, sharedCategoryBySlug, sharedCategoryCityCounts, sharedCategoryCounts, sharedTownlessKommun } from '../../lib/sharedData';
 
 export const prerender = false;
 
@@ -186,7 +186,7 @@ const related = allCategories.filter((c) => c.slug !== slug).slice(0, 10);
 
 const where = city ?? t('activity.inSweden');
 const heading = t('activity.headingIn', { name: catName, where });
-const title = `${heading} — ${t('activity.titleSuffix', { count: shownTotal })} | LocaStar`;
+const title = `${heading} — ${t('activity.titleSuffix', { count: shownTotal })} | Locastar`;
 
 /*
  * A description built from what is actually on the page.
@@ -290,13 +290,15 @@ const nearRows = near
       offset: (page - 1) * PAGE_SIZE,
     }).catch(() => [])
   : [];
+// A place with no town shows its municipality there instead.
+const townless = await sharedTownlessKommun(supabase).catch(() => ({}) as Record<string, string>);
 const items: ResultItem[] = near
   ? nearRows.map((r) => {
       const u = r.cover_photo_path ? mediaUrl(supabase, r.cover_photo_path) : null;
       return {
         id: r.id, name: r.name, categorySlug: slug, categoryLabel: catName,
         image: u ? thumbnailUrl(u) ?? u : placeholderImageUrl(slug),
-        rating: r.avg_rating, reviews: r.review_count, address: r.address, city: r.city,
+        rating: r.avg_rating, reviews: r.review_count, address: r.address, city: r.city || townless[r.id] || null,
         distanceM: r.distance_m, lat: r.result_lat, lng: r.result_lng,
       };
     })
@@ -305,7 +307,7 @@ const items: ResultItem[] = near
       return {
         id: place.id, name: place.name, categorySlug: slug, categoryLabel: catName,
         image: u ? thumbnailUrl(u) ?? u : placeholderImageUrl(slug),
-        rating: place.avgRating, reviews: place.reviewCount, address: place.address, city: place.city,
+        rating: place.avgRating, reviews: place.reviewCount, address: place.address, city: place.city || townless[place.id] || null,
         distanceM: null, lat: place.lat ?? null, lng: place.lng ?? null,
       };
     });
