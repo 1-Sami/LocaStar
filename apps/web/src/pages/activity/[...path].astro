@@ -399,10 +399,10 @@ const pagesNow = near ? (nearRows.length === PAGE_SIZE ? page + 1 : page) : page
     <div class="countline">
       <span class="count">
         {near
-          ? t('v.cat.countNear', { n: formatNumber(shownTotal, lang), towns: formatNumber(cityCounts.length, lang) })
+          ? t(cityCounts.length === 1 && shownTotal !== 1 ? 'v.cat.countNearOneTown' : 'v.cat.countNear', { n: formatNumber(shownTotal, lang), towns: formatNumber(cityCounts.length, lang) })
           : city
             ? t('v.cat.countTown', { n: formatNumber(shownTotal, lang) })
-            : t('v.cat.count', { n: formatNumber(shownTotal, lang), towns: formatNumber(cityCounts.length, lang) })}
+            : t(cityCounts.length === 1 && shownTotal !== 1 ? 'v.cat.countOneTown' : 'v.cat.count', { n: formatNumber(shownTotal, lang), towns: formatNumber(cityCounts.length, lang) })}
       </span>
       {
         !city &&

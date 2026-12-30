@@ -1317,6 +1317,22 @@ export const ui = {
     'v.auth.agreeBefore': 'I have read and agree to the',
     'v.auth.agreeAnd': 'and the',
     'v.auth.agreeAfter': '.',
+    'activity.titleSuffix_one': '1 place',
+    'v.cat.countTown_one': '1 place',
+    'kom.title_one': '{heading} — 1 place | Locastar',
+    'activity.lead_one': '1 place, added and described by the people who go to it.',
+    'activity.metaLead_one': '{name} in {where}: 1 place, added and described by the people who go to it.',
+    'v.search.nearYou_one': '1 place, nearest to you first',
+    'v.search.nearTown_one': '1 place, nearest to {town} first',
+    'v.search.inSweden_one': '1 place in Sweden',
+    'v.cat.count_one': '1 place in 1 town',
+    'v.cat.countNear_one': '1 place in 1 town',
+    'v.cat.countOneTown': '{n} places in 1 town',
+    'v.cat.countNearOneTown': '{n} places in 1 town, the nearest first',
+    'v.town.lead_one': '1 place or event in {town}, a part of {kommun}.',
+    'v.town.leadBefore_one': '1 place or event in {town}, a part of ',
+    'v.kom.lead_one': '1 place or event in {name}, {lan}.',
+    'kom.lead_one': '1 place or event in {name}, {lan}, added by the people who use it.',
   },
 
   sv: {
@@ -2606,6 +2622,22 @@ export const ui = {
     'v.auth.agreeBefore': 'Jag har läst och godkänner',
     'v.auth.agreeAnd': 'och',
     'v.auth.agreeAfter': '.',
+    'activity.titleSuffix_one': '1 plats',
+    'v.cat.countTown_one': '1 plats',
+    'kom.title_one': '{heading} — 1 plats | Locastar',
+    'activity.lead_one': '1 plats, tillagd och beskriven av dem som varit där.',
+    'activity.metaLead_one': '{name} i {where}: 1 plats, tillagd och beskriven av dem som varit där.',
+    'v.search.nearYou_one': '1 plats, närmast dig först',
+    'v.search.nearTown_one': '1 plats, närmast {town} först',
+    'v.search.inSweden_one': '1 plats i Sverige',
+    'v.cat.count_one': '1 plats på 1 ort',
+    'v.cat.countNear_one': '1 plats på 1 ort',
+    'v.cat.countOneTown': '{n} platser på 1 ort',
+    'v.cat.countNearOneTown': '{n} platser på 1 ort, de närmaste först',
+    'v.town.lead_one': '1 plats eller evenemang i {town}, en del av {kommun}.',
+    'v.town.leadBefore_one': '1 plats eller evenemang i {town}, en del av ',
+    'v.kom.lead_one': '1 plats eller evenemang i {name}, {lan}.',
+    'kom.lead_one': '1 plats eller evenemang i {name}, {lan}, tillagd av de som använder den.',
   },
 } as const;
 
@@ -2621,7 +2653,15 @@ export type UiKey = keyof (typeof ui)['en'];
  */
 export function useTranslations(lang: Lang) {
   return function t(key: UiKey, params?: Record<string, string | number>): string {
-    const raw = (ui[lang] as Record<string, string>)[key] ?? ui.en[key] ?? key;
+    /*
+     * "1 plats", not "1 platser" (owner, 2026-12-30): when the count is 1 and
+     * the text has a "<key>_one" form, that form is used. The count is the
+     * {count} or {n} parameter, as a number or already formatted.
+     */
+    const one = params !== undefined && [params.count, params.n].some((v) => v === 1 || v === '1');
+    const table = ui[lang] as Record<string, string>;
+    const oneKey = `${key}_one`;
+    const raw = (one ? (table[oneKey] ?? (ui.en as Record<string, string>)[oneKey]) : undefined) ?? table[key] ?? ui.en[key] ?? key;
     if (!params) return raw;
     return raw.replace(/{([a-zA-Z0-9_]+)}/g, (whole, name) =>
       name in params ? String(params[name]) : whole,
