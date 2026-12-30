@@ -6,3 +6,6 @@ declare namespace App {
     lang: 'en' | 'sv';
   }
 }
+
+/** Set by astro.config.mjs (vite.define): this build's name, for the page cache key. */
+declare const __BUILD_ID__: string;

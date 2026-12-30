@@ -154,7 +154,10 @@ function sharedPageCache(
   if (isPrivate(url, request)) return null;
   // Only the bare page: ?remove=why and the like are not kept for long.
   const placeId = url.search === '' ? (PLACE_PAGE.exec(url.pathname)?.[1]?.toLowerCase() ?? null) : null;
-  return { cache, key: new Request(url.href), placeId };
+  // The build's name in the key: a deploy is seen at once, not after the cache runs out.
+  const key = new URL(url.href);
+  key.searchParams.set('__build', __BUILD_ID__);
+  return { cache, key: new Request(key.href), placeId };
 }
 
 /*
