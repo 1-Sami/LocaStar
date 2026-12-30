@@ -18,6 +18,7 @@ import {
   fetchMyReviews,
   fetchMyShares,
   fetchFriendships,
+  fetchBlockedUsers,
   fetchSharedListCounts,
   fetchMyAchievementCountsV2,
   fetchPublicLists,
@@ -540,6 +541,12 @@ const POINTS_TABLE: [Parameters<typeof t>[0], number | null][] = [
   ['v.bd.ptsPlace', 30], ['v.bd.ptsFirstPhoto', 25], ['v.bd.ptsEvent', 20], ['v.bd.ptsFirstReview', 15],
   ['v.bd.ptsMorePhotos', 10], ['v.bd.ptsReviewPhoto', 10], ['v.bd.ptsReview', 5], ['v.bd.ptsFixed', 5], ['v.bd.ptsBadge', null],
 ];
+
+// Settings (website mockup): people you blocked, and the website's own language and theme.
+const blockedUsers = section === 'settings' ? await fetchBlockedUsers(supabase, user.id).catch(() => []) : [];
+const themeNow = Astro.cookies.get('theme')?.value ?? 'system';
+const otherLangHref = (target: 'en' | 'sv') => localePath('/account?show=settings', target);
+const feedbackState = Astro.url.searchParams.get('feedback');
 
 const origin = Astro.site?.origin ?? Astro.url.origin;
 ---
@@ -1172,8 +1179,29 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
 
       {
         section === 'settings' && (
-          <>
-            <h1>{t('acct.settings')}</h1>
+          <div class="vset">
+            <h1 class="vt">{t('v.acct.settings')}</h1>
+            {/* This website (website mockup: Settings): the language is the
+                address (/sv/), the theme a cookie — neither changes the app. */}
+            <section class="group">
+              <div class="group-head"><h2>{t('v.st.website')}</h2></div>
+              <div class="settings-form">
+                <span class="field-label">{t('v.st.language')}</span>
+                <div class="seg2">
+                  <a href={otherLangHref('en')} aria-current={lang === 'en' ? 'true' : undefined}>English</a>
+                  <a href={otherLangHref('sv')} aria-current={lang === 'sv' ? 'true' : undefined}>Svenska</a>
+                </div>
+                <span class="field-label">{t('v.st.theme')}</span>
+                <div class="seg2" data-theme-pick>
+                  {(['dark', 'light', 'system'] as const).map((th) => (
+                    <button type="button" data-theme-value={th} aria-pressed={themeNow === th ? 'true' : 'false'}>
+                      {th === 'dark' ? t('v.st.dark') : th === 'light' ? t('v.st.light') : t('v.st.system')}
+                    </button>
+                  ))}
+                </div>
+                <p class="fine">{t('v.st.websiteNote')}</p>
+              </div>
+            </section>
 
             {/*
               This used to be "About you": a display name and a bio. Neither
@@ -1349,7 +1377,69 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
               </div>
               <a class="danger-link" href={p('/account/delete')}>{t('acct.deleteLink')}</a>
             </section>
-          </>
+            <section class="group">
+              <div class="group-head"><h2>{t('v.st.blocked')}</h2></div>
+              {blockedUsers.length === 0 ? (
+                <p class="fine">{t('v.st.noBlocked')}</p>
+              ) : (
+                <div class="plist">
+                  {blockedUsers.map((bu) => (
+                    <div class="prow">
+                      <span class="face" style={`background:${tileFor(bu.userId)}`}>{(bu.username ?? '?').charAt(0).toUpperCase()}</span>
+                      <span class="pname">{bu.username ?? bu.displayName ?? t('acct.someone')}</span>
+                      <form method="post" action="/api/account" class="pdo">
+                        <input type="hidden" name="back" value={p('/account?show=settings')} />
+                        <input type="hidden" name="blockId" value={bu.blockId} />
+                        <button class="vbtn small" type="submit" name="action" value="unblock">{t('v.st.unblock')}</button>
+                      </form>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+            <section class="group">
+              <div class="group-head"><h2>{t('v.st.delete')}</h2></div>
+              <p class="fine">{t('v.st.deleteBody')}</p>
+              <a class="vbtn danger" href={p('/account/delete')}>{t('v.st.deleteBtn')}</a>
+            </section>
+          </div>
+        )
+      }
+
+      {
+        section === 'feedback' && (
+          <div class="vsec fbk">
+            <h1 class="vt">{t('v.fb.title')}</h1>
+            {feedbackState === 'sent' ? (
+              <section class="lvl">
+                <div class="lvl-text">
+                  <b class="plain">{t('v.fb.thanks')}</b>
+                  <span>{t('v.fb.thanksBody')}</span>
+                </div>
+              </section>
+            ) : (
+              <>
+                <p class="lead-v">
+                  {t('v.fb.leadBefore')} <a href="mailto:support@locastar.se">{t('v.fb.leadLink')}</a>{t('v.fb.leadAfter')}
+                </p>
+                {feedbackState && (
+                  <p class="err-line">{feedbackState === 'short' ? t('v.fb.needsWords') : feedbackState === 'limit' ? t('v.fb.tooMany') : t('v.fb.failed')}</p>
+                )}
+                <form method="post" action="/api/account" class="fbform">
+                  <input type="hidden" name="back" value={p('/account?show=feedback')} />
+                  <input type="hidden" name="action" value="feedback" />
+                  <span class="field-label">{t('v.fb.kind')}</span>
+                  <label class="pick"><input type="radio" name="category" value="general" checked />{t('v.fb.general')}</label>
+                  <label class="pick"><input type="radio" name="category" value="feature_request" />{t('v.fb.request')}</label>
+                  <label class="pick"><input type="radio" name="category" value="feature_removal" />{t('v.fb.removal')}</label>
+                  <label class="field-label" for="fb-message">{t('v.fb.message')}</label>
+                  <textarea id="fb-message" name="message" required maxlength="2000" placeholder={t('v.fb.placeholder')}></textarea>
+                  <p class="fine">{t('v.fb.anon')}</p>
+                  <button class="vbtn primary" type="submit">{t('v.fb.send')}</button>
+                </form>
+              </>
+            )}
+          </div>
         )
       }
     </section>
@@ -1608,6 +1698,18 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
 </Base>
 
 <DialogScript />
+
+<script is:inline>
+  /* Settings → Theme: the cookie the header's switch writes, then reload so the page is drawn in it. */
+  document.querySelectorAll('[data-theme-value]').forEach(function (button) {
+    button.addEventListener('click', function () {
+      var v = button.getAttribute('data-theme-value');
+      if (v === 'system') document.cookie = 'theme=;path=/;max-age=0;samesite=lax';
+      else document.cookie = 'theme=' + v + ';path=/;max-age=31536000;samesite=lax';
+      location.reload();
+    });
+  });
+</script>
 
 <script is:inline>
   /* Add friend: the same search as the Share box (api/people). */
@@ -2066,6 +2168,123 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
     .pickgrid {
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
+  }
+  /* Settings and Feedback (website mockup). */
+  .vt {
+    margin: 0 0 6px;
+    font-size: 32px;
+    line-height: 39px;
+    font-weight: 700;
+    letter-spacing: -0.025em;
+  }
+  .vset {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .vset .group {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 20px;
+    border-radius: 18px;
+    background: var(--v-field);
+    border: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .vset .group-head h2 {
+    margin: 0;
+    font-size: 18px;
+    font-weight: 700;
+  }
+  .vset .field-label,
+  .fbk .field-label {
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 0;
+    text-transform: none;
+    font-family: inherit;
+  }
+  .vset input[type='text'],
+  .vset input[type='email'],
+  .vset input[type='password'],
+  .fbk textarea {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 50px;
+    padding: 0 14px;
+    border: 1px solid var(--v-line2);
+    border-radius: 13px;
+    background: var(--v-panel);
+    color: var(--v-text);
+    font: inherit;
+    font-size: 16px;
+  }
+  .fbk textarea {
+    min-height: 160px;
+    padding: 12px 14px;
+  }
+  .vset .save {
+    align-self: flex-start;
+    height: 44px;
+    padding: 0 18px;
+    border: 0;
+    border-radius: 12px;
+    background: #14747a;
+    color: #ffffff;
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .seg2 {
+    display: flex;
+    gap: 4px;
+    padding: 4px;
+    border-radius: 14px;
+    background: var(--v-chip);
+    align-self: flex-start;
+    flex-wrap: wrap;
+  }
+  :global(.v) .seg2 a,
+  .seg2 button {
+    height: 40px;
+    padding: 0 16px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--v-muted);
+    font: inherit;
+    font-size: 15px;
+    font-weight: 600;
+    text-decoration: none;
+    display: flex;
+    align-items: center;
+    cursor: pointer;
+  }
+  :global(.v) .seg2 a[aria-current],
+  .seg2 button[aria-pressed='true'] {
+    background: var(--v-knob);
+    color: var(--v-knob-icon);
+  }
+  .fbform {
+    max-width: 640px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .fbk .pick {
+    min-height: 48px;
+    padding: 0 14px;
+    border: 1px solid var(--v-line2);
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    cursor: pointer;
+  }
+  .lvl-text b.plain {
+    color: var(--v-text);
   }
   @media (max-width: 1240px) {
     .lcards {

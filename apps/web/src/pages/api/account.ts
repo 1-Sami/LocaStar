@@ -10,6 +10,9 @@ import {
   removeReviewReply,
   replyToReview,
   acceptFriendRequest,
+  submitFeedback,
+  FeedbackDailyLimitReached,
+  unblockUser,
   sendFriendRequest,
   deleteAllNotifications,
   deleteNotification,
@@ -124,6 +127,30 @@ export const POST: APIRoute = async ({ request, cookies, redirect }) => {
         break;
       case 'notification-delete':
         await deleteNotification(supabase, String(form.get('notificationId') ?? ''));
+        break;
+      /*
+       * Send feedback (website mockup: Feedback): the app's form, anonymous,
+       * through the same submit_feedback the app uses, which also caps it at
+       * five a day. A signed-out call is refused by the database (0155 undone).
+       */
+      case 'feedback': {
+        const category = String(form.get('category') ?? 'general');
+        const message = String(form.get('message') ?? '').trim().slice(0, 2000);
+        if (message.split(/\s+/).filter(Boolean).length < 3) return redirect(withParam(back, 'feedback', 'short'));
+        try {
+          await submitFeedback(supabase, {
+            category: category === 'feature_request' || category === 'feature_removal' ? category : 'general',
+            message,
+            appRelease: 'web',
+            platform: 'web',
+          });
+        } catch (error) {
+          return redirect(withParam(back, 'feedback', error instanceof FeedbackDailyLimitReached ? 'limit' : 'failed'));
+        }
+        return redirect(withParam(back, 'feedback', 'sent'));
+      }
+      case 'unblock':
+        await unblockUser(supabase, String(form.get('blockId') ?? ''));
         break;
       // "Delete all" (website mockup: Notifications).
       case 'notifications-delete-all':
