@@ -3,6 +3,7 @@ import SiteFooter from '../../components/SiteFooter.astro';
 import SiteHeader from '../../components/SiteHeader.astro';
 import Base from '../../layouts/Base.astro';
 import { useTranslations, localePath } from '../../i18n/ui';
+import '../../styles/auth-v2.css';
 
 /*
  * Where the confirmation email lands.
@@ -25,27 +26,15 @@ const p = (href: string) => localePath(href, lang);
   canonical={`${origin}/auth/confirmed`}
 >
   <SiteHeader />
-  <main id="main" class="wrap">
-    <div class="panel">
-      <h1>{t('auth.confirmedTitle')}</h1>
-      <p class="lead">{t('auth.confirmedLead')}</p>
-      <div class="actions">
-        <a class="cta" href={p('/auth/sign-in')}>{t('auth.signIn')}</a>
-        <a class="ghost" href={p('/search')}>{t('auth.lookAroundFirst')}</a>
-      </div>
+  <main id="main" class="au">
+    <div class="au-col">
+      <section class="au-card">
+        <h1>{t('auth.confirmedTitle')}</h1>
+        <p>{t('auth.confirmedLead')}</p>
+        <a class="au-btn" href={p('/auth/sign-in')}>{t('auth.signIn')}</a>
+        <a class="au-btn quiet" href={p('/search')}>{t('auth.lookAroundFirst')}</a>
+      </section>
     </div>
   </main>
   <SiteFooter />
 </Base>
-
-<style>
-  main { padding-block: 72px 96px; }
-  .panel { max-width: 560px; }
-  h1 { font-size: clamp(34px, 6vw, 52px); line-height: 1.05; letter-spacing: -0.035em; }
-  .lead { margin: 16px 0 0; font-size: 18px; line-height: 1.6; color: var(--text-70); }
-  .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 26px; }
-  .cta { background: var(--accent); color: var(--page); border-radius: 9px; padding: 14px 24px; font-weight: 600; font-size: 15px; }
-  .cta:hover { background: #f0b94e; color: var(--page); }
-  .ghost { border: 1px solid var(--border); border-radius: 9px; padding: 14px 22px; font-weight: 500; font-size: 15px; color: var(--text); }
-  .ghost:hover { color: var(--accent); border-color: var(--accent); }
-</style>

@@ -1,0 +1,238 @@
+/*
+ * The 2027 design's dialogs and ⋯ menus (website mockup: List, ListMine, Place),
+ * shared by every page that has them. Native <dialog>, opened by
+ * components/v2/DialogScript.astro. Everything is under .dlg / .vmenu so
+ * nothing else on the site can pick it up.
+ *
+ * Selectors that can land on a link start with .v, to outrank the site-wide
+ * ".v a" colour in v2.css, which otherwise greyed out teal and white links.
+ */
+.dlg {
+  width: calc(100% - 32px);
+  max-width: 480px;
+  box-sizing: border-box;
+  margin: 72px auto auto;
+  padding: 14px 20px 22px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--v-field);
+  color: var(--v-text);
+}
+.dlg[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.dlg::backdrop {
+  background: rgba(4, 4, 6, 0.66);
+}
+.dlg .dhead {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.dlg .dhead h2 {
+  margin: 0;
+  font-size: 20px;
+  line-height: 27px;
+  font-weight: 700;
+}
+.dlg .x {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 22px;
+  background: var(--v-line);
+  color: var(--v-text);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.dlg p {
+  margin: 0;
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--v-muted);
+}
+.dlg ul.dots {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 15px;
+  line-height: 22px;
+}
+.dlg form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.dlg .row2 {
+  display: flex;
+  gap: 10px;
+}
+.dlg .row2 > * {
+  flex: 1;
+}
+.dlg .pick {
+  min-height: 48px;
+  padding: 0 14px;
+  border: 1px solid var(--v-line2);
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  font-size: 15px;
+}
+.dlg .pick input {
+  accent-color: #14747a;
+}
+.dlg textarea,
+.dlg .field {
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid var(--v-line2);
+  border-radius: 13px;
+  background: var(--v-panel);
+  color: var(--v-text);
+  font: inherit;
+  font-size: 16px;
+}
+.dlg .field {
+  height: 50px;
+  padding: 0 14px;
+}
+.dlg textarea {
+  min-height: 110px;
+  padding: 12px 14px;
+  resize: vertical;
+}
+.dlg .label {
+  font-size: 14px;
+  font-weight: 600;
+}
+/* Buttons: teal for the main action, red for a destructive one, grey else. */
+.v .vbtn {
+  box-sizing: border-box;
+  height: 48px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--v-line3);
+  color: var(--v-text);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  text-decoration: none;
+}
+.v .vbtn:hover {
+  color: var(--v-text);
+  filter: brightness(1.08);
+}
+.v .vbtn.primary {
+  background: #14747a;
+  color: #ffffff;
+}
+.v .vbtn.danger {
+  background: var(--v-red);
+  color: #ffffff;
+}
+.v .vbtn.small {
+  height: 36px;
+  padding: 0 14px;
+  font-size: 14px;
+}
+/* A menu of choices inside a dialog (the ⋯ menu): title and a line under it. */
+.v .dlg .choice {
+  width: 100%;
+  min-height: 60px;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--v-panel);
+  color: var(--v-text);
+  font: inherit;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  cursor: pointer;
+  text-decoration: none;
+}
+.v .dlg .choice b {
+  font-size: 16px;
+  font-weight: 600;
+}
+.v .dlg .choice span {
+  font-size: 14px;
+  color: var(--v-muted);
+}
+.v .dlg .choice.danger b {
+  color: var(--v-danger);
+}
+.dlg .tag {
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--v-muted);
+  margin-top: 4px;
+}
+/* A person: letter tile, name, and a button. */
+.dlg .people {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.dlg .person {
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.dlg .person form {
+  margin-left: auto;
+}
+.dlg .person .who {
+  min-width: 0;
+  flex: 1;
+  font-size: 16px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.vtile {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  color: #ffffff;
+  font-size: 16px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-transform: uppercase;
+}
+
+.dlg [hidden] {
+  display: none !important;
+}

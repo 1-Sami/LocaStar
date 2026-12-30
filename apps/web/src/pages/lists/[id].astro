@@ -1,15 +1,34 @@
 ---
-import { fetchCategoryCounts, fetchListItems, fetchListLikes, fetchListMeta } from '@locastar/shared';
+import {
+  categoryName,
+  fetchFriendships,
+  fetchListItems,
+  fetchListLikes,
+  fetchListMeta,
+  fetchListSavedState,
+  fetchListShareRecipients,
+  fetchProfile,
+} from '@locastar/shared';
 import SiteFooter from '../../components/SiteFooter.astro';
 import SiteHeader from '../../components/SiteHeader.astro';
+import DialogScript from '../../components/v2/DialogScript.astro';
+import ResultCard, { type ResultItem } from '../../components/v2/ResultCard.astro';
+import ShareDialog from '../../components/v2/ShareDialog.astro';
 import Base from '../../layouts/Base.astro';
-import { categoryColor, ratingLabel } from '../../lib/format';
+import { formatNumber } from '../../lib/format';
+import { readNear } from '../../lib/home';
 import { isUuid } from '../../lib/ids';
+import { listColours } from '../../lib/listColours';
+import { viewerMarks } from '../../lib/marks';
 import { useTranslations, localePath } from '../../i18n/ui';
 import { currentUser } from '../../lib/auth';
 import { anonClient } from '../../lib/supabase';
+import '../../styles/dialog-v2.css';
 
 /*
+ * One list (2027 design, website mockup: List for a visitor, ListMine and
+ * ListEdit for its owner).
+ *
  * A frozen URL — public list share links from the app point here, so it has to
  * resolve for a stranger. RLS decides: a public list is readable by `anon`, a
  * private one is not, and the page 404s for it exactly as it should.
@@ -48,50 +67,87 @@ if ((Astro.request.headers.get('cookie') ?? '').includes('sb-')) {
 
 let meta;
 try {
-  meta = id ? await fetchListMeta(supabase, id) : null;
+  meta = await fetchListMeta(supabase, id!);
 } catch (error) {
   console.error('Failed to load list', id, error);
   return new Response('Temporarily unavailable', { status: 503, headers: { 'Retry-After': '60' } });
 }
-
 if (!meta) return new Response(null, { status: 404 });
 
-const [items, likes, categories] = await Promise.all([
+const isOwner = viewerId !== null && viewerId === meta.ownerId;
+const editing = isOwner && Astro.url.searchParams.get('edit') === '1';
+
+const [items, likes, saved, recipients, friends, viewerRole] = await Promise.all([
   fetchListItems(supabase, id!).catch((error): Awaited<ReturnType<typeof fetchListItems>> => {
     console.error('Failed to load list items', id, error);
     return [];
   }),
-  // fetchListMeta does not carry a like count and the design shows one.
   // Counted by list_like_summary (0207): the like rows say who liked it.
-  fetchListLikes(supabase, id!, null)
-    .then((r) => r.count)
-    .catch(() => 0),
-  // Item rows carry a category slug but not its name.
-  fetchCategoryCounts(supabase).catch((): Awaited<ReturnType<typeof fetchCategoryCounts>> => []),
+  fetchListLikes(supabase, id!, viewerId).catch(() => ({ count: 0, likedByMe: false })),
+  viewerId && !isOwner ? fetchListSavedState(supabase, id!, viewerId).catch(() => false) : Promise.resolve(false),
+  // Who the owner shared it with, and their friends, for Share and Shared with.
+  isOwner ? fetchListShareRecipients(supabase, id!).catch(() => []) : Promise.resolve([]),
+  isOwner && viewerId
+    ? fetchFriendships(supabase, viewerId).then((all) => all.filter((f) => f.status === 'accepted')).catch(() => [])
+    : Promise.resolve([]),
+  // Only to offer an admin "Delete list" on somebody else's list.
+  viewerId && !isOwner ? fetchProfile(supabase, viewerId).then((pr) => pr.role).catch(() => null) : Promise.resolve(null),
 ]);
+const isAdmin = viewerRole === 'admin';
 
-const categoryName = new Map(categories.map((c) => [c.slug, c.name]));
+const near = readNear(Astro.cookies);
+const distance = (lat: number | null, lng: number | null) => {
+  if (!near || lat === null || lng === null) return null;
+  const r = Math.PI / 180;
+  const x = (lng - near.lng) * r * Math.cos(((lat + near.lat) / 2) * r);
+  const y = (lat - near.lat) * r;
+  return Math.hypot(x, y) * 6_371_000;
+};
+const cards: ResultItem[] = items.map((item) => ({
+  id: item.locationId,
+  name: item.name,
+  categorySlug: item.categorySlug,
+  categoryLabel: categoryName(item.categorySlug, lang) ?? '',
+  image: item.imageUrl,
+  rating: item.avgRating,
+  reviews: item.reviewCount,
+  address: item.address,
+  city: item.city,
+  distanceM: distance(item.lat, item.lng),
+  lat: item.lat,
+  lng: item.lng,
+  note: item.note,
+}));
+const marks = await viewerMarks(Astro.cookies, Astro.request.headers, cards.map((c) => c.id));
 
-/*
- * The owner gets the app's list controls: rename, public or private, take a
- * place out, delete. Drawn only for them; api/list.ts checks ownership again
- * and RLS decides regardless.
- */
-const isOwner = viewerId !== null && viewerId === meta.ownerId;
 const backHere = p(`/lists/${meta.id}`);
 const listDone = Astro.url.searchParams.get('listDone');
 const listError = Astro.url.searchParams.get('listError');
 const doneText =
-  listDone === 'renamed' ? t('list.doneRenamed')
-  : listDone === 'public' ? t('list.donePublic')
-  : listDone === 'private' ? t('list.donePrivate')
-  : listDone === 'removed' ? t('list.doneRemoved')
+  listDone === 'saved' ? t('v.list.doneSaved')
+  : listDone === 'shared' ? t('v.list.doneShared')
+  : listDone === 'unshared' ? t('v.list.doneUnshared')
+  : listDone === 'reported' ? t('v.list.doneReported')
   : null;
-const errorText = listError === 'name' ? t('list.errName') : listError ? t('list.errFailed') : null;
+const errorText =
+  listError === 'name' ? t('v.list.errName')
+  : listError === 'reason' ? t('v.list.errReason')
+  : listError === 'details' ? t('v.list.errDetails')
+  : listError ? t('v.list.errFailed')
+  : null;
+const reportError = listError === 'reason' || listError === 'details';
 
 const owner = meta.ownerUsername ?? meta.ownerDisplayName ?? 'someone on LocaStar';
+const [front] = listColours(meta.id);
+const pictures = items.map((i) => i.imageUrl).filter((u): u is string => Boolean(u)).slice(0, 3);
+const dateFmt = (iso: string) =>
+  new Date(iso).toLocaleDateString(lang === 'sv' ? 'sv-SE' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Europe/Stockholm' });
+const placesText = t(items.length === 1 ? 'v.home.onePlace' : 'v.home.nPlaces', { n: formatNumber(items.length, lang) });
+const likesText = t(likes.count === 1 ? 'v.home.oneLike' : 'v.home.nLikes', { n: formatNumber(likes.count, lang) });
+
 const origin = Astro.site?.origin ?? Astro.url.origin;
 const canonical = `${origin}/lists/${meta.id}`;
+const shareUrl = `${origin}${p(`/lists/${meta.id}`)}`;
 
 const title = `${meta.name} — ${t('list.byLine', { owner })} | Locastar`;
 const description =
@@ -112,6 +168,17 @@ const jsonLd = [
     })),
   },
 ];
+
+const sharedWith = new Map(recipients.map((r) => [r.recipientId, r.shareId]));
+const friendPeople = friends.map((f) => ({ id: f.userId, name: f.username ?? f.displayName ?? '' })).filter((f) => f.name);
+const recipientName = (r: (typeof recipients)[number]) => r.recipientUsername ?? r.recipientDisplayName ?? '';
+const TILE = ['#34507F', '#69316B', '#3A5B50', '#7A5518', '#723E5A', '#415A88', '#623D21'];
+const tile = (key: string) => {
+  let h = 0;
+  for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) | 0;
+  return TILE[Math.abs(h) % TILE.length];
+};
+const closeIcon = '<svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>';
 ---
 
 {/* A private list is only ever seen by its owner or somebody it was shared
@@ -119,424 +186,814 @@ const jsonLd = [
 <Base title={title} description={description} canonical={canonical} jsonLd={jsonLd} noindex={!meta.isPublic}>
   <SiteHeader current="community" />
 
-  <main id="main">
-    <header class="head">
-      <div class="wrap head-inner">
-        <span class="mono kicker">{meta.isPublic ? t('list.public') : t('list.private')}</span>
-        <h1>{meta.name}</h1>
-        {meta.description && <p class="blurb">{meta.description}</p>}
-        <div class="byline">
-          <span class="avatar" aria-hidden="true"></span>
-          <span class="by">{t('community.by', { name: owner })}</span>
-          <span class="rule"></span>
-          <span class="mono stat">{items.length} {items.length === 1 ? t('list.place_one') : t('list.place_other')}</span>
-          {
-            meta.isPublic && (
-              <>
-                <span class="rule" />
-                <span class="mono stat">{likes} {likes === 1 ? t('list.like_one') : t('list.like_other')}</span>
-              </>
-            )
-          }
-        </div>
+  <main id="main" class="lmain">
+    <nav class="crumbs" aria-label={t('v.crumbs.label')}>
+      {isOwner ? <a href={p('/account')}>{t('v.list.profile')}</a> : <a href={p('/community')}>{t('v.list.community')}</a>}
+      <span aria-hidden="true">/</span>
+      <span aria-current="page">{meta.name}</span>
+    </nav>
 
-        {doneText && <p class="list-note done">{doneText}</p>}
-        {errorText && <p class="list-note bad" role="alert">{errorText}</p>}
-
-        {
-          isOwner && (
-            <details class="manage" open={listError ? true : undefined}>
-              <summary>{t('list.manage')}</summary>
-              <div class="manage-body">
-                <form class="manage-row" method="post" action="/api/list">
-                  <input type="hidden" name="action" value="rename" />
-                  <input type="hidden" name="listId" value={meta.id} />
-                  <input type="hidden" name="back" value={backHere} />
-                  <input class="field" name="name" value={meta.name} required aria-label={t('list.nameLabel')} />
-                  <button class="btn" type="submit">{t('list.rename')}</button>
-                </form>
-
-                <form class="manage-row" method="post" action="/api/list">
-                  <input type="hidden" name="action" value="visibility" />
-                  <input type="hidden" name="listId" value={meta.id} />
-                  <input type="hidden" name="back" value={backHere} />
-                  <input type="hidden" name="isPublic" value={meta.isPublic ? '0' : '1'} />
-                  <p class="manage-sub">{meta.isPublic ? t('list.publicExplainer') : t('list.privateExplainer')}</p>
-                  <button class="btn" type="submit">{meta.isPublic ? t('list.makePrivate') : t('list.makePublic')}</button>
-                </form>
-
-                <form method="post" action="/api/list">
-                  <input type="hidden" name="action" value="delete" />
-                  <input type="hidden" name="listId" value={meta.id} />
-                  <input type="hidden" name="back" value={backHere} />
-                  <button class="mono danger" type="submit" data-confirm={t('list.deleteConfirm')}>{t('list.delete')}</button>
-                </form>
-              </div>
-            </details>
-          )
-        }
+    <div class="one" style={`background:${front}`}>
+      <div class="lhead">
+        {pictures.map((src) => <img src={src} alt="" decoding="async" />)}
       </div>
-    </header>
+      <div class="pad">
+        <h1>{meta.name}</h1>
+        <div class="by">
+          <span class="tile" style={`background:${tile(meta.ownerId)}`} aria-hidden="true">{(owner.trim()[0] ?? '?').toUpperCase()}</span>
+          <span>{t('v.home.byName', { name: owner })}</span>
+        </div>
+        <div class="counts">{placesText} · {likesText}</div>
+        <div class="dates">
+          {meta.isPublic ? t('v.list.public') : t('v.list.private')} · {t('v.list.createdUpdated', { created: dateFmt(meta.createdAt), updated: dateFmt(meta.updatedAt) })}
+        </div>
+      </div>
+    </div>
 
-    <div class="wrap body">
+    {doneText && <p class="note" role="status">{doneText}</p>}
+    {errorText && !reportError && <p class="note bad" role="alert">{errorText}</p>}
+
+    <div class="acts">
       {
-        items.length === 0 ? (
-          <div class="empty">
-            <p class="empty-lead">{t('list.empty')}</p>
-            <p class="empty-sub">{t('list.emptySub')}</p>
-          </div>
+        isOwner ? (
+          <>
+            <a class="vbtn primary" href={p('/search')}>
+              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14" /></svg>
+              {t('v.list.addPlace')}
+            </a>
+            <button class="vbtn line" type="button" data-open-dialog="dlg-share">
+              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v13M7 8l5-5 5 5M5 14v6h14v-6" /></svg>
+              {t('v.list.share')}
+            </button>
+            {recipients.length > 0 && (
+              <button class="vbtn line" type="button" data-open-dialog="dlg-with">
+                {t(recipients.length === 1 ? 'v.list.sharedWithOne' : 'v.list.sharedWithN', { n: recipients.length })}
+              </button>
+            )}
+            {editing ? (
+              <button class="vbtn" type="submit" form="edit-form">{t('v.list.done')}</button>
+            ) : (
+              <a class="vbtn line" href={`${backHere}?edit=1`}>
+                <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z" /></svg>
+                {t('v.list.edit')}
+              </a>
+            )}
+          </>
         ) : (
-          <ol class="rows">
-            {items.map((item, index) => {
-              const colour = categoryColor(item.categorySlug);
-              const rating = ratingLabel(item.avgRating, item.reviewCount);
-              const where = [item.categorySlug ? categoryName.get(item.categorySlug) : null, item.city, item.country]
-                .filter(Boolean)
-                .join(' · ');
-              return (
-                <li>
-                  <a class="row" href={p(`/location/${item.locationId}`)} style={`border-color:${colour}`}>
-                    <span class="mono num">{String(index + 1).padStart(2, '0')}</span>
-                    {item.imageUrl ? (
-                      <div class="thumb" style={`background-image:url("${item.imageUrl}")`} />
-                    ) : (
-                      <div class="thumb flat" style={`background:${colour}`} />
-                    )}
-                    <div class="row-body">
-                      <span class="row-name">{item.name}</span>
-                      {rating.rated ? (
-                        <span class="mono row-rating">
-                          ★ {rating.avg} <span class="dim">({rating.count})</span>
-                        </span>
-                      ) : (
-                        <span class="mono row-unrated">{t('common.notRated')}</span>
-                      )}
-                      {where && <span class="row-where">{where}</span>}
-                      {item.note && <span class="row-note">{item.note}</span>}
-                    </div>
-                    <span class="view">{t('list.view')}</span>
-                  </a>
-                  {/* Beside the row rather than inside it: a form cannot sit
-                      inside a link. */}
-                  {isOwner && (
-                    <form class="remove-item" method="post" action="/api/list">
-                      <input type="hidden" name="action" value="remove-item" />
-                      <input type="hidden" name="listId" value={meta.id} />
-                      <input type="hidden" name="locationId" value={item.locationId} />
-                      <input type="hidden" name="back" value={backHere} />
-                      <button class="mono danger" type="submit" data-confirm={t('list.removeConfirm')}>{t('list.remove')}</button>
-                    </form>
-                  )}
-                </li>
-              );
-            })}
-          </ol>
+          <>
+            <form method="post" action="/api/list">
+              <input type="hidden" name="action" value="save" />
+              <input type="hidden" name="listId" value={meta.id} />
+              <input type="hidden" name="on" value={saved ? '0' : '1'} />
+              <input type="hidden" name="back" value={backHere} />
+              <button class={saved ? 'vbtn' : 'vbtn primary'} type="submit" aria-pressed={saved ? 'true' : 'false'}>
+                <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill={saved ? 'currentColor' : 'none'} stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 3h12v18l-6-5-6 5z" /></svg>
+                {saved ? t('v.list.saved') : t('v.list.save')}
+              </button>
+            </form>
+            <form method="post" action="/api/list">
+              <input type="hidden" name="action" value="like" />
+              <input type="hidden" name="listId" value={meta.id} />
+              <input type="hidden" name="on" value={likes.likedByMe ? '0' : '1'} />
+              <input type="hidden" name="back" value={backHere} />
+              <button class="vbtn line" type="submit" aria-pressed={likes.likedByMe ? 'true' : 'false'}>
+                <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill={likes.likedByMe ? '#D9484E' : 'none'} stroke={likes.likedByMe ? '#D9484E' : 'currentColor'} stroke-width="2" stroke-linejoin="round"><path d="M12 20s-7-4.4-9.3-9A5 5 0 0 1 12 6.2 5 5 0 0 1 21.3 11c-2.3 4.6-9.3 9-9.3 9z" /></svg>
+                {t('v.list.like')}
+              </button>
+            </form>
+            <button class="vbtn line" type="button" data-open-dialog="dlg-share">
+              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v13M7 8l5-5 5 5M5 14v6h14v-6" /></svg>
+              {t('v.list.share')}
+            </button>
+            <button class="vbtn line sq" type="button" data-open-dialog="dlg-more" aria-label={t('v.list.more')}>
+              <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" /></svg>
+            </button>
+          </>
         )
       }
     </div>
+
+    {
+      editing ? (
+        <form id="edit-form" class="edit" method="post" action="/api/list" data-was-public={meta.isPublic ? '1' : '0'}>
+          <input type="hidden" name="action" value="edit" />
+          <input type="hidden" name="listId" value={meta.id} />
+          <input type="hidden" name="back" value={backHere} />
+          <input type="hidden" name="oldName" value={meta.name} />
+          <input type="hidden" name="wasPublic" value={meta.isPublic ? '1' : '0'} />
+          <section class="box">
+            <label class="lfield">
+              <span>{t('v.list.name')}</span>
+              <input class="input" name="name" value={meta.name} required maxlength="80" />
+            </label>
+            <label class="switch">
+              <span class="stext">
+                <span class="st">{t('v.list.publicLabel')}</span>
+                <span class="ss">{t('v.list.publicSub')}</span>
+              </span>
+              <input type="checkbox" role="switch" name="isPublic" value="1" checked={meta.isPublic} />
+              <span class="track" aria-hidden="true"><span class="knob" /></span>
+            </label>
+            <button class="del" type="button" data-open-dialog="dlg-del">
+              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" /></svg>
+              {t('v.list.delete')}
+            </button>
+          </section>
+
+          {items.length > 0 && (
+            <section class="box">
+              <div>
+                <h3>{t('v.list.places')}</h3>
+                <p>{t('v.list.placesHelp')}</p>
+              </div>
+              <ol class="erows" data-rows>
+                {items.map((item, index) => (
+                  <li class="erow" data-row>
+                    <input type="hidden" name="item" value={item.locationId} />
+                    <input class="rm" type="checkbox" name="remove" value={item.locationId} hidden />
+                    <button class="grab" type="button" aria-label={t('v.list.move', { name: item.name })} data-grab>
+                      <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle cx="9" cy="6" r="1.6" /><circle cx="15" cy="6" r="1.6" /><circle cx="9" cy="12" r="1.6" /><circle cx="15" cy="12" r="1.6" /><circle cx="9" cy="18" r="1.6" /><circle cx="15" cy="18" r="1.6" /></svg>
+                    </button>
+                    <input class="no" name={`n-${item.locationId}`} inputmode="numeric" value={index + 1} aria-label={t('v.list.number', { name: item.name })} data-no />
+                    {item.imageUrl ? <img class="pic" src={item.imageUrl} alt="" decoding="async" /> : <span class="pic" />}
+                    <span class="what">
+                      <span class="nm">{item.name}</span>
+                      <span class="sub">{[categoryName(item.categorySlug, lang), item.city].filter(Boolean).join(' · ')}</span>
+                    </span>
+                    <button class="out" type="button" aria-label={t('v.list.removeItem', { name: item.name })} data-undo-label={t('v.list.undoRemove', { name: item.name })} data-remove>
+                      <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" /></svg>
+                    </button>
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
+        </form>
+      ) : items.length === 0 ? (
+        <div class="empty">
+          <p class="lead">{t('v.list.empty')}</p>
+          {isOwner && <p>{t('v.list.emptyOwner')}</p>}
+        </div>
+      ) : (
+        <div class="res">
+          {cards.map((card, index) => (
+            <ResultCard item={card} liked={marks.liked.has(card.id)} saved={marks.saved.has(card.id)} number={index + 1} />
+          ))}
+        </div>
+      )
+    }
   </main>
+
+  {/* ---- Dialogs ---- */}
+  {
+    isOwner ? (
+      <ShareDialog
+        title={t('v.list.share')}
+        url={shareUrl}
+        people={{
+          action: '/api/list',
+          shareFields: { action: 'share', listId: meta.id, back: backHere },
+          removeFields: { action: 'unshare', listId: meta.id, back: backHere },
+          friends: friendPeople,
+          sharedWith,
+        }}
+      />
+    ) : (
+      <ShareDialog title={t('v.list.share')} url={shareUrl} />
+    )
+  }
+
+  {
+    !isOwner && (
+      <dialog class="dlg" id="dlg-more" aria-labelledby="dlg-more-h">
+        <div class="dhead">
+          <h2 id="dlg-more-h">{meta.name}</h2>
+          <button class="x" type="button" data-close-dialog aria-label={t('common.close')} set:html={closeIcon} />
+        </div>
+        <button class="choice" type="button" data-open-dialog="dlg-report">
+          <b>{t('v.list.report')}</b>
+          <span>{t('v.list.reportSub')}</span>
+        </button>
+        {viewerId && (
+          <form method="post" action="/api/list">
+            <input type="hidden" name="action" value="block" />
+            <input type="hidden" name="listId" value={meta.id} />
+            <input type="hidden" name="ownerId" value={meta.ownerId} />
+            <input type="hidden" name="back" value={backHere} />
+            <button class="choice" type="submit">
+              <b>{t('v.list.block', { name: owner })}</b>
+              <span>{t('v.list.blockSub', { name: owner })}</span>
+            </button>
+          </form>
+        )}
+        {isAdmin && (
+          <>
+            <div class="tag">{t('v.list.adminOnly')}</div>
+            <button class="choice danger" type="button" data-open-dialog="dlg-del">
+              <b>{t('v.list.delete')}</b>
+              <span>{t('v.list.deleteSub')}</span>
+            </button>
+          </>
+        )}
+      </dialog>
+    )
+  }
+
+  {
+    !isOwner && (
+      <dialog class="dlg" id="dlg-report" aria-labelledby="dlg-report-h" data-auto-open={reportError ? '1' : undefined}>
+        <div class="dhead">
+          <h2 id="dlg-report-h">{t('v.list.report')}</h2>
+          <button class="x" type="button" data-close-dialog aria-label={t('common.close')} set:html={closeIcon} />
+        </div>
+        <form method="post" action="/api/list">
+          <input type="hidden" name="action" value="report" />
+          <input type="hidden" name="listId" value={meta.id} />
+          <input type="hidden" name="back" value={backHere} />
+          {reportError && <p class="err" role="alert">{errorText}</p>}
+          <label class="pick"><input type="radio" name="reason" value="Wrong information" required />{t('v.list.reasonWrong')}</label>
+          <label class="pick"><input type="radio" name="reason" value="Inappropriate content" />{t('v.list.reasonInappropriate')}</label>
+          <label class="pick"><input type="radio" name="reason" value="Other" />{t('v.list.reasonOther')}</label>
+          <label class="label" for="report-details">{t('v.list.whatIsWrong')}</label>
+          <textarea id="report-details" name="details" maxlength="1000"></textarea>
+          <button class="vbtn primary" type="submit">{t('v.list.submitReport')}</button>
+        </form>
+      </dialog>
+    )
+  }
+
+  {
+    (isOwner || isAdmin) && (
+      <dialog class="dlg" id="dlg-del" aria-labelledby="dlg-del-h">
+        <div class="dhead">
+          <h2 id="dlg-del-h">{t('v.list.deleteQ')}</h2>
+          <button class="x" type="button" data-close-dialog aria-label={t('common.close')} set:html={closeIcon} />
+        </div>
+        <p>{t('v.list.deleteBody', { list: meta.name })}</p>
+        <form method="post" action="/api/list" class="row2">
+          <input type="hidden" name="action" value={isOwner ? 'delete' : 'admin-delete'} />
+          <input type="hidden" name="listId" value={meta.id} />
+          <input type="hidden" name="back" value={backHere} />
+          <button class="vbtn" type="button" data-close-dialog>{t('v.list.cancel')}</button>
+          <button class="vbtn danger" type="submit">{t('v.list.delete')}</button>
+        </form>
+      </dialog>
+    )
+  }
+
+  {
+    isOwner && recipients.length > 0 && (
+      <dialog class="dlg" id="dlg-with" aria-labelledby="dlg-with-h">
+        <div class="dhead">
+          <h2 id="dlg-with-h">{t('v.list.sharedWithTitle')}</h2>
+          <button class="x" type="button" data-close-dialog aria-label={t('common.close')} set:html={closeIcon} />
+        </div>
+        <ul class="people">
+          {recipients.map((r) => (
+            <li class="person">
+              <span class="vtile" style={`background:${tile(r.recipientId)}`} aria-hidden="true">{(recipientName(r).trim()[0] ?? '?').toUpperCase()}</span>
+              <span class="who">{recipientName(r)}</span>
+              <form method="post" action="/api/list">
+                <input type="hidden" name="action" value="unshare" />
+                <input type="hidden" name="listId" value={meta.id} />
+                <input type="hidden" name="shareId" value={r.shareId} />
+                <input type="hidden" name="back" value={backHere} />
+                <button class="vbtn small" type="submit">{t('v.list.remove')}</button>
+              </form>
+            </li>
+          ))}
+        </ul>
+        <button class="vbtn primary" type="button" data-open-dialog="dlg-share">{t('v.list.shareMore')}</button>
+        <form method="post" action="/api/list">
+          <input type="hidden" name="action" value="unshare-all" />
+          <input type="hidden" name="listId" value={meta.id} />
+          <input type="hidden" name="back" value={backHere} />
+          <button class="vbtn" type="submit" style="width:100%">{t('v.list.stopAll')}</button>
+        </form>
+      </dialog>
+    )
+  }
+
+  {
+    editing && meta.isPublic && (
+      <dialog class="dlg" id="dlg-priv" aria-labelledby="dlg-priv-h">
+        <div class="dhead">
+          <h2 id="dlg-priv-h">{t('v.list.privateQ')}</h2>
+          <button class="x" type="button" data-close-dialog aria-label={t('common.close')} set:html={closeIcon} />
+        </div>
+        <ul class="dots">
+          <li>{t('v.list.privateGone')}</li>
+          <li>{t('v.list.privateSavers')}</li>
+          {recipients.length > 0 && (
+            <li>{recipients.length === 1 ? t('v.list.privateKeepOne') : t('v.list.privateKeepN', { n: recipients.length })}</li>
+          )}
+        </ul>
+        <div class="row2">
+          <button class="vbtn" type="button" data-close-dialog>{t('v.list.cancel')}</button>
+          <button class="vbtn primary" type="button" data-confirm-private>{t('v.list.makePrivate')}</button>
+        </div>
+      </dialog>
+    )
+  }
 
   <SiteFooter />
 </Base>
 
-<script is:inline>
-  /* Ask before deleting the list or taking a place out of it. */
-  document.addEventListener('click', function (event) {
-    var el = event.target.closest('[data-confirm]');
-    if (el && !window.confirm(el.getAttribute('data-confirm'))) event.preventDefault();
-  });
-</script>
+<DialogScript />
+
+{
+  editing && (
+    <script is:inline>
+      (function () {
+        /*
+         * Edit (website mockup: ListEdit): drag a place by its handle, move it
+         * with the arrow keys, or write a number; the bin takes it out (press
+         * again to put it back). Every change renumbers the rest, and Done
+         * sends the order as the rows stand. Without this script the numbers
+         * can still be typed and are sorted on the server.
+         */
+        var form = document.getElementById('edit-form');
+        var list = form.querySelector('[data-rows]');
+        if (list) {
+          var rows = function () { return Array.prototype.slice.call(list.querySelectorAll('[data-row]')); };
+          var renumber = function () {
+            var n = 0;
+            rows().forEach(function (row) {
+              var out = row.querySelector('.rm').checked;
+              row.querySelector('[data-no]').value = out ? '' : String(++n);
+            });
+          };
+          list.addEventListener('click', function (event) {
+            var bin = event.target.closest('[data-remove]');
+            if (!bin) return;
+            var row = bin.closest('[data-row]');
+            var box = row.querySelector('.rm');
+            box.checked = !box.checked;
+            row.classList.toggle('gone', box.checked);
+            var label = bin.getAttribute('aria-label');
+            bin.setAttribute('aria-label', bin.getAttribute('data-undo-label'));
+            bin.setAttribute('data-undo-label', label);
+            renumber();
+          });
+          list.addEventListener('change', function (event) {
+            var input = event.target.closest('[data-no]');
+            if (!input) return;
+            var row = input.closest('[data-row]');
+            var all = rows().filter(function (r) { return r !== row && !r.querySelector('.rm').checked; });
+            var want = Math.max(1, Math.min(all.length + 1, parseInt(input.value, 10) || 1));
+            var before = all[want - 1];
+            if (before) list.insertBefore(row, before);
+            else list.appendChild(row);
+            renumber();
+          });
+          list.addEventListener('keydown', function (event) {
+            var grab = event.target.closest('[data-grab]');
+            if (grab && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
+              event.preventDefault();
+              var row = grab.closest('[data-row]');
+              if (event.key === 'ArrowUp' && row.previousElementSibling) list.insertBefore(row, row.previousElementSibling);
+              if (event.key === 'ArrowDown' && row.nextElementSibling) list.insertBefore(row.nextElementSibling, row);
+              grab.focus();
+              renumber();
+            }
+            // Enter in a number box moves the place rather than saving the form.
+            if (event.target.closest('[data-no]') && event.key === 'Enter') {
+              event.preventDefault();
+              event.target.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+          });
+          var dragging = null;
+          list.addEventListener('pointerdown', function (event) {
+            var grab = event.target.closest('[data-grab]');
+            if (!grab) return;
+            dragging = grab.closest('[data-row]');
+            dragging.classList.add('drag');
+            grab.setPointerCapture(event.pointerId);
+          });
+          list.addEventListener('pointermove', function (event) {
+            if (!dragging) return;
+            var over = rows().find(function (r) {
+              var box = r.getBoundingClientRect();
+              return r !== dragging && event.clientY > box.top && event.clientY < box.bottom;
+            });
+            if (!over) return;
+            var box = over.getBoundingClientRect();
+            if (event.clientY < box.top + box.height / 2) list.insertBefore(dragging, over);
+            else list.insertBefore(dragging, over.nextElementSibling);
+          });
+          var drop = function () {
+            if (!dragging) return;
+            dragging.classList.remove('drag');
+            dragging = null;
+            renumber();
+          };
+          list.addEventListener('pointerup', drop);
+          list.addEventListener('pointercancel', drop);
+        }
+
+        // Turning a public list private asks first (website mockup: dlg priv).
+        var ask = document.getElementById('dlg-priv');
+        form.addEventListener('submit', function (event) {
+          var turningPrivate = form.getAttribute('data-was-public') === '1' && !form.elements.isPublic.checked;
+          if (ask && turningPrivate && !form.dataset.confirmed) {
+            event.preventDefault();
+            ask.showModal();
+          }
+        });
+        var yes = document.querySelector('[data-confirm-private]');
+        if (yes) yes.addEventListener('click', function () {
+          form.dataset.confirmed = '1';
+          ask.close();
+          if (form.requestSubmit) form.requestSubmit();
+          else form.submit();
+        });
+      })();
+    </script>
+  )
+}
 
 <style>
-  /* The blue family the app uses for lists, not the teal used everywhere else. */
-  .head {
-    background: var(--list-surface);
-  }
-
-  .head-inner {
-    padding-block: 40px;
+  /* 2027 design (website mockup: List, ListMine, ListEdit). */
+  .lmain {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 1440px;
+    margin: 0 auto;
+    padding: 24px 64px 72px;
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: 22px;
   }
-
-  .kicker {
-    font-size: 10px;
-    letter-spacing: 0.2em;
-    color: rgba(var(--ink-rgb), 0.5);
-  }
-
-  h1 {
-    font-size: clamp(30px, 5vw, 46px);
-    line-height: 1.05;
-    letter-spacing: -0.03em;
-  }
-
-  .blurb {
-    margin: 0;
-    font-size: 16px;
-    line-height: 1.6;
-    color: var(--text-70);
-    max-width: 60ch;
-  }
-
-  .byline {
+  .crumbs {
     display: flex;
     align-items: center;
-    gap: 14px;
-    flex-wrap: wrap;
+    gap: 8px;
+    font-size: 14px;
+    color: var(--v-muted);
+    min-width: 0;
   }
-
-  .avatar {
-    width: 34px;
-    height: 34px;
-    border-radius: 50%;
-    background: rgba(var(--ink-rgb), 0.12);
-    flex: none;
+  .crumbs a {
+    color: var(--v-teal);
+    text-decoration: none;
+    font-weight: 600;
   }
-
+  .crumbs [aria-current] {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .one {
+    border-radius: 20px;
+    overflow: hidden;
+    color: #ffffff;
+    display: grid;
+    grid-template-columns: 380px minmax(0, 1fr);
+  }
+  .lhead {
+    min-height: 200px;
+    display: flex;
+    gap: 2px;
+    background: rgba(0, 0, 0, 0.18);
+  }
+  .lhead img {
+    object-fit: cover;
+    display: block;
+    flex: 1 1 0;
+    min-width: 0;
+    height: 100%;
+    max-height: 260px;
+  }
+  .pad {
+    padding: 22px 26px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 8px;
+  }
+  .pad h1 {
+    margin: 0;
+    font-size: 30px;
+    line-height: 37px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    overflow-wrap: anywhere;
+  }
   .by {
-    font-size: 15px;
-    color: rgba(var(--ink-rgb), 0.8);
-  }
-
-  .rule {
-    width: 1px;
-    height: 14px;
-    background: rgba(var(--ink-rgb), 0.2);
-  }
-
-  .stat {
-    font-size: 13px;
-    letter-spacing: 0.1em;
-    color: var(--text-55);
-  }
-
-  .body {
-    padding-block: 30px 40px;
-  }
-
-  .rows {
-    list-style: none;
-    margin: 0;
-    padding: 0;
     display: flex;
-    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    font-size: 15px;
+    line-height: 21px;
+  }
+  .tile {
+    flex: none;
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    color: #ffffff;
+    font-size: 11px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .counts {
+    font-size: 15px;
+    line-height: 22px;
+    font-weight: 600;
+  }
+  .dates {
+    font-size: 14px;
+    line-height: 20px;
+    opacity: 0.86;
+  }
+  .note {
+    margin: 0;
+    font-size: 15px;
+    color: var(--v-teal);
+    font-weight: 600;
+  }
+  .note.bad,
+  .err {
+    color: var(--v-danger);
+  }
+  .acts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .acts form {
+    display: contents;
+  }
+  .vbtn.line {
+    background: transparent;
+    border: 1px solid var(--v-line2);
+  }
+  .vbtn.sq {
+    width: 48px;
+    padding: 0;
+  }
+  .res {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 14px;
   }
-
-  .row {
+  .empty {
+    padding: 40px 0;
+    text-align: center;
+    color: var(--v-muted);
+  }
+  .empty p {
+    margin: 0 0 6px;
+  }
+  .empty .lead {
+    font-size: 18px;
+    font-weight: 600;
+    color: var(--v-text);
+  }
+  .edit {
     display: flex;
+    flex-direction: column;
     gap: 16px;
+    max-width: 760px;
+  }
+  .box {
+    box-sizing: border-box;
+    padding: 20px;
+    border-radius: 18px;
+    background: var(--v-field);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .box h3 {
+    margin: 0;
+    font-size: 17px;
+    line-height: 24px;
+    font-weight: 700;
+  }
+  .box p {
+    margin: 0;
+    font-size: 15px;
+    line-height: 22px;
+    color: var(--v-muted);
+  }
+  .lfield {
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .input {
+    width: 100%;
+    box-sizing: border-box;
+    height: 50px;
+    padding: 0 14px;
+    border: 1px solid var(--v-line2);
+    border-radius: 13px;
+    background: var(--v-panel);
+    color: var(--v-text);
+    font: inherit;
+    font-size: 16px;
+    font-weight: 400;
+  }
+  .switch {
+    position: relative;
+    min-height: 58px;
+    padding-top: 8px;
+    border-top: 1px solid var(--v-line3);
+    display: flex;
     align-items: center;
-    padding: 14px;
-    background: var(--surface);
-    border: 1px solid;
-    border-radius: 11px;
-    color: var(--text);
-    transition: box-shadow 120ms ease-out;
+    gap: 14px;
+    cursor: pointer;
   }
-
-  .row:hover {
-    color: var(--text);
-    box-shadow: 0 0 0 3px rgba(232, 169, 59, 0.12);
-  }
-
-  .num {
-    font-size: 13px;
-    width: 20px;
-    flex: none;
-    color: var(--text-42);
-  }
-
-  .thumb {
-    width: 96px;
-    height: 70px;
-    border-radius: 7px;
-    flex: none;
-    background-size: cover;
-    background-position: center;
-  }
-
-  .row-body {
+  .stext {
     flex: 1;
     display: flex;
     flex-direction: column;
-    gap: 5px;
-    min-width: 0;
+    gap: 2px;
   }
-
-  .row-name {
+  .st {
+    font-size: 16px;
     font-weight: 500;
-    font-size: 17px;
-    line-height: 1.2;
   }
-
-  .row-rating {
-    font-size: 11.5px;
-    color: var(--accent);
-  }
-
-  .dim {
-    color: var(--text-42);
-  }
-
-  .row-unrated {
-    font-size: 11.5px;
-    letter-spacing: 0.14em;
-    color: var(--text-42);
-  }
-
-  .row-where {
-    font-size: 13px;
-    line-height: 1.3;
-    color: var(--text-55);
-  }
-
-  .row-note {
-    font-size: 13px;
-    line-height: 1.5;
-    color: var(--text-70);
-    font-style: italic;
-  }
-
-  .view {
-    font-weight: 500;
-    font-size: 13px;
-    color: var(--link);
-    flex: none;
-  }
-
-  /* ---- owner controls ---- */
-  .list-note {
-    margin: 0;
+  .ss {
     font-size: 14px;
+    color: var(--v-muted);
   }
-
-  .list-note.done {
-    color: var(--ok);
+  .switch input {
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+    height: 1px;
   }
-
-  .list-note.bad {
-    color: #e05252;
+  .track {
+    flex: none;
+    position: relative;
+    width: 50px;
+    height: 30px;
+    border-radius: 15px;
+    background: var(--v-line2);
+    transition: background 0.15s;
   }
-
-  .manage {
-    border: 1px solid rgba(var(--ink-rgb), 0.18);
-    border-radius: 11px;
-    background: var(--surface);
-    max-width: 560px;
+  .knob {
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 24px;
+    height: 24px;
+    border-radius: 12px;
+    background: #ffffff;
+    transition: left 0.15s;
   }
-
-  .manage summary {
-    cursor: pointer;
-    padding: 12px 16px;
+  .switch input:checked + .track {
+    background: #14747a;
+  }
+  .switch input:checked + .track .knob {
+    left: 23px;
+  }
+  .switch input:focus-visible + .track {
+    outline: 2px solid var(--v-teal);
+    outline-offset: 2px;
+  }
+  .del {
+    align-self: flex-start;
+    height: 48px;
+    padding: 0 4px;
+    border: 0;
+    background: transparent;
+    color: var(--v-danger);
+    font: inherit;
+    font-size: 15px;
     font-weight: 600;
-    font-size: 14.5px;
-  }
-
-  .manage-body {
     display: flex;
-    flex-direction: column;
-    gap: 16px;
-    padding: 4px 16px 16px;
-  }
-
-  .manage-row {
-    display: flex;
-    flex-wrap: wrap;
     align-items: center;
     gap: 8px;
-  }
-
-  .manage-sub {
-    flex: 1 1 220px;
-    margin: 0;
-    font-size: 13.5px;
-    color: var(--text-55);
-  }
-
-  .field {
-    flex: 1 1 220px;
-    min-width: 0;
-    background: var(--surface-alt);
-    border: 1px solid rgba(var(--ink-rgb), 0.22);
-    border-radius: 8px;
-    color: var(--text);
-    font-family: inherit;
-    font-size: 14.5px;
-    padding: 9px 11px;
-  }
-
-  .btn {
-    border: 1px solid rgba(var(--ink-rgb), 0.22);
-    background: none;
-    color: var(--text);
-    border-radius: 8px;
-    padding: 9px 14px;
-    font-family: inherit;
-    font-size: 14px;
-    font-weight: 500;
     cursor: pointer;
   }
-
-  .btn:hover {
-    border-color: var(--accent);
-    color: var(--accent);
-  }
-
-  .danger {
-    background: none;
-    border: 0;
+  .erows {
+    margin: 0;
     padding: 0;
-    cursor: pointer;
-    font-size: 11px;
-    letter-spacing: 0.1em;
-    color: var(--text-42);
-  }
-
-  .danger:hover {
-    color: #e05252;
-  }
-
-  .remove-item {
+    list-style: none;
     display: flex;
-    justify-content: flex-end;
-    margin-top: 6px;
+    flex-direction: column;
+    gap: 8px;
   }
-
-  .empty {
-    background: var(--surface);
-    border: 1px solid var(--hairline);
+  .erow {
+    min-height: 72px;
+    box-sizing: border-box;
+    padding: 8px 6px 8px 4px;
+    border-radius: 14px;
+    border: 1.5px solid transparent;
+    background: var(--v-panel);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    user-select: none;
+  }
+  .erow.drag {
+    border-color: var(--v-teal);
+  }
+  .erow.gone {
+    opacity: 0.45;
+  }
+  .erow.gone .what .nm {
+    text-decoration: line-through;
+  }
+  .grab {
+    flex: none;
+    width: 36px;
+    height: 48px;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: var(--v-muted);
+    cursor: grab;
+    touch-action: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .no {
+    flex: none;
+    box-sizing: border-box;
+    width: 48px;
+    height: 44px;
+    padding: 0;
+    border: 1px solid var(--v-line2);
     border-radius: 11px;
-    padding: 30px;
+    background: var(--v-field);
+    color: var(--v-text);
+    font: inherit;
+    font-size: 17px;
+    font-weight: 700;
+    text-align: center;
+  }
+  .pic {
+    object-fit: cover;
+    display: block;
+    flex: none;
+    width: 56px;
+    height: 56px;
+    border-radius: 10px;
+    background: var(--v-line3);
+  }
+  .what {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+  }
+  .nm {
+    font-size: 16px;
+    line-height: 21px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+  .sub {
+    font-size: 13px;
+    line-height: 18px;
+    color: var(--v-muted);
+  }
+  .out {
+    flex: none;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    border-radius: 22px;
+    background: transparent;
+    color: var(--v-danger);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
   }
 
-  .empty-lead {
-    margin: 0;
-    font-size: 19px;
-    font-weight: 500;
-  }
-
-  .empty-sub {
-    margin: 8px 0 0;
-    font-size: 15px;
-    color: var(--text-55);
-  }
-
-  @media (max-width: 767px) {
-    .row {
-      flex-wrap: wrap;
+  /* The page keeps the header's 64px edge until the header itself narrows. */
+  @media (max-width: 1000px) {
+    .one {
+      grid-template-columns: 1fr;
     }
-
-    .thumb {
-      width: 100%;
-      height: 140px;
+    .res {
+      grid-template-columns: 1fr;
     }
-
-    .view {
-      width: 100%;
-      text-align: right;
+  }
+  @media (max-width: 760px) {
+    .lmain {
+      padding: 16px 16px 56px;
+    }
+    .lhead {
+      min-height: 150px;
+    }
+    .pad h1 {
+      font-size: 26px;
+      line-height: 32px;
+    }
+    .pic {
+      display: none;
     }
   }
 </style>

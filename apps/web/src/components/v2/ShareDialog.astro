@@ -1,0 +1,175 @@
+---
+import { useTranslations } from '../../i18n/ui';
+
+/*
+ * The Share box (website mockup: List, ListMine, Place): share with a person —
+ * your friends listed, anyone else found by username or a whole email — and
+ * Copy link underneath. Without `people` it is Copy link alone, which is what
+ * somebody gets who may not share the thing with people (a list that is not
+ * theirs: only the owner may, by RLS).
+ *
+ * Each person is a small form that posts to `people.action`, so sharing works
+ * without the script; the script only does the search and Copy link.
+ */
+export type SharePerson = { id: string; name: string };
+interface Props {
+  id?: string;
+  title: string;
+  url: string;
+  people?: {
+    action: string;
+    /** Sent with every Share, e.g. { action: 'share', listId, back }. */
+    shareFields: Record<string, string>;
+    /** Sent with every Remove, e.g. { action: 'unshare', listId, back }. */
+    removeFields?: Record<string, string>;
+    friends: SharePerson[];
+    /** Who it is already shared with: their user id → the share's id. */
+    sharedWith: Map<string, string>;
+  };
+  autoOpen?: boolean;
+}
+const { id = 'dlg-share', title, url, people, autoOpen = false } = Astro.props;
+const lang = Astro.locals.lang ?? 'en';
+const t = useTranslations(lang);
+
+const TILE = ['#34507F', '#69316B', '#3A5B50', '#7A5518', '#723E5A', '#415A88', '#623D21'];
+const tile = (key: string) => {
+  let h = 0;
+  for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) | 0;
+  return TILE[Math.abs(h) % TILE.length];
+};
+const initial = (name: string) => (name.trim()[0] ?? '?').toUpperCase();
+const fields = (record: Record<string, string>) => Object.entries(record);
+---
+
+<dialog class="dlg" id={id} aria-labelledby={`${id}-h`} data-auto-open={autoOpen ? '1' : undefined}>
+  <div class="dhead">
+    <h2 id={`${id}-h`}>{title}</h2>
+    <button class="x" type="button" data-close-dialog aria-label={t('common.close')}>
+      <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
+    </button>
+  </div>
+
+  {
+    people && (
+      <>
+        <label class="label" for={`${id}-q`}>{t('v.list.shareWith')}</label>
+        <input class="field" id={`${id}-q`} type="search" autocomplete="off" placeholder={t('v.list.searchPeople')} data-share-search />
+        <ul class="people" data-share-results hidden />
+        <p data-share-none hidden>{t('v.list.noneFound')}</p>
+
+        {people.friends.length > 0 && (
+          <>
+            <div class="tag">{t('v.list.yourFriends')}</div>
+            <ul class="people" data-share-friends>
+              {people.friends.map((friend) => {
+                const shareId = people.sharedWith.get(friend.id);
+                return (
+                  <li class="person" data-name={friend.name.toLowerCase()}>
+                    <span class="vtile" style={`background:${tile(friend.id)}`} aria-hidden="true">{initial(friend.name)}</span>
+                    <span class="who">{friend.name}</span>
+                    {shareId && people.removeFields ? (
+                      <form method="post" action={people.action}>
+                        {fields(people.removeFields).map(([k, v]) => <input type="hidden" name={k} value={v} />)}
+                        <input type="hidden" name="shareId" value={shareId} />
+                        <button class="vbtn small" type="submit">{t('v.list.remove')}</button>
+                      </form>
+                    ) : (
+                      <form method="post" action={people.action}>
+                        {fields(people.shareFields).map(([k, v]) => <input type="hidden" name={k} value={v} />)}
+                        <input type="hidden" name="recipientId" value={friend.id} />
+                        <button class="vbtn small primary" type="submit">{t('v.list.shareTo')}</button>
+                      </form>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </>
+        )}
+
+        {/* One row for a search result; the script fills in the person. */}
+        <template data-share-row>
+          <li class="person">
+            <span class="vtile" aria-hidden="true" />
+            <span class="who" />
+            <form method="post" action={people.action}>
+              {fields(people.shareFields).map(([k, v]) => <input type="hidden" name={k} value={v} />)}
+              <input type="hidden" name="recipientId" value="" />
+              <button class="vbtn small primary" type="submit">{t('v.list.shareTo')}</button>
+            </form>
+          </li>
+        </template>
+      </>
+    )
+  }
+
+  <button class="vbtn" type="button" data-copy-link={url} data-copied={t('v.list.copied')}>
+    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7" /><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7" /></svg>
+    <span>{t('v.list.copyLink')}</span>
+  </button>
+</dialog>
+
+<script is:inline define:vars={{ tiles: TILE }}>
+  (function () {
+    document.querySelectorAll('[data-copy-link]').forEach(function (button) {
+      if (button.dataset.ready) return;
+      button.dataset.ready = '1';
+      button.addEventListener('click', function () {
+        var label = button.querySelector('span');
+        var done = function () {
+          if (label) label.textContent = button.getAttribute('data-copied');
+        };
+        if (navigator.clipboard) navigator.clipboard.writeText(button.getAttribute('data-copy-link')).then(done, done);
+      });
+    });
+
+    document.querySelectorAll('[data-share-search]').forEach(function (input) {
+      if (input.dataset.ready) return;
+      input.dataset.ready = '1';
+      var dialog = input.closest('dialog');
+      var results = dialog.querySelector('[data-share-results]');
+      var none = dialog.querySelector('[data-share-none]');
+      var row = dialog.querySelector('[data-share-row]');
+      var friends = dialog.querySelectorAll('[data-share-friends] .person');
+      var timer = 0;
+      var colour = function (key) {
+        var h = 0;
+        for (var i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) | 0;
+        return tiles[Math.abs(h) % tiles.length];
+      };
+      input.addEventListener('input', function () {
+        var q = input.value.trim();
+        // Friends are filtered in place; anyone else is asked of the server.
+        friends.forEach(function (li) {
+          li.hidden = q !== '' && li.getAttribute('data-name').indexOf(q.toLowerCase()) < 0;
+        });
+        clearTimeout(timer);
+        if (q.length < 2) {
+          results.hidden = true;
+          none.hidden = true;
+          return;
+        }
+        timer = setTimeout(function () {
+          fetch('/api/people?q=' + encodeURIComponent(q), { credentials: 'same-origin' })
+            .then(function (r) { return r.ok ? r.json() : []; })
+            .then(function (people) {
+              if (input.value.trim() !== q) return;
+              results.innerHTML = '';
+              people.forEach(function (person) {
+                var li = row.content.firstElementChild.cloneNode(true);
+                li.querySelector('.vtile').textContent = (person.name || '?').charAt(0).toUpperCase();
+                li.querySelector('.vtile').style.background = colour(person.id);
+                li.querySelector('.who').textContent = person.name;
+                li.querySelector('input[name="recipientId"]').value = person.id;
+                results.appendChild(li);
+              });
+              results.hidden = people.length === 0;
+              none.hidden = people.length > 0;
+            })
+            .catch(function () {});
+        }, 250);
+      });
+    });
+  })();
+</script>

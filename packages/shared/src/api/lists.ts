@@ -426,12 +426,14 @@ export async function shareList(
 
 export type ListShareRecipient = {
   shareId: string;
+  recipientId: string;
   recipientUsername: string | null;
   recipientDisplayName: string | null;
 };
 
 type ListShareRecipientRow = {
   id: string;
+  recipient_id: string;
   recipient: { username: string | null; display_name: string | null } | null;
 };
 
@@ -441,13 +443,14 @@ export async function fetchListShareRecipients(
 ): Promise<ListShareRecipient[]> {
   const { data, error } = await client
     .from("list_shares")
-    .select("id, recipient:profiles!list_shares_recipient_id_fkey(username, display_name)")
+    .select("id, recipient_id, recipient:profiles!list_shares_recipient_id_fkey(username, display_name)")
     .eq("list_id", listId)
     .order("created_at", { ascending: false });
   if (error) throw error;
 
   return ((data ?? []) as unknown as ListShareRecipientRow[]).map((row) => ({
     shareId: row.id,
+    recipientId: row.recipient_id,
     recipientUsername: row.recipient?.username ?? null,
     recipientDisplayName: row.recipient?.display_name ?? null,
   }));

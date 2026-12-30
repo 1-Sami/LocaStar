@@ -1,0 +1,46 @@
+---
+/*
+ * Opens and closes the 2027 dialogs (styles/dialog-v2.css): anything with
+ * data-open-dialog="<id>" opens that <dialog>, data-close-dialog closes the
+ * one it is in, a click on the dimmed backdrop closes it too, and a dialog
+ * marked data-auto-open opens by itself — how the server shows one again
+ * with an error in it. A #hash naming a dialog opens it as well, so a
+ * redirect can come back to the box it was sent from.
+ */
+---
+
+<script is:inline>
+  (function () {
+    if (window.__vDialogs) return;
+    window.__vDialogs = true;
+    document.addEventListener('click', function (event) {
+      var opener = event.target.closest('[data-open-dialog]');
+      if (opener) {
+        var target = document.getElementById(opener.getAttribute('data-open-dialog'));
+        if (target && target.showModal) {
+          event.preventDefault();
+          var current = opener.closest('dialog');
+          if (current && current !== target) current.close();
+          target.showModal();
+        }
+        return;
+      }
+      if (event.target.closest('[data-close-dialog]')) {
+        var open = event.target.closest('dialog');
+        if (open) open.close();
+        return;
+      }
+      if (event.target.tagName === 'DIALOG') event.target.close();
+    });
+    function auto() {
+      document.querySelectorAll('dialog[data-auto-open]').forEach(function (d) {
+        if (d.showModal && !d.open) d.showModal();
+      });
+      var hash = location.hash.slice(1);
+      var byHash = hash && document.getElementById('dlg-' + hash);
+      if (byHash && byHash.showModal && !byHash.open) byHash.showModal();
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', auto);
+    else auto();
+  })();
+</script>

@@ -1,0 +1,249 @@
+/*
+ * Log in, Create account, Forgot your password and the new-password page
+ * (2027 design, website mockup: Login, Signup, Forgot). One narrow column with
+ * the form in a card. Global rather than scoped because four pages share it;
+ * everything is under .au so nothing else on the site can pick it up.
+ *
+ * Selectors that can land on a link start with .v, to outrank the site-wide
+ * ".v a" colour in v2.css, which otherwise greyed out teal and white links.
+ */
+.au {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 60px 64px 100px;
+  display: flex;
+  justify-content: center;
+}
+.au-col {
+  width: 100%;
+  max-width: 440px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.au-head {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.au h1 {
+  margin: 0;
+  font-size: 32px;
+  line-height: 39px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+.au-head p,
+.au-card > p {
+  margin: 0;
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--v-muted);
+}
+.au-card {
+  box-sizing: border-box;
+  padding: 20px;
+  border-radius: 18px;
+  background: var(--v-field);
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.au-field {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 14px;
+  line-height: 19px;
+  font-weight: 600;
+}
+.au-help {
+  font-weight: 400;
+  color: var(--v-muted);
+}
+.au-input,
+.au-pw {
+  width: 100%;
+  box-sizing: border-box;
+  height: 50px;
+  border: 1px solid var(--v-line2);
+  border-radius: 13px;
+  background: var(--v-panel);
+  color: var(--v-text);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 400;
+}
+.au-input {
+  padding: 0 14px;
+}
+.au-input:focus,
+.au-pw:focus-within {
+  outline: 2px solid var(--v-teal);
+  outline-offset: 1px;
+}
+.au-pw {
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+}
+.au-pw input {
+  flex: 1;
+  min-width: 0;
+  height: 48px;
+  padding: 0 14px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--v-text);
+  font: inherit;
+}
+.au-pw button {
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--v-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.au-pw button:hover {
+  color: var(--v-text);
+}
+.v .au-forgot {
+  align-self: flex-start;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--v-teal);
+  text-decoration: none;
+}
+.v .au-btn {
+  box-sizing: border-box;
+  height: 48px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 12px;
+  background: #14747a;
+  color: #ffffff;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  text-decoration: none;
+}
+.v .au-btn:hover {
+  background: #0f5f64;
+  color: #ffffff;
+}
+.v .au-btn.quiet {
+  background: var(--v-line3);
+  color: var(--v-text);
+}
+/* Grey until the box is ticked, as in the mockup; the box is also required. */
+.au-card:has(input[name='agree']:not(:checked)) .au-btn[data-needs-agree] {
+  background: var(--v-sel);
+  color: var(--v-muted);
+}
+.au-agree {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 6px 0;
+  font-size: 15px;
+  line-height: 22px;
+  cursor: pointer;
+}
+.au-agree input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+.au-box {
+  flex: none;
+  box-sizing: border-box;
+  width: 24px;
+  height: 24px;
+  border: 2px solid var(--v-line2);
+  border-radius: 7px;
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.au-box svg {
+  visibility: hidden;
+}
+.au-agree input:checked + .au-box {
+  background: #14747a;
+  border-color: #14747a;
+}
+.au-agree input:checked + .au-box svg {
+  visibility: visible;
+}
+.au-agree input:focus-visible + .au-box {
+  outline: 2px solid var(--v-teal);
+  outline-offset: 2px;
+}
+.au-read {
+  margin: 0;
+  font-size: 14px;
+  line-height: 21px;
+  color: var(--v-muted);
+}
+.v .au-read a,
+.v .au-alt a {
+  color: var(--v-teal);
+}
+.au-alt {
+  margin: 0;
+  font-size: 15px;
+  line-height: 44px;
+  text-align: center;
+  color: var(--v-muted);
+}
+.v .au-alt a {
+  font-weight: 600;
+  text-decoration: none;
+}
+.v .au-back {
+  align-self: center;
+  font-size: 15px;
+  line-height: 44px;
+  font-weight: 600;
+  color: var(--v-teal);
+  text-decoration: none;
+}
+.au-error {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(201, 42, 47, 0.1);
+  color: var(--v-danger);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 500;
+}
+.au-note {
+  margin: 0;
+  font-size: 14px;
+  color: var(--v-muted);
+}
+
+/* The header's own edge: 64px, then 16px from 760px down. */
+@media (max-width: 760px) {
+  .au {
+    padding: 28px 16px 64px;
+  }
+}
