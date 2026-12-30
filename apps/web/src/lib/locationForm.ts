@@ -22,6 +22,9 @@ import type { Lookup } from './geocode';
  */
 
 export const MAX_PHOTOS = 6;
+/* A place or an event shows three photos at most (the app's rule, and the
+   2027 form's "0 of 3"). Reviews keep MAX_PHOTOS. */
+export const PLACE_MAX_PHOTOS = 3;
 /* The same ceiling the avatar route uses. Both forms shrink photos in the
    browser first, so a phone picture arrives well under it. */
 export const MAX_BYTES = 8 * 1024 * 1024;
@@ -64,6 +67,21 @@ function stockholmInstant(date: string, hours: number, minutes: number, seconds:
 
 export const dayStart = (date: string) => stockholmInstant(date, 0, 0, 0, 0);
 export const dayEnd = (date: string) => stockholmInstant(date, 23, 59, 59, 999);
+/** A date and an HH:MM time in Stockholm (the 2027 form asks for both). */
+export function stockholmAt(date: string, time: string): string | null {
+  const hm = time.match(/^(\d{1,2}):(\d{2})$/);
+  if (!hm) return null;
+  return stockholmInstant(date, Number(hm[1]), Number(hm[2]), 0, 0);
+}
+/** "HH:MM" in Stockholm for a stored instant, for the time fields. */
+export function timeInput(iso: string | null): string {
+  if (!iso) return '';
+  try {
+    return new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Stockholm', hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
+  } catch {
+    return '';
+  }
+}
 
 /** A stored instant back as the date an <input type="date"> wants, in Stockholm. */
 export function dateInput(iso: string | null): string {
@@ -136,8 +154,8 @@ function photoPath(locationId: string, extension: string): string {
 }
 
 /** A file the form sent, checked against what the bucket and the policy accept. */
-export function checkPhotos(photos: File[], copy: AddFormCopy): string | null {
-  if (photos.length > MAX_PHOTOS) return copy.errTooManyPhotos;
+export function checkPhotos(photos: File[], copy: AddFormCopy, max = PLACE_MAX_PHOTOS): string | null {
+  if (photos.length > max) return copy.errTooManyPhotos;
   for (const photo of photos) {
     if (!EXTENSION.has(photo.type)) return copy.errPhotoType;
     if (photo.size > MAX_BYTES) return copy.errPhotoSize;

@@ -17,6 +17,7 @@ import {
   lookupMessage,
   MAX_EVENT_DAYS,
   readHours,
+  stockholmAt,
   uploadPhotos,
 } from './locationForm';
 
@@ -60,7 +61,7 @@ export type AddOutcome =
 const ECHOED = [
   'kind', 'name', 'category', 'otherDetail', 'locmode', 'street', 'area', 'coords',
   'summer', 'winter', 'price', 'description', 'open247', 'website', 'phone', 'email',
-  'startDate', 'endDate', 'publishDate', 'visibility', 'showCreator', 'isOwner', 'seeList', 'canInvite', 'publishAs',
+  'startDate', 'endDate', 'publishDate', 'startTime', 'endTime', 'hoursEach', 'postcode', 'town', 'lat', 'lng', 'visibility', 'showCreator', 'isOwner', 'seeList', 'canInvite', 'publishAs',
   ...DAY_KEYS.flatMap((d) => [`${d}Open`, `${d}Close`]),
 ];
 
@@ -79,6 +80,20 @@ export async function addFromForm(args: {
 
   const values: Record<string, string> = {};
   for (const key of ECHOED) values[key] = String(form.get(key) ?? '').trim();
+  // The 2027 hours rows send times even for a day switched off; only the
+  // days that are on count (components/v2/HoursEditor.astro).
+  if (form.get('hoursV2') === '1') {
+    for (const d of DAY_KEYS) {
+      if (form.get(`${d}On`) !== '1') values[`${d}Open`] = values[`${d}Close`] = '';
+    }
+  }
+
+  /*
+   * The 2027 form asks for Postcode and Town, and Latitude and Longitude, as
+   * separate boxes; the lookup still wants one line of each (geocode.ts).
+   */
+  if (!values.area && (values.postcode || values.town)) values.area = [values.postcode, values.town].filter(Boolean).join(' ');
+  if (!values.coords && values.lat && values.lng) values.coords = `${values.lat}, ${values.lng}`;
 
   const photos = form.getAll('photos').filter((f): f is File => f instanceof File && f.size > 0);
   const fail = (error: string): AddOutcome => ({ ok: false, error, values, photosWereSent: photos.length > 0 });
@@ -107,7 +122,7 @@ export async function addFromForm(args: {
   ) {
     return fail(copy.errChoose);
   }
-  if (isEvent && values.email && !EMAIL.test(values.email)) return fail(copy.errEmail);
+  if (values.email && !EMAIL.test(values.email)) return fail(copy.errEmail);
 
   if (photos.length === 0 && !isModerator) return fail(copy.errPhoto);
   const photoProblem = checkPhotos(photos, copy);
@@ -118,10 +133,12 @@ export async function addFromForm(args: {
   let expiresAt: string | null = null;
   let publishAt: string | null = null;
   if (isEvent) {
-    startsAt = values.startDate ? dayStart(values.startDate) : null;
-    expiresAt = values.endDate ? dayEnd(values.endDate) : null;
+    // A time each since the 2027 form, as in the app (0194 reminders say when
+    // it starts); a date alone still means the whole day.
+    startsAt = values.startDate ? (values.startTime ? stockholmAt(values.startDate, values.startTime) : dayStart(values.startDate)) : null;
+    expiresAt = values.endDate ? (values.endTime ? stockholmAt(values.endDate, values.endTime) : dayEnd(values.endDate)) : null;
     if (!startsAt || !expiresAt) return fail(copy.errDatesRequired);
-    if (values.endDate < values.startDate) return fail(copy.errEndBeforeStart);
+    if (Date.parse(expiresAt) <= Date.parse(startsAt)) return fail(copy.errEndBeforeStart);
     const days = (Date.parse(values.endDate) - Date.parse(values.startDate)) / 86_400_000;
     if (days > MAX_EVENT_DAYS) return fail(copy.errTooLong);
     if (values.publishDate) {
@@ -161,10 +178,10 @@ export async function addFromForm(args: {
       userId,
       phone: isEvent ? null : values.phone || null,
       website: values.website || null,
-      email: isEvent ? values.email || null : null,
+      email: values.email || null,
       // Events have hours as well as dates — a festival that runs 10–22 — and
       // the app's form has always asked for them. The website dropped them.
-      hours: readHours(values),
+      hours: isEvent && values.hoursEach !== '1' ? null : readHours(values),
       hoursNotApplicable: false,
       creatorVisible: isPrivate || values.showCreator === 'yes',
       visibility: isPrivate ? 'private' : 'public',

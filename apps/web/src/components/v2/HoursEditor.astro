@@ -1,0 +1,78 @@
+---
+/*
+ * Opening hours in the 2027 design (mockup: AddPlace, "Add more details"):
+ * Open 24 hours, then a row a day with its times and a switch, and "Copy
+ * Monday to all days". A day switched off sends no times (lib/locationForm
+ * readHours is given only the days that are on — see `hoursV2` in
+ * addLocation/editLocation), so "Closed" here is "no times for that day".
+ */
+import { DAY_KEYS } from '@locastar/shared';
+import { addFormCopy } from '../../i18n/addForm';
+import { useTranslations } from '../../i18n/ui';
+
+interface Props {
+  /** Field values by name: mondayOpen, mondayClose, …, open247. */
+  values: Record<string, string>;
+  /** For an event the rows sit under "Hours for each day" and need no 24-hour switch. */
+  allDay?: boolean;
+}
+const { values, allDay = true } = Astro.props;
+const lang = Astro.locals.lang === 'sv' ? 'sv' : 'en';
+const t = useTranslations(lang);
+const copy = addFormCopy(lang);
+const v = (k: string) => values[k] ?? '';
+---
+
+<div class="af-hours">
+  <input type="hidden" name="hoursV2" value="1" />
+  {allDay && (
+    <label class="af-switch">
+      <span class="txt">{t('v.ad.open24')}</span>
+      <input type="checkbox" role="switch" name="open247" value="1" checked={v('open247') === '1'} />
+      <span class="af-track" aria-hidden="true"><span class="af-knob" /></span>
+    </label>
+  )}
+  <div class="af-days">
+    {DAY_KEYS.map((day) => {
+      const on = Boolean(v(`${day}Open`) || v(`${day}Close`));
+      return (
+        <div class="af-day" data-day={day}>
+          <span class="name">{copy.days[day]}</span>
+          <span class="times">
+            <input type="time" name={`${day}Open`} value={v(`${day}Open`) || '09:00'} aria-label={`${copy.days[day]} ${copy.opens}`} />
+            <span aria-hidden="true">–</span>
+            <input type="time" name={`${day}Close`} value={v(`${day}Close`) || '18:00'} aria-label={`${copy.days[day]} ${copy.closes}`} />
+          </span>
+          <span class="closedtxt">{t('v.ad.closedDay')}</span>
+          <label class="af-switch">
+            <input class="open" type="checkbox" role="switch" name={`${day}On`} value="1" checked={on} aria-label={copy.days[day]} />
+            <span class="af-track" aria-hidden="true"><span class="af-knob" /></span>
+          </label>
+        </div>
+      );
+    })}
+  </div>
+  <button class="af-link copy-monday" type="button" data-copy-monday>{t('v.ad.copyMonday')}</button>
+</div>
+
+<script is:inline>
+  (() => {
+    for (const button of document.querySelectorAll('[data-copy-monday]')) {
+      if (button.dataset.ready) continue;
+      button.dataset.ready = '1';
+      button.addEventListener('click', () => {
+        const box = button.closest('.af-hours');
+        const days = [...box.querySelectorAll('.af-day')];
+        const [mon, ...rest] = days;
+        const open = mon.querySelector('input[name$="Open"]').value;
+        const close = mon.querySelector('input[name$="Close"]').value;
+        const on = mon.querySelector('.open').checked;
+        for (const d of rest) {
+          d.querySelector('input[name$="Open"]').value = open;
+          d.querySelector('input[name$="Close"]').value = close;
+          d.querySelector('.open').checked = on;
+        }
+      });
+    }
+  })();
+</script>

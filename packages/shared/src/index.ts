@@ -145,6 +145,8 @@ export {
   fetchTownCategoryCounts,
   fetchTownPlaces,
   fetchKommunCodeAt,
+  previewPlaceTown,
+  type PlaceTownPreview,
   type KommunSummary,
   type KommunCategoryCount,
   type KommunTown,

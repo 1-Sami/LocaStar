@@ -206,3 +206,27 @@ export async function fetchKommunCodeAt(client: SupabaseClient, lat: number, lng
   if (rowError) throw rowError;
   return (row as { kommun_code: string | null } | null)?.kommun_code ?? null;
 }
+
+/* ---- The add form's "Check the address" (0236) ---- */
+
+export type PlaceTownPreview = { kommunCode: string | null; kommunName: string | null; town: string | null };
+
+/**
+ * The municipality a spot is in, and the town the town rule (0234) will save
+ * for it, given the town the address lookup found. Signed-in only.
+ */
+export async function previewPlaceTown(
+  client: SupabaseClient,
+  args: { lat: number; lng: number; city: string | null; name?: string | null; address?: string | null }
+): Promise<PlaceTownPreview | null> {
+  const { data, error } = await client.rpc("preview_place_town", {
+    p_lat: args.lat,
+    p_lng: args.lng,
+    p_city: args.city,
+    p_name: args.name ?? null,
+    p_address: args.address ?? null,
+  });
+  if (error) throw error;
+  const row = ((data ?? []) as { kommun_code: string | null; kommun_name: string | null; town: string | null }[])[0];
+  return row ? { kommunCode: row.kommun_code, kommunName: row.kommun_name, town: row.town } : null;
+}

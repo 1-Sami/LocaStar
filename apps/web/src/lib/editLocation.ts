@@ -1,5 +1,6 @@
 import {
   DAY_KEYS,
+  deleteLocationPhoto,
   fetchMyActiveBan,
   setGuestListVisible,
   setGuestsCanInvite,
@@ -20,7 +21,9 @@ import {
   EMAIL,
   lookupMessage,
   MAX_EVENT_DAYS,
+  PLACE_MAX_PHOTOS,
   readHours,
+  stockholmAt,
   uploadPhotos,
 } from './locationForm';
 
@@ -48,7 +51,7 @@ export type EditOutcome =
 const ECHOED = [
   'name', 'category', 'otherDetail', 'address', 'coords', 'summer', 'winter', 'price',
   'description', 'open247', 'hoursNa', 'closed', 'closedUntil', 'website', 'phone', 'email',
-  'startDate', 'endDate', 'publishDate', 'seeList', 'canInvite',
+  'startDate', 'endDate', 'publishDate', 'seeList', 'canInvite', 'startTime', 'endTime', 'hoursEach', 'lat', 'lng',
   ...DAY_KEYS.flatMap((d) => [`${d}Open`, `${d}Close`]),
 ];
 
@@ -65,11 +68,25 @@ export async function editFromForm(args: {
   copy: AddFormCopy;
   editCopy: EditFormCopy;
   lang: 'en' | 'sv';
+  /** The place's own photos now, so the form can take some away (2027 design). */
+  currentPhotos?: { id: string; storagePath: string | null }[];
 }): Promise<EditOutcome> {
-  const { form, supabase, userId, location, categories, copy, editCopy, lang } = args;
+  const { form, supabase, userId, location, categories, copy, editCopy, lang, currentPhotos = [] } = args;
 
   const values: Record<string, string> = {};
   for (const key of ECHOED) values[key] = String(form.get(key) ?? '').trim();
+  // The 2027 hours rows send times even for a day switched off; only the
+  // days that are on count (components/v2/HoursEditor.astro).
+  if (form.get('hoursV2') === '1') {
+    for (const d of DAY_KEYS) {
+      if (form.get(`${d}On`) !== '1') values[`${d}Open`] = values[`${d}Close`] = '';
+    }
+  }
+
+  // Latitude and Longitude are two boxes on the 2027 form.
+  if (values.lat && values.lng) values.coords = `${values.lat}, ${values.lng}`;
+  const removeIds = new Set(form.getAll('removePhoto').map(String));
+  const removing = currentPhotos.filter((p) => removeIds.has(p.id));
 
   const photos = form.getAll('photos').filter((f): f is File => f instanceof File && f.size > 0);
   const fail = (error: string): EditOutcome => ({ ok: false, error, values, photosWereSent: photos.length > 0 });
@@ -83,9 +100,9 @@ export async function editFromForm(args: {
   // older one was created with is left alone.
   if (!isPrivate && !category) return fail(copy.errCategory);
   if (!isPrivate && category?.slug === 'other' && !values.otherDetail) return fail(copy.errOtherDetail);
-  if (isEvent && values.email && !EMAIL.test(values.email)) return fail(copy.errEmail);
+  if (values.email && !EMAIL.test(values.email)) return fail(copy.errEmail);
 
-  const photoProblem = checkPhotos(photos, copy);
+  const photoProblem = checkPhotos(photos, copy, Math.max(0, PLACE_MAX_PHOTOS - (currentPhotos.length - removing.length)));
   if (photoProblem) return fail(photoProblem);
 
   // ---- event dates, the app's rules --------------------------------------
@@ -104,16 +121,19 @@ export async function editFromForm(args: {
      * writing the whole day back would wipe "19:00–23:00" every time someone
      * fixed a typo here. A changed date still becomes the whole day.
      */
-    startsAt =
-      location.starts_at && values.startDate === dateInput(location.starts_at)
+    startsAt = values.startTime
+      ? (stockholmAt(values.startDate, values.startTime) ?? undefined)
+      : location.starts_at && values.startDate === dateInput(location.starts_at)
         ? location.starts_at
         : (dayStart(values.startDate) ?? undefined);
-    expiresAt =
-      location.expires_at && values.endDate === dateInput(location.expires_at)
+    expiresAt = values.endTime
+      ? (stockholmAt(values.endDate, values.endTime) ?? undefined)
+      : location.expires_at && values.endDate === dateInput(location.expires_at)
         ? location.expires_at
         : (dayEnd(values.endDate) ?? undefined);
     publishAt = values.publishDate ? (dayStart(values.publishDate) ?? undefined) : undefined;
     if (!startsAt || !expiresAt) return fail(copy.errDatesRequired);
+    if (Date.parse(expiresAt) <= Date.parse(startsAt)) return fail(copy.errEndBeforeStart);
   }
 
   // ---- the pin, only if it actually moved ----------------------------------
@@ -147,10 +167,12 @@ export async function editFromForm(args: {
       website: values.website || null,
       // Offered for the kind it belongs to, and left alone for the other, so
       // editing an event cannot blank a phone number it never showed.
-      ...(isEvent ? { email: values.email || null } : { phone: values.phone || null }),
+      // Email for both since the 2027 form (as the app); a phone only for places.
+      email: values.email || null,
+      ...(isEvent ? {} : { phone: values.phone || null }),
       // Hours for events too, as the app sets them. This used to write null
       // for every event, so saving one here wiped hours set in the app.
-      hours: readHours(values),
+      hours: isEvent && values.hoursEach !== '1' ? null : readHours(values),
       hoursNotApplicable: isEvent ? false : values.hoursNa === '1',
       // Not offered for a private event (the form hides them, as the app's
       // create form never sets them), so stored as off and unsaid.
@@ -199,6 +221,17 @@ export async function editFromForm(args: {
     }
   }
 
-  const photosFailed = photos.length > 0 && !(await uploadPhotos(supabase, location.id, userId, photos, isPrivate));
+  // Photos taken away: the database decides whose (uploader or staff); one
+  // it refuses simply stays.
+  let photosFailed = false;
+  for (const photo of removing) {
+    try {
+      await deleteLocationPhoto(supabase, photo.id, photo.storagePath);
+    } catch (error) {
+      console.error('Removing a photo failed', error);
+      photosFailed = true;
+    }
+  }
+  photosFailed = (photos.length > 0 && !(await uploadPhotos(supabase, location.id, userId, photos, isPrivate))) || photosFailed;
   return { ok: true, photosFailed, movedPin };
 }

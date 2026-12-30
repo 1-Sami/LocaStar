@@ -1,0 +1,165 @@
+---
+/*
+ * Photos in the 2027 design (mockup: AddPlace, EditPlace): "N of 3", the
+ * photos already there with an × each (Edit), and a drop area. The × ticks a
+ * hidden removePhoto box — nothing is deleted until Save, and the database
+ * decides whose photo may go (editLocation.ts). New photos are shrunk in the
+ * browser before they upload, as the old form did, and shown as small copies.
+ */
+import { useTranslations } from '../../i18n/ui';
+import { PLACE_MAX_PHOTOS } from '../../lib/locationForm';
+
+interface Props {
+  existing?: { id: string; url: string }[];
+  required?: boolean;
+}
+const { existing = [], required = false } = Astro.props;
+const lang = Astro.locals.lang === 'sv' ? 'sv' : 'en';
+const t = useTranslations(lang);
+const max = PLACE_MAX_PHOTOS;
+---
+
+<div class="af-photofield" data-max={max} data-existing={existing.length}>
+  <div class="af-photohead">
+    <span>{t('v.ad.photos')}</span>
+    <span class="count" data-count-template={t('v.ad.photoCount', { n: '{n}', max: String(max) })}>
+      {t('v.ad.photoCount', { n: String(existing.length), max: String(max) })}
+    </span>
+  </div>
+  <div class="af-photos">
+    {existing.map((photo) => (
+      <div class="af-thumb">
+        <img src={photo.url} alt="" loading="lazy" />
+        <label title={t('v.ad.removePhoto')}>
+          <input type="checkbox" name="removePhoto" value={photo.id} aria-label={t('v.ad.removePhoto')} />
+          <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
+        </label>
+      </div>
+    ))}
+    <span class="new-thumbs" style="display:contents"></span>
+    <label class:list={['af-drop', { full: existing.length >= max }]}>
+      <svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></svg>
+      <strong>{t('v.ad.choosePhotos')}</strong>
+      <span>{t('v.ad.orDrop')}</span>
+      <input type="file" name="photos" accept="image/jpeg,image/png,image/webp" multiple required={required} aria-label={t('v.ad.choosePhotos')} />
+    </label>
+  </div>
+  <button class="af-link" type="button" data-open-dialog="dlg-photorules" style="align-self:flex-start;min-height:32px">{t('v.ad.whichPhotos')}</button>
+</div>
+
+<dialog class="dlg" id="dlg-photorules" aria-labelledby="dlg-photorules-h">
+  <div class="dhead">
+    <h2 id="dlg-photorules-h">{t('v.ad.whichPhotos')}</h2>
+    <button class="x" type="button" data-close-dialog aria-label={t('common.close')}>
+      <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
+    </button>
+  </div>
+  <ul class="rules-list">
+    <li>{t('v.ad.photoRule1')}</li>
+    <li>{t('v.ad.photoRule2')}</li>
+    <li>{t('v.ad.photoRule3')}</li>
+    <li>{t('v.ad.photoRule4')}</li>
+  </ul>
+  <button class="vbtn primary" type="button" data-close-dialog>{t('v.ad.ok')}</button>
+</dialog>
+
+<style>
+  .rules-list {
+    margin: 0;
+    padding-left: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-size: 15px;
+    line-height: 22px;
+  }
+</style>
+
+<script is:inline>
+  (() => {
+    const field = document.querySelector('.af-photofield');
+    if (!field || field.dataset.ready) return;
+    field.dataset.ready = '1';
+    const input = field.querySelector('input[type="file"]');
+    const drop = field.querySelector('.af-drop');
+    const thumbs = field.querySelector('.new-thumbs');
+    const count = field.querySelector('.count');
+    const max = Number(field.dataset.max);
+    const kept = () => Number(field.dataset.existing) - field.querySelectorAll('input[name="removePhoto"]:checked').length;
+    const MAX_SIDE = 1600;
+    let chosen = [];
+
+    // A phone photo is several megabytes and up to 8000px across; a place
+    // photo is never shown near that size (the app re-encodes too).
+    const shrink = async (file) => {
+      try {
+        const bitmap = await createImageBitmap(file);
+        const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(bitmap.width * scale);
+        canvas.height = Math.round(bitmap.height * scale);
+        canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+        const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.82));
+        return blob ? new File([blob], file.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' }) : file;
+      } catch {
+        return file;
+      }
+    };
+    const sync = () => {
+      if (typeof DataTransfer !== 'undefined') {
+        const transfer = new DataTransfer();
+        chosen.forEach((f) => transfer.items.add(f));
+        input.files = transfer.files;
+      }
+      thumbs.replaceChildren();
+      chosen.forEach((file, i) => {
+        const box = document.createElement('div');
+        box.className = 'af-thumb';
+        const img = document.createElement('img');
+        img.alt = '';
+        img.src = URL.createObjectURL(file);
+        const x = document.createElement('button');
+        x.type = 'button';
+        x.setAttribute('aria-label', field.querySelector('label[title]')?.title || '×');
+        x.textContent = '×';
+        x.addEventListener('click', () => {
+          chosen.splice(i, 1);
+          sync();
+        });
+        box.append(img, x);
+        thumbs.append(box);
+      });
+      const n = kept() + chosen.length;
+      count.textContent = count.dataset.countTemplate.replace('{n}', String(n));
+      drop.classList.toggle('full', n >= max);
+      input.required = input.dataset.req === '1' && chosen.length === 0;
+      field.dispatchEvent(new Event('photos-changed', { bubbles: true }));
+    };
+    input.dataset.req = input.required ? '1' : '';
+    const add = async (files) => {
+      const room = Math.max(0, max - kept() - chosen.length);
+      const picked = [...files].filter((f) => /^image\/(jpeg|png|webp)$/.test(f.type)).slice(0, room);
+      chosen = chosen.concat(await Promise.all(picked.map(shrink)));
+      sync();
+    };
+    input.addEventListener('change', () => {
+      const files = [...input.files];
+      if (typeof DataTransfer === 'undefined') return; // old browser: the files go as picked
+      add(files);
+    });
+    drop.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      drop.classList.add('over');
+    });
+    drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+    drop.addEventListener('drop', (e) => {
+      e.preventDefault();
+      drop.classList.remove('over');
+      add(e.dataTransfer.files);
+    });
+    field.addEventListener('change', (e) => {
+      if (e.target.name === 'removePhoto') sync();
+    });
+    field.photoCount = () => kept() + chosen.length;
+  })();
+</script>

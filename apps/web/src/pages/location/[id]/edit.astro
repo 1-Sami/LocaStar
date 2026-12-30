@@ -7,18 +7,27 @@ import {
   DAY_KEYS,
   fetchCategories,
   fetchLocationById,
+  fetchLocationPhotos,
   fetchProfile,
   isRedesignLive,
   type Category,
 } from '@locastar/shared';
 import SiteFooter from '../../../components/SiteFooter.astro';
 import SiteHeader from '../../../components/SiteHeader.astro';
+import DialogScript from '../../../components/v2/DialogScript.astro';
+import HoursEditor from '../../../components/v2/HoursEditor.astro';
+import PhotoField from '../../../components/v2/PhotoField.astro';
 import Base from '../../../layouts/Base.astro';
 import { addFormCopy, editFormCopy } from '../../../i18n/addForm';
 import { useTranslations, localePath } from '../../../i18n/ui';
 import { currentUser } from '../../../lib/auth';
 import { editFromForm } from '../../../lib/editLocation';
-import { dateInput, hoursToFields } from '../../../lib/locationForm';
+import { dateInput, hoursToFields, timeInput } from '../../../lib/locationForm';
+import { thumbnailUrl } from '@locastar/shared';
+import '../../../styles/dialog-v2.css';
+import '../../../styles/form-v2.css';
+import { anonClient } from '../../../lib/supabase';
+import { sharedKommunSummaries } from '../../../lib/sharedData';
 
 /*
  * Correcting a place from a desk.
@@ -103,6 +112,11 @@ let error: string | null = null;
 let values: Record<string, string> = {};
 let repick = false;
 
+// The place's own photos (not review photos), for the × on each (2027 design).
+const ownPhotos = canEdit
+  ? (await fetchLocationPhotos(supabase, location.id).catch(() => [])).filter((ph) => ph.photoId !== null)
+  : [];
+
 if (canEdit && Astro.request.method === 'POST') {
   const outcome = await editFromForm({
     form: await Astro.request.formData(),
@@ -113,6 +127,7 @@ if (canEdit && Astro.request.method === 'POST') {
     copy,
     editCopy,
     lang,
+    currentPhotos: ownPhotos.map((ph) => ({ id: ph.photoId!, storagePath: ph.storagePath })),
   });
   if (outcome.ok) {
     const note = new URLSearchParams({ edited: outcome.movedPin ? 'moved' : '1' });
@@ -146,245 +161,268 @@ const price = Object.keys(values).length > 0
       ? 'paid'
       : '';
 const origin = Astro.site?.origin ?? Astro.url.origin;
+const kommun = location.kommun_code
+  ? ((await sharedKommunSummaries(anonClient()).catch(() => [])).find((k) => k.code === location.kommun_code) ?? null)
+  : null;
+/* "Häggstavägen 20" over "141 32 Huddinge · Huddinge kommun", as the mockup
+   shows a place that already has its spot. */
+const addressParts = (location.address ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+const pinStreet = addressParts[0] ?? (pinNow || location.name);
+const postcode = (addressParts.slice(1).join(' ').match(/\d{3} ?\d{2}/) ?? [''])[0];
+const pinLine = [[postcode, location.city].filter(Boolean).join(' '), kommun?.officialName].filter(Boolean).join(' · ');
+const editValues: Record<string, string> = Object.keys(values).length > 0 ? values : storedHours;
+const photoThumbs = ownPhotos.map((ph) => ({ id: ph.photoId!, url: thumbnailUrl(ph.url) ?? ph.url }));
+const moved = Object.keys(values).length > 0 && (values.lat || values.address !== (location.address ?? ''));
+const kindClass = isPrivate ? 'private' : isEvent ? 'event' : 'place';
+const heading = isEvent ? t('v.ad.editEvent') : t('v.ad.editPlace');
+
 ---
 
-<Base
-  title={`${isEvent ? editCopy.titleEvent : editCopy.titlePlace} · ${location.name}`}
-  description={editCopy.lead}
-  canonical={`${origin}/location/${location.id}/edit`}
->
+<Base title={`${heading} · ${location.name} | Locastar`} description={t('v.ad.editLead')} canonical={`${origin}/location/${location.id}/edit`}>
   <SiteHeader />
 
-  <main id="main" class="wrap">
+  <main id="main" class:list={['af', kindClass]}>
     {
       !canEdit ? (
-        <div class="notice">
+        <div class="af-main" style="max-width:640px">
           <h1>{windowClosed ? editCopy.windowClosed : editCopy.notAllowed}</h1>
-          <p>{windowClosed ? editCopy.windowClosedBody : editCopy.notAllowedBody}</p>
-          <a class="ghost" href={p(`/location/${location.id}`)}>{location.name}</a>
+          <p class="af-lead">{windowClosed ? editCopy.windowClosedBody : editCopy.notAllowedBody}</p>
+          <a class="af-btn" href={p(`/location/${location.id}`)} style="align-self:flex-start">{location.name}</a>
         </div>
       ) : (
         <>
-          <header class="head">
-            <p class="mono where">
-              <a href={p(`/location/${location.id}`)}>{location.name}</a>
-            </p>
-            <h1>{isEvent ? editCopy.titleEvent : editCopy.titlePlace}</h1>
-            <p class="lead">{editCopy.lead}</p>
-            <p class:list={['kind-note', { private: isPrivate }]}>
-              {isPrivate ? t('add.notePrivateEdit') : isEvent ? t('add.noteActivityEdit') : t('add.notePlaceEdit')}
-            </p>
-          </header>
+          <nav class="af-crumbs" aria-label="Breadcrumb">
+            <a href={p(`/location/${location.id}`)}>{location.name}</a>
+            <span aria-hidden="true">/</span>
+            <span aria-current="page">{heading}</span>
+          </nav>
+          <form class="af-grid edit" method="post" enctype="multipart/form-data" novalidate>
+            <div class="af-main">
+              <h1>{heading}</h1>
+              <p class="af-lead">{t('v.ad.editLead')}</p>
 
-          <form class="add" method="post" enctype="multipart/form-data">
-            {error && (
-              <div class="form-error" role="alert">
-                <p>{error}</p>
-                {repick && <p class="small">{copy.repickPhotos}</p>}
-              </div>
-            )}
-
-            <fieldset class="block">
-              <legend class="mono legend">{copy.name} *</legend>
-              <label class="field">
-                <span class="label">{isEvent ? copy.nameEvent : copy.namePlace}</span>
-                <input name="name" value={v('name', location.name)} maxlength="120" required autocomplete="off" />
-              </label>
-
-              {/* No category for a private event (owner, 2026-12-17). */}
-              {!isPrivate && (
-              <>
-              <label class="field">
-                <span class="label">{isEvent ? copy.kindEvent : copy.kindPlace} *</span>
-                <select id="category" name="category" required>
-                  <option value="">{copy.chooseOne}</option>
-                  {categoryOptions.map((c) => (
-                    <option value={c.id} data-slug={c.slug} selected={v('category', currentCategoryId) === c.id}>
-                      {c.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label class="field other-only">
-                <span class="label">{copy.otherDetail} *</span>
-                <input name="otherDetail" value={v('otherDetail', location.other_category_detail)} maxlength="80" />
-              </label>
-              </>
+              {error && (
+                <div class="af-error" role="alert">
+                  <p>{error}</p>
+                  {repick && <p class="af-small">{copy.repickPhotos}</p>}
+                </div>
               )}
-            </fieldset>
 
-            <fieldset class="block">
-              <legend class="mono legend">{copy.where}</legend>
-              <label class="field">
-                <span class="label">{editCopy.addressLine}</span>
-                <input id="address" name="address" value={v('address', location.address)} maxlength="240" autocomplete="off" />
-                <span class="hint">{editCopy.addressHint}</span>
-              </label>
-
-              <label class="field">
-                <span class="label">{editCopy.pin}</span>
-                <input id="coords" name="coords" value={v('coords', pinNow)} maxlength="60" inputmode="decimal" autocomplete="off" />
-                <span class="hint">{editCopy.pinHint}</span>
-              </label>
-
-              <button id="find-pin" class="ghost check-button" type="button" data-city={location.city ?? ''} hidden>
-                {editCopy.findFromAddress}
-              </button>
-              <div id="find-result" class="result" aria-live="polite" hidden></div>
-            </fieldset>
-
-            {!isPrivate && (
-            <fieldset class="block">
-              <legend class="mono legend">{copy.typeLabel}</legend>
-              <div class="pills">
-                <label class="pill">
-                  <input type="checkbox" name="summer" value="1" checked={checked('summer', location.available_summer)} />
-                  <span>{copy.summer}</span>
+              <section class="af-card">
+                <PhotoField existing={photoThumbs} />
+                <label class="af-field">
+                  {t('v.ad.name')}
+                  <input class="af-input" name="name" value={v('name', location.name)} maxlength="120" placeholder={t('v.ad.namePh')} autocomplete="off" required />
                 </label>
-                <label class="pill">
-                  <input type="checkbox" name="winter" value="1" checked={checked('winter', location.available_winter)} />
-                  <span>{copy.winter}</span>
-                </label>
-                <span class="divider" aria-hidden="true"></span>
-                <label class="pill">
-                  <input class="untickable" type="radio" name="price" value="free" checked={price === 'free'} />
-                  <span>{copy.free}</span>
-                </label>
-                <label class="pill">
-                  <input class="untickable" type="radio" name="price" value="paid" checked={price === 'paid'} />
-                  <span>{copy.paid}</span>
-                </label>
-              </div>
-            </fieldset>
-            )}
-
-            <fieldset class="block">
-              <label class="field">
-                <span class="label">{copy.description}</span>
-                <textarea name="description" rows="4" maxlength="2000">{v('description', location.description)}</textarea>
-              </label>
-
-              <label class="field">
-                <span class="label">{copy.website}</span>
-                <input name="website" value={v('website', location.website)} maxlength="300" inputmode="url" placeholder="https://" />
-              </label>
-
-              {!isEvent && (
-                <label class="field">
-                  <span class="label">{copy.phone}</span>
-                  <input name="phone" value={v('phone', location.phone)} maxlength="40" inputmode="tel" />
-                </label>
-              )}
+                {!isPrivate && (
+                  <>
+                    <label class="af-field">
+                      {t('v.ad.category')}
+                      <select class="af-input" name="category" required>
+                        <option value="">{t('v.ad.chooseCategory')}</option>
+                        {categoryOptions.map((c) => (
+                          <option value={c.id} data-slug={c.slug} selected={v('category', currentCategoryId) === c.id}>
+                            {c.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label class="af-field other-only">
+                      {copy.otherDetail}
+                      <input class="af-input" name="otherDetail" value={v('otherDetail', location.other_category_detail)} maxlength="80" />
+                    </label>
+                  </>
+                )}
+              </section>
 
               {isEvent && (
-                <label class="field">
-                  <span class="label">{copy.email}</span>
-                  <input name="email" value={v('email', location.email)} maxlength="160" inputmode="email" />
-                </label>
-              )}
-            </fieldset>
-
-            {/* For events as well as places: an event has opening times too, and
-                the app edits them for both. "No set hours" stays places-only. */}
-            <fieldset class="block">
-              <legend class="mono legend">{copy.hours}</legend>
-              {!isEvent && (
-                <label class="check">
-                  <input type="checkbox" name="hoursNa" value="1" checked={checked('hoursNa', location.hours_not_applicable)} />
-                  <span>{editCopy.hoursNa}</span>
-                </label>
-              )}
-              <label class="check">
-                <input type="checkbox" name="open247" value="1" checked={checked('open247', storedHours.open247 === '1')} />
-                <span>{copy.open247}</span>
-              </label>
-              <div class="hours">
-                {DAY_KEYS.map((day) => (
-                  <div class="hours-row">
-                    <span class="day">{copy.days[day]}</span>
-                    <input
-                      type="time"
-                      name={`${day}Open`}
-                      value={v(`${day}Open`, storedHours[`${day}Open`] ?? '')}
-                      aria-label={`${copy.days[day]} ${copy.opens}`}
-                    />
-                    <span class="dash" aria-hidden="true">–</span>
-                    <input
-                      type="time"
-                      name={`${day}Close`}
-                      value={v(`${day}Close`, storedHours[`${day}Close`] ?? '')}
-                      aria-label={`${copy.days[day]} ${copy.closes}`}
-                    />
+                <section class="af-card">
+                  <h2>{t('v.ad.whenIsIt')}</h2>
+                  <div class="af-when">
+                    <div class="af-field">
+                      <span class="af-sub">{t('v.ad.starts')}</span>
+                      <span class="af-dt">
+                        <input class="af-input" type="date" name="startDate" value={v('startDate', dateInput(location.starts_at))} aria-label={t('v.ad.starts')} />
+                        <input class="af-input" type="time" name="startTime" value={v('startTime', timeInput(location.starts_at))} aria-label={t('v.ad.starts')} />
+                      </span>
+                    </div>
+                    <div class="af-field">
+                      <span class="af-sub">{t('v.ad.ends')}</span>
+                      <span class="af-dt">
+                        <input class="af-input" type="date" name="endDate" value={v('endDate', dateInput(location.expires_at))} aria-label={t('v.ad.ends')} />
+                        <input class="af-input" type="time" name="endTime" value={v('endTime', timeInput(location.expires_at))} aria-label={t('v.ad.ends')} />
+                      </span>
+                    </div>
                   </div>
-                ))}
-              </div>
-              <p class="hint">{copy.hoursHint}</p>
-            </fieldset>
+                  {!isPrivate && (
+                    <>
+                      <label class="af-switch" style="border-top:1px solid var(--v-line3)">
+                        <span class="txt">
+                          {t('v.ad.hoursEachDay')}
+                          <small>{t('v.ad.hoursEachDayHelp')}</small>
+                        </span>
+                        <input type="checkbox" role="switch" name="hoursEach" value="1" checked={checked('hoursEach', Boolean(location.hours))} />
+                        <span class="af-track" aria-hidden="true"><span class="af-knob" /></span>
+                      </label>
+                      <div class="each-day">
+                        <HoursEditor values={editValues} allDay={false} />
+                      </div>
+                    </>
+                  )}
+                </section>
+              )}
 
-            {isEvent && (
-              <fieldset class="block">
-                <div class="dates">
-                  <label class="field">
-                    <span class="label">{copy.startDate} *</span>
-                    <input type="date" name="startDate" value={v('startDate', dateInput(location.starts_at))} />
-                  </label>
-                  <label class="field">
-                    <span class="label">{copy.endDate} *</span>
-                    <input type="date" name="endDate" value={v('endDate', dateInput(location.expires_at))} />
-                  </label>
-                  <label class="field">
-                    <span class="label">{copy.publishDate}</span>
-                    <input type="date" name="publishDate" value={v('publishDate', dateInput(location.publish_at))} />
-                  </label>
+              <section class="af-card where">
+                <h2>{t('v.ad.whereIsIt')}</h2>
+                <div class="af-pinned">
+                  <svg class="ic" aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+                  <span class="t"><strong>{pinStreet}</strong><small>{pinLine}</small></span>
+                  <button class="af-link change" type="button">{t('v.ad.change')}</button>
                 </div>
-                <p class="hint">{copy.publishHint}</p>
-              </fieldset>
-            )}
+                <div class="where-fields" data-moved={moved ? '1' : undefined}>
+                  <label class="af-field">
+                    {t('v.ad.address')}
+                    <input class="af-input" name="address" value={v('address', location.address)} maxlength="240" autocomplete="off" />
+                    <span class="af-small" style="font-weight:400">{editCopy.addressHint}</span>
+                  </label>
+                  <div class="af-two">
+                    <label class="af-field">
+                      {t('v.ad.lat')}
+                      <input class="af-input" name="lat" value={v('lat', location.lat?.toFixed(5) ?? '')} maxlength="20" inputmode="decimal" autocomplete="off" />
+                    </label>
+                    <label class="af-field">
+                      {t('v.ad.lng')}
+                      <input class="af-input" name="lng" value={v('lng', location.lng?.toFixed(5) ?? '')} maxlength="20" inputmode="decimal" autocomplete="off" />
+                    </label>
+                  </div>
+                  <p class="af-small">{editCopy.pinHint}</p>
+                  <div class="af-row">
+                    <button class="af-btn find-pin" type="button" data-city={location.city ?? ''}>{t('v.ad.findPin')}</button>
+                  </div>
+                  <div class="af-found" hidden aria-live="polite"></div>
+                </div>
+              </section>
 
-            <fieldset class="block">
-              <legend class="mono legend">{editCopy.closed}</legend>
-              <label class="check">
-                <input type="checkbox" name="closed" value="1" checked={checked('closed', location.temporarily_closed)} />
-                <span>{editCopy.closed}</span>
-              </label>
-              <label class="field closed-only">
-                <span class="label">{editCopy.closedUntil}</span>
-                <input type="date" name="closedUntil" value={v('closedUntil', location.closed_until)} />
-              </label>
-              <p class="hint">{editCopy.closedHint}</p>
-              <p class="hint">
-                {editCopy.askRemoval}{' '}
-                <a href={p(`/report?location=${location.id}`)}>{editCopy.askRemovalLink}</a>
-              </p>
-            </fieldset>
+              <details class="af-card af-more" open>
+                <summary>
+                  <span class="t">
+                    <span class="af-h">{t('v.ad.moreDetails')}</span>
+                    <small>{isPrivate ? t('v.ad.moreSummaryPrivate') : isEvent ? t('v.ad.moreSummaryEvent') : t('v.ad.moreSummaryPlace')}</small>
+                  </span>
+                  <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6" /></svg>
+                </summary>
+                <div class="af-body">
+                  {!isPrivate && (
+                    <div class="af-two">
+                      <div class="af-field">
+                        <span class="af-sub">{t('v.ad.season')}</span>
+                        <div class="af-chips">
+                          <label class="af-chip"><input type="checkbox" name="summer" value="1" checked={checked('summer', location.available_summer)} /><span>{copy.summer}</span></label>
+                          <label class="af-chip"><input type="checkbox" name="winter" value="1" checked={checked('winter', location.available_winter)} /><span>{copy.winter}</span></label>
+                        </div>
+                      </div>
+                      <div class="af-field">
+                        <span class="af-sub">{t('v.ad.price')}</span>
+                        <div class="af-chips">
+                          <label class="af-chip"><input class="untickable" type="radio" name="price" value="free" checked={price === 'free'} /><span>{copy.free}</span></label>
+                          <label class="af-chip"><input class="untickable" type="radio" name="price" value="paid" checked={price === 'paid'} /><span>{copy.paid}</span></label>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                  <label class="af-field">
+                    {t('v.ad.moreInfo')}
+                    <textarea class="af-input" name="description" maxlength="2000" placeholder={t('v.ad.moreInfoPh')}>{v('description', location.description)}</textarea>
+                  </label>
+                  {!isEvent && (
+                    <div class="af-field">
+                      <span class="af-sub">{t('v.ad.openingHours')}</span>
+                      <HoursEditor values={editValues} />
+                    </div>
+                  )}
+                  <div class="af-two">
+                    <label class="af-field">
+                      {t('v.ad.website')}
+                      <input class="af-input" name="website" value={v('website', location.website)} maxlength="300" inputmode="url" placeholder="https://" />
+                    </label>
+                    {!isEvent ? (
+                      <label class="af-field">
+                        {t('v.ad.phone')}
+                        <input class="af-input" name="phone" value={v('phone', location.phone)} maxlength="40" inputmode="tel" />
+                      </label>
+                    ) : (
+                      <label class="af-field">
+                        {t('v.ad.email')}
+                        <input class="af-input" name="email" value={v('email', location.email)} maxlength="160" inputmode="email" />
+                      </label>
+                    )}
+                  </div>
+                  {!isEvent && (
+                    <div class="af-two">
+                      <label class="af-field">
+                        {t('v.ad.email')}
+                        <input class="af-input" name="email" value={v('email', location.email)} maxlength="160" inputmode="email" />
+                      </label>
+                    </div>
+                  )}
+                  {isEvent && !isPrivate && (
+                    <div class="af-two">
+                      <label class="af-field">
+                        {t('v.ad.publishOn')}
+                        <input class="af-input" type="date" name="publishDate" value={v('publishDate', dateInput(location.publish_at))} />
+                        <span class="af-small" style="font-weight:400">{t('v.ad.publishHelp')}</span>
+                      </label>
+                    </div>
+                  )}
+                </div>
+              </details>
 
-            {guestInfo?.isHost && (
-            <fieldset class="block">
-              <legend class="mono legend">{t('gst.title')}</legend>
-              <label class="check">
-                <input type="checkbox" name="seeList" value="1" checked={checked('seeList', guestInfo.guestsSeeList)} />
-                <span>{t('gst.showListLabel')}</span>
-              </label>
-              <label class="check">
-                <input type="checkbox" name="canInvite" value="1" checked={checked('canInvite', guestInfo.guestsCanInvite)} />
-                <span>{t('gst.canInviteLabel')}</span>
-              </label>
-              <p class="hint">{t('gst.settingsHint')}</p>
-            </fieldset>
-            )}
+              {!isEvent && (
+                <section class="af-card" style="gap:0">
+                  <label class="af-switch">
+                    <span class="txt">
+                      {t('v.ad.tempClosed')}
+                      <small>{t('v.ad.tempClosedHelp')}</small>
+                    </span>
+                    <input type="checkbox" role="switch" name="closed" value="1" checked={checked('closed', location.temporarily_closed)} />
+                    <span class="af-track" aria-hidden="true"><span class="af-knob" /></span>
+                  </label>
+                  <label class="af-field closed-only" style="margin-top:6px">
+                    {t('v.ad.opensAgain')}
+                    <input class="af-input" type="date" name="closedUntil" value={v('closedUntil', location.closed_until)} style="max-width:260px" />
+                  </label>
+                  <p class="af-small" style="margin-top:12px">
+                    <a class="af-link" style="min-height:0;padding:0" href={p(`/report?location=${location.id}`)}>{t('v.ad.askRemoval')}</a>
+                  </p>
+                </section>
+              )}
 
-            <fieldset class="block">
-              <legend class="mono legend">{editCopy.morePhotos}</legend>
-              <p class="hint">{editCopy.morePhotosHint}</p>
-              <input id="photos" class="file" type="file" name="photos" accept="image/jpeg,image/png,image/webp" multiple />
-              <p class="hint">{copy.photosRule}</p>
-            </fieldset>
-
-            <div class="submit-row">
-              <button id="submit" class="primary submit" type="submit">{editCopy.save}</button>
-              <a class="ghost" href={p(`/location/${location.id}`)}>{editCopy.cancel}</a>
+              {guestInfo?.isHost && (
+                <section class="af-card" style="gap:0">
+                  <label class="af-switch">
+                    <span class="txt">
+                      {t('v.ad.seeOthers')}
+                      <small><span class="on-text">{t('v.ad.seeOthersOn')}</span><span class="off-text">{t('v.ad.seeOthersOff')}</span></small>
+                    </span>
+                    <input type="checkbox" role="switch" name="seeList" value="1" checked={checked('seeList', guestInfo.guestsSeeList)} />
+                    <span class="af-track" aria-hidden="true"><span class="af-knob" /></span>
+                  </label>
+                  <label class="af-switch">
+                    <span class="txt">
+                      {t('v.ad.canInvite')}
+                      <small><span class="on-text">{t('v.ad.canInviteOn')}</span><span class="off-text">{t('v.ad.canInviteOff')}</span></small>
+                    </span>
+                    <input type="checkbox" role="switch" name="canInvite" value="1" checked={checked('canInvite', guestInfo.guestsCanInvite)} />
+                    <span class="af-track" aria-hidden="true"><span class="af-knob" /></span>
+                  </label>
+                </section>
+              )}
             </div>
+
+            <aside class="af-side">
+              <button class="af-btn primary big submit" type="submit">{t('v.ad.save')}</button>
+              <a class="af-link" href={p(`/location/${location.id}`)}>{t('v.ad.cancel')}</a>
+            </aside>
           </form>
         </>
       )
@@ -393,14 +431,34 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
 
   <SiteFooter />
 </Base>
+<DialogScript />
+
+<style>
+  .other-only,
+  .closed-only,
+  .each-day {
+    display: none;
+  }
+  .edit:has(option[data-slug='other']:checked) .other-only,
+  .edit:has(input[name='closed']:checked) .closed-only {
+    display: flex;
+  }
+  .edit:has(input[name='hoursEach']:checked) .each-day {
+    display: block;
+  }
+  .where-fields {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+</style>
 
 <script
   is:inline
   define:vars={{
     text: {
-      finding: editCopy.finding,
-      find: editCopy.findFromAddress,
-      saving: editCopy.saving,
+      saving: t('v.ad.saving'),
+      checking: t('v.ad.checking'),
       errors: {
         'not-found': copy.errNotFound,
         imprecise: copy.errImprecise,
@@ -414,183 +472,64 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
   }}
 >
   (() => {
-    const form = document.querySelector('form.add');
+    const form = document.querySelector('form.edit');
     if (!form) return;
+    const where = form.querySelector('.where');
+    const pinned = where.querySelector('.af-pinned');
+    const fields = where.querySelector('.where-fields');
+    const found = where.querySelector('.af-found');
+    // Both show without a script; with one, the summary until Change is pressed.
+    if (fields.dataset.moved) pinned.hidden = true;
+    else fields.hidden = true;
+    pinned.querySelector('.change').addEventListener('click', () => {
+      pinned.hidden = true;
+      fields.hidden = false;
+      form.querySelector('input[name="address"]').focus();
+    });
 
-    /* ---- Coordinates from the address ---------------------------------- */
-    const button = document.getElementById('find-pin');
-    const result = document.getElementById('find-result');
-    const address = document.getElementById('address');
-    const coords = document.getElementById('coords');
-    if (button && result && address && coords) {
-      button.hidden = false;
-      button.addEventListener('click', async () => {
-        const params = new URLSearchParams({
-          mode: 'address',
-          street: address.value,
-          area: button.getAttribute('data-city') || address.value,
-        });
-        button.disabled = true;
-        button.textContent = text.finding;
-        try {
-          const res = await fetch('/api/geocode?' + params.toString(), { credentials: 'same-origin' });
-          const data = await res.json();
-          result.hidden = false;
-          result.replaceChildren();
-          result.classList.toggle('bad', !data.ok);
-          if (!data.ok) {
-            const message = (text.errors[data.error] || text.errors.failed).replace('{suggestion}', data.suggestion || '');
-            const p = document.createElement('p');
-            p.textContent = message;
-            result.append(p);
-          } else {
-            /* Filled in rather than saved: the person still decides. */
-            coords.value = data.pin.lat.toFixed(5) + ', ' + data.pin.lng.toFixed(5);
-            const p = document.createElement('p');
-            p.textContent = [data.pin.street, data.pin.area].filter(Boolean).join(', ');
-            result.append(p);
-          }
-        } catch {
-          result.hidden = false;
-          result.textContent = text.errors.failed;
-        } finally {
-          button.disabled = false;
-          button.textContent = text.find;
+    /* Coordinates from the address: filled in, not saved — the person decides. */
+    const find = where.querySelector('.find-pin');
+    find.addEventListener('click', async () => {
+      const address = form.querySelector('input[name="address"]').value;
+      const params = new URLSearchParams({ mode: 'address', street: address, area: find.dataset.city || address });
+      const label = find.textContent;
+      find.disabled = true;
+      find.textContent = text.checking;
+      found.replaceChildren();
+      try {
+        const data = await (await fetch('/api/geocode?' + params.toString(), { credentials: 'same-origin' })).json();
+        found.hidden = false;
+        found.classList.toggle('bad', !data.ok);
+        const line = document.createElement('span');
+        if (!data.ok) {
+          line.className = 'af-small';
+          line.textContent = (text.errors[data.error] || text.errors.failed).replace('{suggestion}', data.suggestion || '');
+        } else {
+          form.querySelector('input[name="lat"]').value = data.pin.lat.toFixed(5);
+          form.querySelector('input[name="lng"]').value = data.pin.lng.toFixed(5);
+          line.className = 'w';
+          line.textContent = [data.pin.street, data.kommun].filter(Boolean).join(', ');
         }
-      });
-    }
+        found.append(line);
+      } catch {
+        found.hidden = false;
+        found.textContent = text.errors.failed;
+      } finally {
+        find.disabled = false;
+        find.textContent = label;
+      }
+    });
 
-    /* ---- Free / Paid can be un-ticked, like the app's buttons ---------- */
     for (const radio of form.querySelectorAll('input.untickable')) {
-      radio.addEventListener('mousedown', () => {
-        radio.dataset.was = radio.checked ? '1' : '';
-      });
+      radio.addEventListener('mousedown', () => (radio.dataset.was = radio.checked ? '1' : ''));
       radio.addEventListener('click', () => {
         if (radio.dataset.was === '1') radio.checked = false;
       });
     }
-
-    /* ---- Photos, shrunk before upload --------------------------------- */
-    const photos = document.getElementById('photos');
-    const MAX_SIDE = 1600;
-    const shrink = async (file) => {
-      try {
-        const bitmap = await createImageBitmap(file);
-        const scale = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height));
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.round(bitmap.width * scale);
-        canvas.height = Math.round(bitmap.height * scale);
-        canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-        const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.82));
-        if (!blob) return file;
-        return new File([blob], file.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' });
-      } catch {
-        return file;
-      }
-    };
-    photos?.addEventListener('change', async () => {
-      if (!photos.files || !photos.files.length || typeof DataTransfer === 'undefined') return;
-      const shrunk = await Promise.all([...photos.files].map(shrink));
-      const transfer = new DataTransfer();
-      shrunk.forEach((f) => transfer.items.add(f));
-      photos.files = transfer.files;
-    });
-
-    /* ---- One save, not two -------------------------------------------- */
     form.addEventListener('submit', () => {
-      const submit = document.getElementById('submit');
-      submit.disabled = true;
-      submit.textContent = text.saving;
+      const button = form.querySelector('.submit');
+      button.disabled = true;
+      button.textContent = text.saving;
     });
   })();
 </script>
-
-<style>
-  main { padding-block: 48px 72px; max-width: 760px; }
-  .head { display: flex; flex-direction: column; gap: 10px; margin-bottom: 28px; }
-  .where { font-size: 11px; letter-spacing: 0.14em; color: var(--text-55); }
-  .where a { color: inherit; }
-  h1 { font-size: clamp(28px, 4vw, 40px); line-height: 1.1; letter-spacing: -0.03em; }
-  .lead { margin: 0; font-size: 16px; line-height: 1.6; color: var(--text-70); max-width: 58ch; }
-  .kind-note { margin: 0; font-size: 14px; padding: 10px 14px; border-radius: 8px; border: 1px solid var(--hairline); color: var(--text-70); max-width: 58ch; }
-  .kind-note.private { border-color: #4c8fe8; background: rgba(76, 143, 232, 0.1); color: var(--text); }
-
-  .notice { border: 1px solid var(--hairline); border-radius: 13px; padding: 28px; display: flex; flex-direction: column; gap: 14px; align-items: flex-start; }
-  .notice h1 { font-size: 26px; }
-  .notice p { margin: 0; color: var(--text-70); line-height: 1.6; max-width: 58ch; }
-
-  .primary { background: var(--accent-fill, var(--accent)); color: var(--page); border: 0; border-radius: 8px; padding: 12px 20px; font-weight: 600; font-size: 15px; cursor: pointer; }
-  .primary:hover { color: var(--page); filter: brightness(1.06); }
-  .ghost { border: 1px solid var(--border); border-radius: 8px; padding: 11px 18px; font-weight: 500; font-size: 14px; color: var(--text); background: none; cursor: pointer; }
-  .ghost:hover { color: var(--accent); border-color: var(--accent); }
-
-  .add { display: flex; flex-direction: column; gap: 26px; }
-  .block { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 12px; }
-  .legend { font-size: 10px; letter-spacing: 0.16em; color: var(--text-55); padding: 0; }
-  .field { display: flex; flex-direction: column; gap: 6px; }
-  .label { font-size: 14px; color: var(--text-70); }
-  .hint { margin: 0; font-size: 13px; line-height: 1.5; color: var(--text-55); }
-
-  .add :where(input[type='text'], input:not([type]), input[type='date'], input[type='time'], select, textarea) {
-    width: 100%;
-    padding: 11px 13px;
-    border: 1px solid var(--hairline);
-    border-radius: 9px;
-    background: var(--surface);
-    color: var(--text);
-    font: inherit;
-    font-size: 15px;
-  }
-  textarea { resize: vertical; }
-
-  .file { font-size: 14px; }
-
-  .pills { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-  .pill { position: relative; cursor: pointer; }
-  .pill input { position: absolute; opacity: 0; pointer-events: none; }
-  .pill span { display: inline-block; border: 1px solid var(--border); border-radius: 999px; padding: 7px 15px; font-size: 14px; color: var(--text); }
-  .pill input:checked + span { background: #14747a; border-color: #14747a; color: #fff; font-weight: 600; }
-  .pill input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .divider { width: 1px; align-self: stretch; background: var(--border); margin-inline: 4px; }
-
-  .check { display: flex; align-items: center; gap: 9px; font-size: 14.5px; cursor: pointer; }
-  .check input { width: 18px; height: 18px; accent-color: #14747a; }
-
-  .hours { display: flex; flex-direction: column; gap: 8px; }
-  /* A time field needs about 130px; stretched to fill the form it read as a text box. */
-  .hours-row { display: grid; grid-template-columns: 96px minmax(0, 140px) 12px minmax(0, 140px); align-items: center; gap: 8px; }
-  .hours-row input { padding: 9px 10px; }
-  .day { font-size: 14px; color: var(--text-70); }
-  .dash { text-align: center; color: var(--text-42); }
-  /* Times are stated for the whole week, so a day left empty is "not stated". */
-  .add:has(input[name='open247']:checked) .hours { opacity: 0.4; pointer-events: none; }
-  .add:has(input[name='hoursNa']:checked) .hours,
-  .add:has(input[name='hoursNa']:checked) .check:has(input[name='open247']) { opacity: 0.4; pointer-events: none; }
-
-  .dates { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
-
-  .closed-only { display: none; }
-  .add:has(input[name='closed']:checked) .closed-only { display: flex; }
-
-  .other-only { display: none; }
-  .add:has(option[data-slug='other']:checked) .other-only { display: flex; }
-
-  .check-button { align-self: flex-start; }
-  .result { border: 1px solid var(--hairline); border-left: 3px solid #14747a; border-radius: 8px; padding: 12px 14px; }
-  .result[hidden] { display: none; }
-  .result.bad { border-left-color: var(--danger, #c0392b); }
-  .result :global(p) { margin: 0; font-size: 14px; line-height: 1.5; }
-
-  .form-error { border: 1px solid var(--danger, #c0392b); border-left-width: 3px; border-radius: 9px; padding: 12px 14px; }
-  .form-error p { margin: 0; font-size: 14.5px; line-height: 1.5; }
-  .form-error .small { font-size: 13px; color: var(--text-55); margin-top: 6px; }
-
-  .submit-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding-top: 6px; }
-  .submit { padding: 14px 26px; font-size: 16px; }
-  .submit:disabled { opacity: 0.6; cursor: default; }
-  .submit-row .ghost { text-decoration: none; }
-
-  @media (max-width: 560px) {
-    .hours-row { grid-template-columns: 74px minmax(0, 140px) 10px minmax(0, 140px); }
-  }
-</style>

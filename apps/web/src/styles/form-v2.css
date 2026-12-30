@@ -1,0 +1,830 @@
+/*
+ * Add and edit (2027 design, website mockup: Add, AddPlace, AddPlaceCheck,
+ * AddPlaceDup, AddEvent, AddPrivate, EditPlace). Global because the add and
+ * edit pages share it; everything is under .af so nothing else picks it up.
+ * Colours are the mockup's dark/light pairs, as in v2.css.
+ */
+:root {
+  --af-place: #14747a;
+  --af-place-bg: #dcf0ef;
+  --af-event: #8f5a0c;
+  --af-event-bg: #fff3da;
+  --af-event-line: #b98630;
+  --af-private: #69316b;
+  --af-private-bg: #f6e9f7;
+  --af-private-line: #8c528e;
+  --af-missing: #8f5a0c;
+  --af-btn2: #e6e6eb;
+  --af-off: #e9e9ee;
+  --af-off-text: #5b5e66;
+  --af-seg: #e9e9ee;
+  --af-seg-on: #ffffff;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) {
+    --af-place: #3db5ae;
+    --af-place-bg: #12292b;
+    --af-event: #e8a93c;
+    --af-event-bg: #2a2110;
+    --af-private: #d9a0db;
+    --af-private-bg: #2b1a2d;
+    --af-missing: #f0bc5e;
+    --af-btn2: #2e2e36;
+    --af-off: #26262d;
+    --af-off-text: #a9abb2;
+    --af-seg: #1c1c22;
+    --af-seg-on: #33333c;
+  }
+}
+:root[data-theme='dark'] {
+  --af-place: #3db5ae;
+  --af-place-bg: #12292b;
+  --af-event: #e8a93c;
+  --af-event-bg: #2a2110;
+  --af-private: #d9a0db;
+  --af-private-bg: #2b1a2d;
+  --af-missing: #f0bc5e;
+  --af-btn2: #2e2e36;
+  --af-off: #26262d;
+  --af-off-text: #a9abb2;
+  --af-seg: #1c1c22;
+  --af-seg-on: #33333c;
+}
+
+.af {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 1440px;
+  margin: 0 auto;
+  padding: 40px 64px 100px;
+}
+.af *,
+.af *::before,
+.af *::after {
+  box-sizing: border-box;
+}
+.af-crumbs {
+  margin: 0 0 24px;
+  font-size: 14px;
+  color: var(--v-muted);
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.v .af-crumbs a {
+  color: var(--v-muted);
+  text-decoration: none;
+}
+.af-crumbs span[aria-current] {
+  color: var(--v-text);
+  font-weight: 500;
+}
+.af-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 760px) 300px;
+  gap: 32px;
+  align-items: start;
+}
+.af-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.af h1 {
+  margin: 0;
+  font-size: 32px;
+  line-height: 39px;
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+.af-lead {
+  margin: -4px 0 0;
+  font-size: 16px;
+  line-height: 23px;
+  color: var(--v-muted);
+}
+.af-kind {
+  margin: -4px 0 0;
+  padding: 14px 16px;
+  border: 1px solid var(--af-place);
+  border-radius: 13px;
+  background: var(--af-place-bg);
+  font-size: 16px;
+  line-height: 22px;
+}
+.af.event h1 { color: var(--af-event); }
+.af.event .af-kind { border-color: var(--af-event-line); background: var(--af-event-bg); }
+.af.private h1 { color: var(--af-private); }
+.af.private .af-kind { border-color: var(--af-private-line); background: var(--af-private-bg); }
+.af.place h1 { color: var(--af-place); }
+
+/* ---- cards and fields ---- */
+.af-card {
+  padding: 20px;
+  border-radius: 18px;
+  background: var(--v-field);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+.af-card h2,
+.af-card .af-h {
+  margin: 0;
+  font-size: 18px;
+  line-height: 25px;
+  font-weight: 700;
+}
+.af-help {
+  margin: 0;
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--v-muted);
+}
+.af-small {
+  margin: 0;
+  font-size: 14px;
+  line-height: 21px;
+  color: var(--v-muted);
+}
+.af-field {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 14px;
+  line-height: 19px;
+  font-weight: 600;
+}
+.af-sub {
+  font-size: 14px;
+  line-height: 19px;
+  font-weight: 600;
+  color: var(--v-muted);
+}
+.af-input {
+  width: 100%;
+  height: 50px;
+  padding: 0 14px;
+  border: 1px solid var(--v-line2);
+  border-radius: 13px;
+  background: var(--v-panel);
+  color: var(--v-text);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 400;
+}
+textarea.af-input {
+  height: 104px;
+  padding: 12px 14px;
+  line-height: 23px;
+  resize: vertical;
+}
+select.af-input {
+  appearance: none;
+  padding-right: 40px;
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: calc(100% - 22px) 22px, calc(100% - 16px) 22px;
+  background-size: 6px 6px;
+  background-repeat: no-repeat;
+}
+.af-input:focus {
+  outline: none;
+  border-color: var(--v-teal);
+}
+.af-two {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.af-when {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+.af-dt {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: 8px;
+}
+
+/* ---- buttons ---- */
+.af-btn {
+  height: 44px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--af-btn2);
+  color: var(--v-text);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  text-decoration: none;
+}
+.v .af-btn { color: var(--v-text); }
+.af-btn.primary,
+.v .af-btn.primary {
+  background: #14747a;
+  color: #ffffff;
+}
+.af-btn.outline {
+  height: 48px;
+  border: 1px solid var(--v-line2);
+  background: transparent;
+}
+.af-btn.big {
+  width: 100%;
+  height: 48px;
+}
+.af-btn:disabled,
+.v .af-btn.primary:disabled {
+  background: var(--af-off);
+  color: var(--af-off-text);
+  cursor: default;
+}
+.af-link,
+.v .af-link {
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: var(--v-teal);
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+.af-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+/* ---- "Add it as" ---- */
+.af-as {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.af-as label {
+  position: relative;
+  min-height: 52px;
+  padding: 8px 14px;
+  border: 1px solid var(--v-line2);
+  border-radius: 13px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  font-size: 16px;
+  cursor: pointer;
+}
+.af-as input {
+  position: absolute;
+  opacity: 0;
+}
+.af-as .dot {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 10px;
+  border: 2px solid var(--v-line2);
+}
+.af-as label:has(input:checked) {
+  border-color: var(--v-teal);
+}
+.af-as input:checked + .dot {
+  border: 6px solid var(--v-teal);
+}
+.af-as label:has(input:focus-visible) {
+  outline: 2px solid var(--v-teal);
+  outline-offset: 2px;
+}
+
+/* ---- photos ---- */
+.af-photohead {
+  display: flex;
+  justify-content: space-between;
+  font-size: 14px;
+  font-weight: 600;
+}
+.af-photohead .count {
+  font-weight: 400;
+  color: var(--v-muted);
+}
+.af-photos {
+  display: flex;
+  gap: 10px;
+}
+.af-thumb {
+  position: relative;
+  flex: none;
+  width: 150px;
+  height: 112px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--v-panel);
+}
+.af-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.af-thumb button,
+.af-thumb label {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 13px;
+  background: rgba(11, 9, 14, 0.75);
+  color: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.af-thumb input {
+  position: absolute;
+  opacity: 0;
+}
+.af-thumb:has(input:checked) img {
+  opacity: 0.25;
+}
+.af-drop {
+  position: relative;
+  flex: 1;
+  min-height: 112px;
+  padding: 18px;
+  border: 1px dashed var(--v-muted);
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  text-align: center;
+  font-size: 15px;
+  cursor: pointer;
+}
+.af-drop strong {
+  font-weight: 600;
+}
+.af-drop span {
+  color: var(--v-muted);
+}
+.af-drop input[type='file'] {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.af-drop.over {
+  border-color: var(--v-teal);
+  background: var(--af-place-bg);
+}
+.af-drop.full {
+  display: none;
+}
+
+/* ---- toggles: season/price chips, yes/no, switches ---- */
+.af-chips {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.af-chip {
+  position: relative;
+}
+.af-chip input {
+  position: absolute;
+  opacity: 0;
+}
+.af-chip span {
+  height: 44px;
+  border: 1px solid var(--v-line2);
+  border-radius: 12px;
+  background: var(--v-panel);
+  font-size: 15px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.af-chip input:checked + span {
+  border-color: #14747a;
+  background: #14747a;
+  color: #ffffff;
+}
+.af-chip input:focus-visible + span {
+  outline: 2px solid var(--v-teal);
+  outline-offset: 2px;
+}
+.af-q {
+  min-height: 58px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  font-size: 16px;
+  font-weight: 500;
+}
+.af-q > span:first-child {
+  flex: 1 1 260px;
+}
+.af-seg {
+  flex: none;
+  width: 170px;
+  padding: 4px;
+  border-radius: 16px;
+  background: var(--af-seg);
+  display: flex;
+  gap: 4px;
+}
+.af-seg label {
+  position: relative;
+  flex: 1;
+}
+.af-seg input {
+  position: absolute;
+  opacity: 0;
+}
+.af-seg span {
+  height: 40px;
+  border-radius: 12px;
+  font-size: 15px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  color: var(--v-muted);
+}
+.af-seg input:checked + span {
+  background: var(--af-seg-on);
+  color: var(--v-text);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+}
+.af-seg input:focus-visible + span {
+  outline: 2px solid var(--v-teal);
+}
+.af-switch {
+  position: relative;
+  min-height: 58px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  cursor: pointer;
+}
+.af-switch + .af-switch {
+  border-top: 1px solid var(--v-line3);
+}
+.af-switch .txt {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 16px;
+  font-weight: 500;
+}
+.af-switch .txt small {
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--v-muted);
+}
+.af-switch input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+.af-track {
+  flex: none;
+  position: relative;
+  width: 50px;
+  height: 30px;
+  border-radius: 15px;
+  background: var(--v-line2);
+}
+.af-knob {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 24px;
+  height: 24px;
+  border-radius: 12px;
+  background: #ffffff;
+}
+.af-switch input:checked + .af-track {
+  background: #14747a;
+}
+.af-switch input:checked + .af-track .af-knob {
+  left: 23px;
+}
+.af-switch input:focus-visible + .af-track {
+  outline: 2px solid var(--v-teal);
+  outline-offset: 2px;
+}
+/* The "On"/"Off" line under a switch follows it. */
+.af-switch .on-text { display: none; }
+.af-switch:has(input:checked) .on-text { display: inline; }
+.af-switch:has(input:checked) .off-text { display: none; }
+
+/* ---- opening hours ---- */
+.af-days {
+  display: flex;
+  flex-direction: column;
+}
+.af-day {
+  min-height: 56px;
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr) 50px;
+  align-items: center;
+  gap: 12px;
+  border-top: 1px solid var(--v-line3);
+}
+.af-day .name {
+  font-size: 15px;
+  font-weight: 500;
+}
+.af-day .times {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.af-day .times input {
+  width: 100%;
+  max-width: 120px;
+  height: 44px;
+  padding: 0 8px;
+  border: 1px solid var(--v-line2);
+  border-radius: 11px;
+  background: var(--v-panel);
+  color: var(--v-text);
+  font: inherit;
+  font-size: 15px;
+  text-align: center;
+}
+.af-day .closedtxt {
+  display: none;
+  color: var(--v-muted);
+  font-size: 15px;
+}
+.af-day:has(.open:not(:checked)) .times { display: none; }
+.af-day:has(.open:not(:checked)) .closedtxt { display: block; }
+.af-day .af-switch { min-height: 0; justify-content: flex-end; }
+.af-hours:has(input[name='open247']:checked) .af-days,
+.af-hours:has(input[name='open247']:checked) .copy-monday { display: none; }
+
+/* ---- "Add more details" ---- */
+.af-more > summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  cursor: pointer;
+}
+.af-more > summary::-webkit-details-marker { display: none; }
+.af-more > summary .t {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.af-more > summary .t small {
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--v-muted);
+}
+.af-more > summary svg {
+  flex: none;
+  transition: transform 0.15s;
+}
+.af-more[open] > summary svg {
+  transform: rotate(180deg);
+}
+.af-more .af-body {
+  margin-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+/* ---- the check boxes under "Where is it?" ---- */
+.af-found {
+  padding: 16px;
+  border: 1px solid var(--af-place);
+  border-radius: 13px;
+  background: var(--af-place-bg);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.af-found .k {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--af-place);
+}
+.af-found .w {
+  font-size: 18px;
+  line-height: 25px;
+  font-weight: 700;
+}
+.af-found.bad {
+  border-color: var(--v-red);
+  background: transparent;
+}
+.af-dup {
+  padding: 16px;
+  border: 1px solid var(--af-event-line);
+  border-radius: 13px;
+  background: var(--af-event-bg);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.af-dup .k {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--af-event);
+}
+.af-dup .item {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.af-dup .item img,
+.af-dup .item .ph {
+  width: 64px;
+  height: 64px;
+  border-radius: 10px;
+  object-fit: cover;
+  background: var(--v-panel);
+  flex: none;
+}
+.af-dup .item strong {
+  display: block;
+  font-size: 16px;
+}
+.af-dup .item small {
+  font-size: 14px;
+  color: var(--v-muted);
+}
+.af-pinned {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.af-pinned .ic {
+  color: var(--v-teal);
+  flex: none;
+}
+.af-pinned .t {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.af-pinned .t strong {
+  font-size: 16px;
+}
+.af-pinned .t small {
+  font-size: 14px;
+  color: var(--v-muted);
+}
+.where-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.af [hidden] {
+  display: none !important;
+}
+
+/* ---- the side card ---- */
+.af-side {
+  position: sticky;
+  top: 96px;
+  padding: 20px;
+  border-radius: 18px;
+  background: var(--v-field);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.af-missing {
+  margin: 0;
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--af-missing);
+}
+.af-side .af-link {
+  justify-content: center;
+}
+.v .af-side .rules {
+  margin-top: 6px;
+  text-align: center;
+  font-size: 14px;
+  color: var(--v-muted);
+  text-decoration: underline;
+}
+.af-error {
+  padding: 14px 16px;
+  border: 1px solid var(--v-red);
+  border-radius: 13px;
+  font-size: 15px;
+  line-height: 22px;
+}
+.af-error p { margin: 0; }
+
+/* ---- the chooser (mockup: Add) ---- */
+.af-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 30px;
+}
+.v .af-choice {
+  padding: 22px 24px 26px;
+  border: 1px solid var(--af-place);
+  border-radius: 18px;
+  background: var(--af-place-bg);
+  color: var(--v-text);
+  text-decoration: none;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.af-choice .top {
+  display: flex;
+  justify-content: space-between;
+  color: var(--af-place);
+}
+.af-choice strong {
+  font-size: 22px;
+  line-height: 28px;
+  color: var(--af-place);
+}
+.af-choice p {
+  margin: 0;
+  font-size: 16px;
+  line-height: 24px;
+}
+.v .af-choice.event { border-color: var(--af-event-line); background: var(--af-event-bg); }
+.af-choice.event .top,
+.af-choice.event strong { color: var(--af-event); }
+.v .af-choice.private { border-color: var(--af-private-line); background: var(--af-private-bg); }
+.af-choice.private .top,
+.af-choice.private strong { color: var(--af-private); }
+.af-note {
+  margin-top: 28px;
+  padding: 20px;
+  border-radius: 18px;
+  background: var(--v-field);
+}
+.af-note strong {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 16px;
+}
+.af-note p {
+  margin: 0;
+  font-size: 15px;
+  color: var(--v-muted);
+}
+.v .af-note a {
+  color: var(--v-teal);
+  text-decoration: underline;
+}
+
+@media (max-width: 1000px) {
+  .af { padding: 28px 20px 72px; }
+  .af-grid { grid-template-columns: minmax(0, 1fr); }
+  .af-side { position: static; }
+  .af-cards { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 560px) {
+  .af-two,
+  .af-when { grid-template-columns: minmax(0, 1fr); }
+  .af-as { grid-template-columns: minmax(0, 1fr); }
+  .af-photos { flex-wrap: wrap; }
+  .af-thumb { width: calc(50% - 5px); }
+  .af-drop { flex-basis: 100%; }
+  .af-day { grid-template-columns: 86px minmax(0, 1fr) 50px; }
+}

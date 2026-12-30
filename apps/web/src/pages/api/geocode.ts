@@ -1,4 +1,4 @@
-import { fetchNearbyLocationsBrief } from '@locastar/shared';
+import { fetchNearbyLocationsBrief, mediaUrl, previewPlaceTown, thumbnailUrl } from '@locastar/shared';
 import type { APIRoute } from 'astro';
 
 import { currentUser } from '../../lib/auth';
@@ -37,6 +37,7 @@ export const GET: APIRoute = async ({ request, cookies, url }) => {
   const area = url.searchParams.get('area')?.trim() ?? '';
   const coords = url.searchParams.get('coords')?.trim() ?? '';
   const category = url.searchParams.get('category')?.trim() || null;
+  const name = url.searchParams.get('name')?.trim() || null;
 
   if (mode === 'address' ? !street || !area : !coords) return json({ ok: false, error: 'empty' }, 400);
 
@@ -44,6 +45,10 @@ export const GET: APIRoute = async ({ request, cookies, url }) => {
   if (!lookup.ok) return json(lookup);
 
   const { pin } = lookup;
+  const address = [pin.street, pin.area].filter(Boolean).join(', ') || null;
+  // The municipality, and the town the database will save (0234/0236), so
+  // the box can say "141 32 Huddinge · Huddinge kommun" before anything is sent.
+  const previewing = previewPlaceTown(supabase, { lat: pin.lat, lng: pin.lng, city: pin.city, name, address }).catch(() => null);
   const nearby = category
     ? await fetchNearbyLocationsBrief(supabase, {
         lat: pin.lat,
@@ -54,9 +59,19 @@ export const GET: APIRoute = async ({ request, cookies, url }) => {
       }).catch(() => [])
     : [];
 
+  const preview = await previewing;
   return json({
     ok: true,
     pin,
-    nearby: nearby.map((place) => ({ id: place.id, name: place.name, distance: Math.round(place.distance_m) })),
+    kommun: preview?.kommunName ?? null,
+    town: preview?.town ?? pin.city,
+    nearby: nearby.map((place) => ({
+      id: place.id,
+      name: place.name,
+      distance: Math.round(place.distance_m),
+      category: place.category_label,
+      address: place.address,
+      photo: place.cover_photo_path ? thumbnailUrl(mediaUrl(supabase, place.cover_photo_path)) : null,
+    })),
   });
 };

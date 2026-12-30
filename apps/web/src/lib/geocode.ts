@@ -52,6 +52,8 @@ export interface PinResult {
   city: string | null;
   /** In English, as every existing row has it: "Sweden". */
   country: string | null;
+  /** Typed coordinates only: metres from the spot to the address named (2027 form). */
+  addressDistanceM?: number | null;
 }
 
 export type LookupError = 'not-found' | 'imprecise' | 'bad-coords' | 'outside' | 'swapped' | 'failed';
@@ -248,7 +250,14 @@ export async function lookupCoordinates(text: string): Promise<Lookup> {
     const place = await ask<NominatimPlace & { error?: string }>(url);
     // The pin is what they typed, whatever the address says; the lookup only
     // names the street around it. A spot in the forest may have no street.
-    return { ok: true, pin: toPin(coords.lat, coords.lng, place?.error ? undefined : place?.address) };
+    const pin = toPin(coords.lat, coords.lng, place?.error ? undefined : place?.address);
+    if (!place?.error && place?.lat && place?.lon) {
+      const rad = Math.PI / 180;
+      const dx = (Number(place.lon) - coords.lng) * rad * Math.cos(coords.lat * rad);
+      const dy = (Number(place.lat) - coords.lat) * rad;
+      pin.addressDistanceM = Math.round(Math.hypot(dx, dy) * 6_371_000);
+    }
+    return { ok: true, pin };
   } catch (error) {
     console.error('Reverse lookup failed', error);
     // Still a usable pin — only the street name is missing.
