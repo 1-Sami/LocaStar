@@ -251,3 +251,31 @@ export function formatNumber(n: number, lang: string, digits?: number): string {
 export function formatKm(metres: number, lang: string): string {
   return `${metres < 10_000 ? formatNumber(metres / 1000, lang, 1) : formatNumber(Math.round(metres / 1000), lang)} km`;
 }
+
+/*
+ * A Swedish phone number written the Swedish way: +46853530500 becomes
+ * 08-535 305 00, +46701234567 becomes 070-123 45 67 (owner, 2026-12-30). The
+ * area code is 2 digits for Stockholm (08), 3 for mobiles and the big towns'
+ * codes below, 4 for the rest; the number after it in groups of two or three.
+ * Anything that is not a Swedish number is shown as it was typed. Only how it
+ * reads changes — the tel: link keeps the international form.
+ */
+const THREE_DIGIT_AREAS = new Set(['011', '013', '016', '018', '019', '021', '023', '026', '031', '033', '035', '036', '040', '042', '044', '046', '054', '060', '063', '090']);
+export function swedishPhone(raw: string): string {
+  let digits = raw.replace(/[^\d+]/g, '');
+  if (digits.startsWith('+46')) digits = '0' + digits.slice(3);
+  else if (digits.startsWith('0046')) digits = '0' + digits.slice(4);
+  if (!/^0\d{6,9}$/.test(digits)) return raw.trim();
+  const areaLength = digits.startsWith('08') ? 2 : digits.startsWith('07') || THREE_DIGIT_AREAS.has(digits.slice(0, 3)) ? 3 : 4;
+  const area = digits.slice(0, areaLength);
+  const rest = digits.slice(areaLength);
+  const groups =
+    rest.length === 5 ? [3, 2] : rest.length === 6 ? [2, 2, 2] : rest.length === 7 ? [3, 2, 2] : rest.length === 8 ? [3, 3, 2] : [rest.length];
+  const parts: string[] = [];
+  let at = 0;
+  for (const g of groups) {
+    parts.push(rest.slice(at, at + g));
+    at += g;
+  }
+  return `${area}-${parts.join(' ')}`;
+}

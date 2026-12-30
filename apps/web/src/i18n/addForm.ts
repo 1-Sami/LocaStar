@@ -254,7 +254,7 @@ export const ADD_FORM: Record<'en' | 'sv', AddFormCopy> = {
     pinnedAt: 'Nålen hamnar här:',
     pinnedAtCoords: 'Vid koordinaterna, nära:',
     nearbyTitle: 'Redan på kartan i närheten',
-    nearbyBody: 'Om någon av dem är samma plats, öppna den och skriv ett omdöme i stället — då hamnar alla omdömen på ett ställe.',
+    nearbyBody: 'Om någon av dem är samma plats, öppna den och skriv en recension i stället — då hamnar alla recensioner på ett ställe.',
     metresAway: '{m} m bort',
     errNotFound: 'Vi hittade inte adressen. Kontrollera gatunamn och postnummer — eller använd koordinater för en exakt plats.',
     errImprecise: 'Vi hittade orten men inte gatan. Kontrollera stavningen — eller använd koordinater.',

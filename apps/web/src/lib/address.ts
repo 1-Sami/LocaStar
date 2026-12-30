@@ -28,5 +28,18 @@ export function streetAndTown(address: string | null | undefined, city: string |
       }
       return !same(part, town);
     });
-  return { street: parts.join(', ') || null, town: town ?? foundTown };
+  return { street: parts.join(', ') || null, town: townCase(town ?? foundTown) };
+}
+
+/*
+ * Some imported towns are stored in capitals ("SKÄRHOLMEN"). Shown as a name
+ * is written — Skärholmen, Upplands-Bro, Lilla Edet — until the town-name
+ * clean-up fixes the data itself (owner, 2026-12-30). A name that already has
+ * small letters is left exactly as it is.
+ */
+export function townCase(town: string | null | undefined): string | null {
+  const t = town?.trim();
+  if (!t) return null;
+  if (t !== t.toLocaleUpperCase('sv') || !/\p{L}{2}/u.test(t)) return t;
+  return t.toLocaleLowerCase('sv').replace(/(^|[\s-])(\p{L})/gu, (m, sep, ch) => sep + ch.toLocaleUpperCase('sv'));
 }

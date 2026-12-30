@@ -17,6 +17,7 @@ import SiteFooter from '../../components/SiteFooter.astro';
 import SiteHeader from '../../components/SiteHeader.astro';
 import Base from '../../layouts/Base.astro';
 import { useTranslations, localePath } from '../../i18n/ui';
+import { townCase } from '../../lib/address';
 import { categoryColor, coverStyle, formatNumber, ratingLabel } from '../../lib/format';
 import { anonClient } from '../../lib/supabase';
 import { sharedAllCategories, sharedCategoryBySlug, sharedCategoryCityCounts, sharedCategoryCounts, sharedTownlessKommun } from '../../lib/sharedData';
@@ -363,7 +364,7 @@ const pagesNow = near ? (nearRows.length === PAGE_SIZE ? page + 1 : page) : page
     <div class="chips">
       <a href={allHref} aria-current={!city ? 'true' : undefined}>{t('v.cat.all', { n: formatNumber(total, lang) })}</a>
       {topCities.map((row) => (
-        <a href={chipHref(row.city, row.count)} aria-current={city === row.city ? 'true' : undefined}>{row.city} {formatNumber(row.count, lang)}</a>
+        <a href={chipHref(row.city, row.count)} aria-current={city === row.city ? 'true' : undefined}>{townCase(row.city)} {formatNumber(row.count, lang)}</a>
       ))}
       {
         remainingCities > 0 && (
@@ -371,7 +372,7 @@ const pagesNow = near ? (nearRows.length === PAGE_SIZE ? page + 1 : page) : page
             <summary>{t('v.home.plusMore', { n: formatNumber(remainingCities, lang) })}</summary>
             <div class="morelist">
               {cityCounts.slice(topCities.length).map((row) => (
-                <a href={chipHref(row.city, row.count)}>{row.city} {formatNumber(row.count, lang)}</a>
+                <a href={chipHref(row.city, row.count)}>{townCase(row.city)} {formatNumber(row.count, lang)}</a>
               ))}
             </div>
           </details>
@@ -427,7 +428,7 @@ const pagesNow = near ? (nearRows.length === PAGE_SIZE ? page + 1 : page) : page
         <section class="towns">
           <h2>{t('v.cat.townsHeading', { name: catName })}</h2>
           <div class="townlinks">
-            {townList.map((row) => <a href={townHref(row.city)}>{row.city}</a>)}
+            {townList.map((row) => <a href={townHref(row.city)}>{townCase(row.city)}</a>)}
           </div>
         </section>
       )

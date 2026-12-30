@@ -213,7 +213,7 @@ export const FEATURE_DETAIL: Record<'en' | 'sv', FeatureDetail> = {
       },
       {
         title: 'Allt om en plats',
-        body: 'Foton, betyg och omdömen, adress, avstånd, gratis eller avgift, öppettider, webbplats och telefon när de är kända — och ett tryck för vägbeskrivning i din egen kartapp.',
+        body: 'Foton, betyg och recensioner, adress, avstånd, gratis eller avgift, öppettider, webbplats och telefon när de är kända — och ett tryck för vägbeskrivning i din egen kartapp.',
         where: 'both',
       },
     ],
@@ -252,7 +252,7 @@ export const FEATURE_DETAIL: Record<'en' | 'sv', FeatureDetail> = {
       },
       {
         title: 'Det städar efter sig',
-        body: 'När ett evenemang är slut lämnar det kartan av sig självt, tillsammans med omdömena och fotona som lagts på det. Bara du ser dina egna.',
+        body: 'När ett evenemang är slut lämnar det kartan av sig självt, tillsammans med recensionerna och fotona som lagts på det. Bara du ser dina egna.',
         where: 'app',
       },
     ],
@@ -273,7 +273,7 @@ export const FEATURE_DETAIL: Record<'en' | 'sv', FeatureDetail> = {
         where: 'app',
       },
       {
-        title: 'Sätt omdöme på det du varit på',
+        title: 'Recensera det du varit på',
         body: 'Ett till fem stjärnor, med rubrik, några ord och egna foton om du vill. Ändra eller ta bort ditt när du vill.',
         where: 'app',
       },
@@ -309,7 +309,7 @@ export const FEATURE_DETAIL: Record<'en' | 'sv', FeatureDetail> = {
         },
         {
           title: 'Din aktivitet på ett ögonkast',
-          body: 'Favoriter, bokmärken, delat, omdömen, tillagda platser, listor och evenemang — räknade på din profil, listade under.',
+          body: 'Favoriter, bokmärken, delat, recensioner, tillagda platser, listor och evenemang — räknade på din profil, listade under.',
           where: 'both',
         },
         {
@@ -324,7 +324,7 @@ export const FEATURE_DETAIL: Record<'en' | 'sv', FeatureDetail> = {
       lead: 'Vem som helst kan lägga till på kartan, så vem som helst kan flagga det som inte hör hemma.',
       items: [
         {
-          title: 'Rapportera en plats, ett omdöme eller ett foto',
+          title: 'Rapportera en plats, en recension eller ett foto',
           body: 'Välj en anledning — spam, olämpligt, finns inte, felaktig information, dubblett — och lägg till annat vi bör veta. En moderator läser varenda en.',
           where: 'both',
         },
@@ -335,7 +335,7 @@ export const FEATURE_DETAIL: Record<'en' | 'sv', FeatureDetail> = {
         },
         {
           title: 'Blockera någon',
-          body: 'Deras omdömen, foton och listor når dig inte längre, och de kan inte skicka förfrågningar eller dela något med dig.',
+          body: 'Deras recensioner, foton och listor når dig inte längre, och de kan inte skicka förfrågningar eller dela något med dig.',
           where: 'app',
         },
         {

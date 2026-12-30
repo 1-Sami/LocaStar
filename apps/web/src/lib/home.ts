@@ -18,6 +18,7 @@ import type { AstroCookies } from 'astro';
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { sharedCategoryCounts, sharedTownlessKommun } from './sharedData';
+import { townCase } from './address';
 import { formatKm } from './format';
 
 /*
@@ -161,7 +162,7 @@ function fromNearby(client: SupabaseClient, row: NearbyLocation, lang: 'en' | 's
     image: image(client, row.cover_photo_path, row.category_slug),
     rating: row.avg_rating,
     reviews: row.review_count,
-    place: [row.city || towns[row.id], withKm ? formatKm(row.distance_m, lang) : null].filter(Boolean).join(' · '),
+    place: [townCase(row.city) || towns[row.id], withKm ? formatKm(row.distance_m, lang) : null].filter(Boolean).join(' · '),
   };
 }
 
@@ -174,7 +175,7 @@ function fromSaved(client: SupabaseClient, row: SavedLocation, lang: 'en' | 'sv'
     image: image(client, row.cover_photo_path, row.category_slug),
     rating: row.avg_rating,
     reviews: row.review_count,
-    place: row.city || towns[row.location_id] || '',
+    place: townCase(row.city) || towns[row.location_id] || '',
   };
 }
 
@@ -250,7 +251,7 @@ export async function loadHome(
     const isNearby = 'cover_photo_path' in row;
     const path = isNearby ? row.cover_photo_path : row.coverPhotoPath;
     const id = row.id;
-    const town = row.city || townless[row.id] || '';
+    const town = townCase(row.city) || townless[row.id] || '';
     const twin = (h: Hero) => h.id === id || (h.name.trim().toLowerCase() === row.name.trim().toLowerCase() && h.place.toLowerCase() === town.toLowerCase());
     if (!path || heroes.some(twin)) continue;
     const slug = (isNearby ? row.category_slug : row.categorySlug) ?? null;
