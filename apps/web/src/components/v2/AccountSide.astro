@@ -1,0 +1,371 @@
+---
+import Seal from '../Seal.astro';
+import { localePath, useTranslations } from '../../i18n/ui';
+import { BADGE_ART_IDS, LEVEL_ART_COUNT } from '../../lib/badgeArt';
+import { BADGE_WORDS } from '../../lib/badgeWords';
+import type { PublicMark } from '@locastar/shared';
+
+/*
+ * The account's left column (website mockup: Profile, and every page of the
+ * account): the three badges chosen for the picture, the picture itself (press
+ * it to change or remove it), the name, the level with its progress, and the
+ * account's sections with what is waiting in each.
+ *
+ * The picture menu is a <details>, as before: it opens with no script, and the
+ * file input still sends itself when a file is chosen (index.astro's script).
+ */
+export type AccountNavItem = {
+  key: string;
+  label: string;
+  href: string;
+  icon: 'places' | 'bell' | 'friends' | 'badge' | 'settings' | 'org' | 'staff' | 'reviews';
+  count?: number | null;
+  /** Red: something is waiting for you. Otherwise a quiet tally ("4 of 37"). */
+  alert?: boolean;
+  note?: string | null;
+};
+interface Props {
+  name: string;
+  avatarUrl: string | null;
+  mark: PublicMark | null;
+  badges: string[];
+  level: { number: number; fraction: number; pointsToNext: number; nextNumber: number | null } | null;
+  nav: AccountNavItem[];
+  active: string;
+  extra: { label: string; href: string }[];
+  moderator: { href: string; count: number } | null;
+  back: string;
+}
+const { name, avatarUrl, mark, badges, level, nav, active, extra, moderator, back } = Astro.props;
+const lang = Astro.locals.lang ?? 'en';
+const t = useTranslations(lang);
+const p = (href: string) => localePath(href, lang);
+const words = BADGE_WORDS[lang === 'sv' ? 'sv' : 'en'];
+const art = badges.filter((b) => BADGE_ART_IDS.has(b)).slice(0, 3);
+const badgesHref = p('/account?show=achievements');
+
+const ICON: Record<AccountNavItem['icon'], string> = {
+  places: '<path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
+  bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
+  friends: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.5-4 3-6 6.5-6s6 2 6.5 6"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14c3 0 5 1.6 5.5 5"/>',
+  badge: '<circle cx="12" cy="9" r="6"/><path d="M8.5 14 7 22l5-3 5 3-1.5-8"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+  org: '<path d="M4 21V5l8-3 8 3v16"/><path d="M9 21v-5h6v5M8 9h2M14 9h2M8 13h2M14 13h2"/>',
+  staff: '<circle cx="12" cy="8" r="4"/><path d="M4 21c.8-4.5 4-7 8-7s7.2 2.5 8 7"/>',
+  reviews: '<path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.6 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/>',
+};
+const icon = (k: AccountNavItem['icon']) =>
+  `<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${ICON[k]}</svg>`;
+---
+
+<aside class="aside">
+  <div class="who">
+    {
+      art.length > 0 && (
+        <a class="charms" href={badgesHref} aria-label={t('v.acct.yourBadges')}>
+          {art.map((id) => <img src={`/art/badge/${id}.svg`} width="19" height="19" alt={words.badges[id]?.name ?? ''} />)}
+        </a>
+      )
+    }
+    <details class="photo">
+      <summary aria-label={t('acct.photoOptions')} title={t('acct.photoOptions')}>
+        {avatarUrl ? <img src={avatarUrl} alt="" /> : <span class="initial">{name.trim().charAt(0).toUpperCase()}</span>}
+        {mark && <Seal mark={mark} size={20} lang={lang} corner />}
+      </summary>
+      <form class="pop" method="post" action={p('/api/avatar')} enctype="multipart/form-data">
+        <input type="hidden" name="back" value={back} />
+        <label class="pop-item">
+          {avatarUrl ? t('acct.changePhoto') : t('acct.addPhoto')}
+          <input type="file" name="avatar" accept="image/jpeg,image/png,image/webp" />
+        </label>
+        {avatarUrl && (
+          <button class="pop-item danger" type="submit" name="remove" value="1" data-confirm={t('acct.removePhotoConfirm')}>
+            {t('acct.removePhoto')}
+          </button>
+        )}
+      </form>
+    </details>
+    <div class="name-col">
+      <span class="name">{name}</span>
+      {
+        level && level.number >= 1 && (
+          <>
+            <a class="level" href={badgesHref}>
+              {level.number <= LEVEL_ART_COUNT && <img src={`/art/level/${level.number}.svg`} width="26" height="27" alt="" />}
+              {words.levels[level.number - 1]}
+            </a>
+            <span class="bar" aria-hidden="true"><span style={`width:${Math.round(level.fraction * 100)}%`} /></span>
+            {level.nextNumber && (
+              <span class="next">{t('v.acct.toNext', { n: level.pointsToNext, level: words.levels[level.nextNumber - 1] })}</span>
+            )}
+          </>
+        )
+      }
+    </div>
+  </div>
+
+  <nav class="nav" aria-label={t('acct.navLabel')}>
+    {
+      nav.map((item) => (
+        <a href={item.href} aria-current={item.key === active ? 'page' : undefined}>
+          <span class="ic" set:html={icon(item.icon)} />
+          <span class="lbl">{item.label}</span>
+          {item.note ? <span class="note">{item.note}</span> : item.count ? <span class:list={['count', { alert: item.alert }]}>{item.count}</span> : null}
+        </a>
+      ))
+    }
+    <div class="rule" />
+    {
+      moderator && (
+        <a href={moderator.href}>
+          <span class="ic" set:html={icon('reviews')} />
+          <span class="lbl">{t('acct.moderatorLink')}</span>
+          {moderator.count > 0 && <span class="count alert">{moderator.count}</span>}
+        </a>
+      )
+    }
+    {
+      extra.map((o) => (
+        <a href={o.href}>
+          <span class="ic" set:html={icon('org')} />
+          <span class="lbl">{o.label}</span>
+        </a>
+      ))
+    }
+    <a href={p('/account?show=feedback')} aria-current={active === 'feedback' ? 'page' : undefined}>
+      <span class="ic" set:html={'<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H8l-4 4z"/></svg>'} />
+      <span class="lbl">{t('v.acct.feedback')}</span>
+    </a>
+    <form method="post" action={p('/auth/sign-out')}>
+      <button class="out" type="submit">
+        <span class="ic" set:html={'<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/></svg>'} />
+        <span class="lbl">{t('acct.logOut')}</span>
+      </button>
+    </form>
+  </nav>
+</aside>
+
+<style>
+  /* 2027 design (website mockup: Profile, left column). */
+  .aside {
+    position: sticky;
+    top: 96px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+  .who {
+    display: flex;
+    align-items: center;
+    gap: 13px;
+  }
+  .charms {
+    flex: none;
+    box-sizing: border-box;
+    width: 34px;
+    height: 72px;
+    border-radius: 17px;
+    background: var(--v-panel);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+  }
+  .charms img {
+    display: block;
+    width: 19px;
+    height: 19px;
+  }
+  .photo {
+    position: relative;
+    flex: none;
+  }
+  .photo summary {
+    position: relative;
+    list-style: none;
+    width: 72px;
+    height: 72px;
+    cursor: pointer;
+    display: block;
+  }
+  .photo summary::-webkit-details-marker {
+    display: none;
+  }
+  .photo summary img,
+  .initial {
+    display: block;
+    width: 72px;
+    height: 72px;
+    border-radius: 16px;
+    object-fit: cover;
+  }
+  .initial {
+    background: #34507f;
+    color: #ffffff;
+    font-size: 28px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .pop {
+    position: absolute;
+    z-index: 20;
+    left: 0;
+    top: 80px;
+    min-width: 200px;
+    padding: 6px;
+    border-radius: 14px;
+    background: var(--v-raised);
+    border: 1px solid var(--v-line3);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
+    display: flex;
+    flex-direction: column;
+  }
+  .pop-item {
+    position: relative;
+    min-height: 44px;
+    padding: 0 12px;
+    border: 0;
+    border-radius: 10px;
+    background: transparent;
+    color: var(--v-text);
+    font: inherit;
+    font-size: 15px;
+    text-align: left;
+    display: flex;
+    align-items: center;
+    cursor: pointer;
+  }
+  .pop-item:hover {
+    background: var(--v-panel);
+  }
+  .pop-item input {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+  .pop-item.danger {
+    color: var(--v-danger);
+  }
+  .name-col {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .name {
+    font-size: 21px;
+    line-height: 29px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    overflow-wrap: anywhere;
+  }
+  :global(.v) .level {
+    color: var(--v-gold);
+    text-decoration: none;
+    font-size: 15px;
+    line-height: 22px;
+    font-weight: 700;
+    min-height: 44px;
+    margin: -9px 0;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+  .bar {
+    width: 130px;
+    height: 5px;
+    border-radius: 3px;
+    background: var(--v-line);
+    overflow: hidden;
+  }
+  .bar span {
+    display: block;
+    height: 100%;
+    background: #e8a93b;
+  }
+  .next {
+    font-size: 13px;
+    line-height: 18px;
+    color: var(--v-muted);
+  }
+  .nav {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .nav form {
+    display: contents;
+  }
+  :global(.v) .nav a,
+  .out {
+    min-height: 48px;
+    box-sizing: border-box;
+    padding: 0 14px;
+    border: 0;
+    border-radius: 12px;
+    background: transparent;
+    color: var(--v-text);
+    text-decoration: none;
+    font: inherit;
+    font-size: 16px;
+    font-weight: 500;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    cursor: pointer;
+    text-align: left;
+  }
+  :global(.v) .nav a[aria-current='page'] {
+    background: var(--v-line3);
+    font-weight: 600;
+  }
+  .ic {
+    display: flex;
+    color: var(--v-muted);
+  }
+  :global(.v) .nav a[aria-current='page'] .ic {
+    color: var(--v-teal);
+  }
+  .lbl {
+    flex: 1;
+  }
+  .count {
+    font-size: 14px;
+    color: var(--v-muted);
+  }
+  .count.alert {
+    min-width: 20px;
+    box-sizing: border-box;
+    padding: 0 6px;
+    border-radius: 10px;
+    background: #c92a2f;
+    color: #ffffff;
+    font-size: 12px;
+    line-height: 20px;
+    font-weight: 700;
+    text-align: center;
+  }
+  .note {
+    font-size: 14px;
+    color: var(--v-muted);
+  }
+  .rule {
+    height: 1px;
+    margin: 6px 14px;
+    background: var(--v-line3);
+  }
+  .out,
+  .out .ic {
+    color: var(--v-danger);
+  }
+  /* Above the page on a narrow screen, so no longer kept in view. */
+  @media (max-width: 1000px) {
+    .aside {
+      position: static;
+    }
+  }
+</style>

@@ -18,6 +18,11 @@ import {
   fetchMyReviews,
   fetchMyShares,
   fetchFriendships,
+  fetchMyAchievementCountsV2,
+  fetchPublicLists,
+  summariseV2,
+  featuredV2,
+  thumbnailUrl,
   fetchMyPendingRoleInvitation,
   fetchMyPrivateProfile,
   fetchNotifications,
@@ -36,6 +41,13 @@ import {
   type LocationShare,
 } from '@locastar/shared';
 import ListCard from '../../components/ListCard.astro';
+import AccountSide, { type AccountNavItem } from '../../components/v2/AccountSide.astro';
+import DialogScript from '../../components/v2/DialogScript.astro';
+import ListCardV2 from '../../components/v2/ListCardV2.astro';
+import ResultCard, { type ResultItem } from '../../components/v2/ResultCard.astro';
+import { relativeDate } from '../../lib/format';
+import { viewerMarks } from '../../lib/marks';
+import '../../styles/dialog-v2.css';
 import PlaceCard from '../../components/PlaceCard.astro';
 import PlaceRow from '../../components/PlaceRow.astro';
 import SiteFooter from '../../components/SiteFooter.astro';
@@ -417,6 +429,76 @@ const NAV: { key: string; label: string; count: number | null; alert?: boolean }
   { key: 'settings', label: t('acct.settings'), count: null },
 ];
 
+/*
+ * 2027 design (website mockup: Profile). The level and the picture's badges
+ * are the 37-badge system the app shows (achievements-v2); the older count
+ * above still drives the Achievements section until that is rebuilt.
+ */
+const [countsV2, publicLists] = await Promise.all([
+  fetchMyAchievementCountsV2(supabase).catch(() => null),
+  // Lists you liked, for the Liked tab: only public lists can be liked.
+  fetchPublicLists(supabase, user.id).catch(() => []),
+]);
+const summaryV2 = countsV2 ? summariseV2(countsV2, Date.now()) : null;
+const featuredIds = summaryV2 ? featuredV2(summaryV2, profile?.featured_badges ?? null).map((b) => b.id) : [];
+const likedLists = publicLists.filter((l) => l.likedByMe);
+
+// "Your places" holds six tabs; the old addresses (?show=saved, lists, added, reviews) are kept.
+const PLACE_SECTIONS = ['saved', 'lists', 'added', 'reviews'];
+const placesTab = section === 'saved' ? (['bookmarks', 'shared'].includes(Astro.url.searchParams.get('tab') ?? '') ? Astro.url.searchParams.get('tab')! : 'liked') : section;
+const activeNav = PLACE_SECTIONS.includes(section) && !orgAccount ? 'saved' : section;
+const sideNav: AccountNavItem[] = orgAccount
+  ? NAV.map((item) => ({
+      key: item.key,
+      label: item.label,
+      href: p(`/account?show=${item.key}`),
+      icon: item.key === 'notifications' ? 'bell' : item.key === 'settings' ? 'settings' : item.key === 'staff' ? 'staff' : item.key === 'reviews' ? 'reviews' : item.key === 'achievements' ? 'badge' : 'places',
+      count: item.count,
+      alert: item.alert,
+    }))
+  : [
+      { key: 'saved', label: t('v.acct.yourPlaces'), href: p('/account'), icon: 'places' },
+      { key: 'notifications', label: t('v.acct.notifications'), href: p('/account?show=notifications'), icon: 'bell', count: unread, alert: true },
+      { key: 'friends', label: t('v.acct.friends'), href: p('/account?show=friends'), icon: 'friends', count: incoming.length, alert: true },
+      ...(achievements
+        ? [{ key: 'achievements', label: t('v.acct.badges'), href: p('/account?show=achievements'), icon: 'badge' as const, note: summaryV2 ? t('v.acct.badgesOf', { n: summaryV2.earnedCount, total: summaryV2.totalCount }) : null }]
+        : []),
+      { key: 'settings', label: t('v.acct.settings'), href: p('/account?show=settings'), icon: 'settings' },
+    ];
+const sideLevel = summaryV2
+  ? { number: summaryV2.level.number, fraction: summaryV2.level.fraction, pointsToNext: summaryV2.level.pointsToNext, nextNumber: summaryV2.level.next?.number ?? null }
+  : null;
+
+const small = (path: string | null) => {
+  const url = publicUrl(path);
+  return url ? (thumbnailUrl(url) ?? url) : null;
+};
+const card = (place: { location_id: string; name: string; category_slug: string | null; avg_rating: number; review_count: number; address: string | null; city: string | null; cover_photo_path: string | null; lat: number | null; lng: number | null }): ResultItem => ({
+  id: place.location_id,
+  name: place.name,
+  categorySlug: place.category_slug,
+  categoryLabel: categoryName(place.category_slug, lang) ?? '',
+  image: small(place.cover_photo_path),
+  rating: place.avg_rating,
+  reviews: place.review_count,
+  address: place.address,
+  city: place.city,
+  distanceM: null,
+  lat: place.lat,
+  lng: place.lng,
+});
+const placeMarks = await viewerMarks(Astro.cookies, Astro.request.headers, [...favourites, ...bookmarks, ...shares].map((x) => x.location_id));
+const shareDate = (iso: string) => new Date(iso).toLocaleDateString(lang === 'sv' ? 'sv-SE' : 'en-GB', { day: 'numeric', month: 'long', timeZone: 'Europe/Stockholm' });
+const shareWho = (s: (typeof shares)[number]) => s.otherPartyUsername ?? s.otherPartyDisplayName ?? t('acct.someone');
+const placeTabs = [
+  { key: 'liked', label: t('v.acct.tabLiked'), href: p('/account') },
+  { key: 'bookmarks', label: t('v.acct.tabBookmarks'), href: p('/account?show=saved&tab=bookmarks') },
+  { key: 'shared', label: t('v.acct.tabShared'), href: p('/account?show=saved&tab=shared') },
+  { key: 'lists', label: t('v.acct.tabLists'), href: p('/account?show=lists') },
+  { key: 'reviews', label: t('v.acct.tabReviews'), href: p('/account?show=reviews') },
+  { key: 'added', label: t('v.acct.tabAdded'), href: p('/account?show=added') },
+];
+
 const origin = Astro.site?.origin ?? Astro.url.origin;
 ---
 
@@ -427,159 +509,28 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
 >
   <SiteHeader />
 
-  <main id="main" class="wrap layout">
-    <aside class="side">
-      {/*
-        The photo controls live behind the picture, the way they do in the app:
-        press the avatar, choose change or remove. They used to be two labels
-        sitting under the row — always visible, competing for a 250px rail with
-        the one thing the rail is for, and reading as page furniture rather than
-        as something belonging to the picture above them.
-
-        A <details>, not a dialog: it opens with no JavaScript at all, which
-        matters because losing the script would otherwise leave no way to change
-        a photo. The file input still auto-submits on change, and the remove
-        button still asks first — both are found by name and by data-confirm,
-        not by where they sit, so moving them in here changed nothing.
-      */}
-      <div class="who-row">
-        <details class="photo-menu">
-          <summary class:list={['photo-summary', { ringed: myMark }]} title={t('acct.photoOptions')} aria-label={t('acct.photoOptions')}>
-            {
-              profile?.avatar_url ? (
-                <span class="avatar" style={`background-image:url("${profile.avatar_url}")`} />
-              ) : (
-                <span class="avatar initial">{name.trim().charAt(0).toUpperCase()}</span>
-              )
-            }
-            {/* The seal others see on your picture, and the gold ring the app's
-                Profile shows too (2026-12-20). The pencil that used to sit in
-                this corner was removed at the owner's request. */}
-            {myMark && <Seal mark={myMark} size={18} lang={lang} corner />}
-            {pictureBadges.map((b, i) => (
-              <span
-                class="charm"
-                style={`${charmAt(i)};--metal:${badgeMetal(b)}`}
-                title={badgeTitle(b)}
-                set:html={badgeIconSvg(b.id, 10, '#201603')}
-              />
-            ))}
-          </summary>
-
-          <form
-            class="photo-pop"
-            method="post"
-            action={p('/api/avatar')}
-            enctype="multipart/form-data"
-          >
-            <input type="hidden" name="back" value={p('/account')} />
-            <label class="pop-item">
-              {profile?.avatar_url ? t('acct.changePhoto') : t('acct.addPhoto')}
-              <input type="file" name="avatar" accept="image/jpeg,image/png,image/webp" />
-            </label>
-            {
-              profile?.avatar_url && (
-                <button
-                  class="pop-item pop-danger"
-                  type="submit"
-                  name="remove"
-                  value="1"
-                  data-confirm={t('acct.removePhotoConfirm')}
-                >
-                  {t('acct.removePhoto')}
-                </button>
-              )
-            }
-          </form>
-        </details>
-
-        <span class="who-text">
-          <span class="name-row">
-            <span class="name">{name}</span>
-          </span>
-          {
-            stats && (
-              <span class="mono contributions">
-                {stats.contributions} {stats.contributions === 1 ? t('acct.contribution_one') : t('acct.contribution_other')}
-              </span>
-            )
-          }
-          {/* Under the contribution count, where the owner asked for it: the
-              tally says how much, this says what that adds up to. */}
-          {myLevel && myLevel.number > 1 && (
-            <a class="level-pill" href={p('/account?show=achievements')}>
-              <span aria-hidden="true">◆</span>
-              {ach.level[myLevel.id]}
-            </a>
-          )}
-        </span>
-      </div>
-
-      {avatarSaved && <p class="ok-line">{t('acct.avatarSaved')}</p>}
-      {avatarRemoved && <p class="ok-line">{t('acct.avatarRemoved')}</p>}
-      {
-        avatarError && (
-          <p class="err-line">
-            {avatarError === 'type'
-              ? t('acct.avatarErrType')
-              : avatarError === 'size'
-                ? t('acct.avatarErrSize')
-                : avatarError === 'none'
-                  ? t('acct.avatarErrNone')
-                  : t('acct.avatarErr')}
-          </p>
-        )
-      }
-
-      <nav class="side-nav" aria-label={t('acct.navLabel')}>
-        {
-          NAV.map((item) => (
-            <a class={`side-link${section === item.key ? ' on' : ''}`} href={p(`/account?show=${item.key}`)}>
-              <span>{item.label}</span>
-              {item.key === 'achievements' && <span class="mono side-count alert" data-new-achievements hidden />}
-              {item.count !== null && <span class:list={['mono side-count', { alert: item.alert }]}>{item.count}</span>}
-            </a>
-          ))
-        }
-      </nav>
-
-      {/*
-        Filled and brand-coloured, so it does not read as one more of the
-        account's own links. It goes somewhere else entirely, and only a
-        moderator ever sees it.
-      */}
-      {
-        isModerator && (
-          <a class="mod-button" href={p('/admin/reports')}>
-            {t('acct.moderatorLink')}
-            {(waitingFor?.moderation ?? 0) > 0 && <span class="mod-count">{waitingFor?.moderation}</span>}
-          </a>
-        )
-      }
-
-      {/*
-        Last in the rail, under everything the page is actually for. It used to
-        sit beside the name to keep it quiet; down here it stays quiet by being
-        the thing you scroll past, so it is bordered and muted rather than
-        filled — nothing in this column should compete with the admin button.
-
-        Its own form, because a form cannot be nested inside the avatar's.
-      */}
-      {
-        myOrgs.map((o) => (
-          <a class="mod-button" href={`${p('/account/organisation')}?org=${o.id}`}>
-            {orgCopy.dashboardLink}: {o.name}
-          </a>
-        ))
-      }
-
-      <form method="post" action={p('/auth/sign-out')} class="signout-form">
-        <button class="signout" type="submit">{t('acct.logOut')}</button>
-      </form>
-
-    </aside>
+  <main id="main" class="amain">
+    <AccountSide
+      name={name}
+      avatarUrl={profile?.avatar_url ?? null}
+      mark={myMark}
+      badges={featuredIds}
+      level={achievements ? sideLevel : null}
+      nav={sideNav}
+      active={activeNav}
+      extra={myOrgs.map((o) => ({ label: o.name, href: `${p('/account/organisation')}?org=${o.id}` }))}
+      moderator={isModerator ? { href: p('/admin/reports'), count: waitingFor?.moderation ?? 0 } : null}
+      back={p(`/account?show=${section}`)}
+    />
 
     <section class="body">
+      {avatarSaved && <p class="ok-line">{t('acct.avatarSaved')}</p>}
+      {avatarRemoved && <p class="ok-line">{t('acct.avatarRemoved')}</p>}
+      {avatarError && (
+        <p class="err-line">
+          {avatarError === 'type' ? t('acct.avatarErrType') : avatarError === 'size' ? t('acct.avatarErrSize') : avatarError === 'none' ? t('acct.avatarErrNone') : t('acct.avatarErr')}
+        </p>
+      )}
       {accountError && <p class="err-line">{t('acct.actionFailed')}</p>}
       {done === 'role-invite-accept' && !accountError ? (
         <p class="ok-line">{t('acct.inviteAccepted')}</p>
@@ -640,150 +591,153 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
       ))}
       {addedNotes.map((line) => <p class="ok-line">{line}</p>)}
       {
-        section === 'saved' && (
-          <>
-            <h1>{t('acct.saved')}</h1>
+        (section === 'saved' || section === 'lists' || (!orgAccount && (section === 'added' || section === 'reviews'))) && (
+          <div class="places">
+            <h1 class="vh">{t('v.acct.yourPlaces')}</h1>
+            <nav class="tabs" aria-label={t('v.acct.yourPlaces')}>
+              {placeTabs.filter((tb) => !orgAccount || ['liked', 'bookmarks', 'shared', 'lists'].includes(tb.key)).map((tb) => (
+                <a href={tb.href} aria-current={placesTab === tb.key ? 'page' : undefined}>{tb.label}</a>
+              ))}
+            </nav>
 
-            <section class="group">
-              <div class="group-head">
-                <h2>{t('acct.favourites')}</h2>
-                <span class="mono group-count">{favourites.length}</span>
-              </div>
-              {favourites.length === 0 ? (
-                <p class="empty-line">{t('acct.favouritesEmpty')}</p>
-              ) : (
-                <div class="cards">
-                  {favourites.map((place) => (
-                    <PlaceCard
-                      href={p(`/location/${place.location_id}`)}
-                      name={place.name}
-                      categorySlug={place.category_slug}
-                      categoryName={categoryName(place.category_slug, lang)}
-                      avgRating={place.avg_rating}
-                      reviewCount={place.review_count}
-                      where={place.city}
-                      address={place.address}
-                      imageUrl={publicUrl(place.cover_photo_path)}
-                      startsAt={place.starts_at}
-                    />
-                  ))}
-                </div>
-              )}
-            </section>
-
-            <section class="group">
-              <div class="group-head">
-                <h2>{t('acct.bookmarks')}</h2>
-                <span class="mono group-count">{bookmarks.length}</span>
-              </div>
-              {bookmarks.length === 0 ? (
-                <p class="empty-line">{t('acct.bookmarksEmpty')}</p>
-              ) : (
-                <div class="cards">
-                  {bookmarks.map((place) => (
-                    <PlaceCard
-                      href={p(`/location/${place.location_id}`)}
-                      name={place.name}
-                      categorySlug={place.category_slug}
-                      categoryName={categoryName(place.category_slug, lang)}
-                      avgRating={place.avg_rating}
-                      reviewCount={place.review_count}
-                      where={place.city}
-                      address={place.address}
-                      imageUrl={publicUrl(place.cover_photo_path)}
-                      startsAt={place.starts_at}
-                    />
-                  ))}
-                </div>
-              )}
-            </section>
-
-            <section class="group">
-              <div class="group-head">
-                <h2>{t('acct.shared')}</h2>
-                <span class="mono group-count">{shares.length}</span>
-              </div>
-              {shares.length === 0 ? (
-                <p class="empty-line">{t('acct.sharedEmpty')}</p>
-              ) : (
-                <div class="cards">
-                  {shares.map((share) => (
-                    <PlaceCard
-                      href={p(`/location/${share.location_id}`)}
-                      name={share.name}
-                      categorySlug={share.category_slug}
-                      categoryName={categoryName(share.category_slug, lang)}
-                      avgRating={share.avg_rating}
-                      reviewCount={share.review_count}
-                      where={shareAside(share) ?? share.city}
-                      imageUrl={publicUrl(share.cover_photo_path)}
-                      startsAt={share.starts_at}
-                    />
-                  ))}
-                </div>
-              )}
-            </section>
-          </>
-        )
-      }
-
-      {
-        section === 'lists' && (
-          <>
-            <h1>{t('acct.myLists')}</h1>
-
-            {created && <p class="ok-line">{t('acct.listCreated')}</p>}
-            {listDeleted && <p class="ok-line">{t('acct.listDeleted')}</p>}
-            {listError === 'name' && <p class="err-line">{t('acct.listNeedsName')}</p>}
-            {listError === '1' && <p class="err-line">{t('acct.listFailed')}</p>}
-
-            <form method="post" action="/api/list" class="new-list">
-              <input type="hidden" name="back" value={p('/account')} />
-              <input name="name" placeholder={t('acct.nameNewList')} aria-label={t('acct.listName')} required />
-              <label class="public-toggle">
-                <input type="checkbox" name="isPublic" value="1" />
-                <span>{t('acct.public')}</span>
-              </label>
-              <button type="submit">{t('acct.createList')}</button>
-            </form>
-            <p class="fine">{t('acct.listFine')}</p>
-
-            {lists.length === 0 ? (
-              <p class="empty-line">{t('acct.noLists')}</p>
-            ) : (
-              <div class="cards">
-                {lists.map((list) => (
-                  <ListCard
-                    href={p(`/lists/${list.id}`)}
-                    name={list.name}
-                    itemCount={list.itemCount}
-                    previews={list.previewLocations.slice(0, 3).map((p) => p.imageUrl)}
-                    note={list.isPublic ? 'PUBLIC' : 'PRIVATE'}
-                  />
-                ))}
-              </div>
+            {placesTab === 'liked' && (
+              <>
+                {favourites.length === 0 && likedLists.length === 0 && <p class="empty-v">{t('v.acct.emptyLiked')}</p>}
+                {favourites.length > 0 && (
+                  <section class="grp">
+                    <h2>{t('v.acct.places')}</h2>
+                    <div class="res">{favourites.map((pl, i) => <ResultCard item={card(pl)} liked={placeMarks.liked.has(pl.location_id)} saved={placeMarks.saved.has(pl.location_id)} eager={i < 4} />)}</div>
+                  </section>
+                )}
+                {likedLists.length > 0 && (
+                  <section class="grp">
+                    <h2>{t('v.acct.lists')}</h2>
+                    <div class="lcards">{likedLists.map((l) => <ListCardV2 list={l} />)}</div>
+                  </section>
+                )}
+              </>
             )}
 
-            {savedLists.length > 0 && (
-              <section class="group">
-                <div class="group-head">
-                  <h2>{t('acct.savedLists')}</h2>
-                  <span class="mono group-count">{savedLists.length}</span>
+            {placesTab === 'bookmarks' && (
+              <>
+                {bookmarks.length === 0 && savedLists.length === 0 && <p class="empty-v">{t('v.acct.emptyBookmarks')}</p>}
+                {bookmarks.length > 0 && (
+                  <section class="grp">
+                    <h2>{t('v.acct.places')}</h2>
+                    <div class="res">{bookmarks.map((pl, i) => <ResultCard item={card(pl)} liked={placeMarks.liked.has(pl.location_id)} saved={placeMarks.saved.has(pl.location_id)} eager={i < 4} />)}</div>
+                  </section>
+                )}
+                {savedLists.length > 0 && (
+                  <section class="grp">
+                    <h2>{t('v.acct.lists')}</h2>
+                    <div class="lcards">{savedLists.map((l) => <ListCardV2 list={l} />)}</div>
+                  </section>
+                )}
+              </>
+            )}
+
+            {placesTab === 'shared' && (
+              <>
+                {shares.length === 0 && <p class="empty-v">{t('v.acct.emptyShared')}</p>}
+                {(['received', 'sent'] as const).map((dir) => {
+                  const these = shares.filter((sh) => sh.direction === dir);
+                  return these.length > 0 && (
+                    <section class="grp">
+                      <h2>{dir === 'received' ? t('v.acct.sharedWithMe') : t('v.acct.sharedByMe')}</h2>
+                      <div class="res">
+                        {these.map((sh) => (
+                          <div class="shared">
+                            <p class="from">{t(dir === 'received' ? 'v.acct.fromWhen' : 'v.acct.toWhen', { name: shareWho(sh), date: shareDate(sh.createdAt) })}</p>
+                            <ResultCard item={card(sh)} liked={placeMarks.liked.has(sh.location_id)} saved={placeMarks.saved.has(sh.location_id)} />
+                          </div>
+                        ))}
+                      </div>
+                    </section>
+                  );
+                })}
+              </>
+            )}
+
+            {placesTab === 'lists' && (
+              <>
+                {created && <p class="ok-line">{t('acct.listCreated')}</p>}
+                {listDeleted && <p class="ok-line">{t('acct.listDeleted')}</p>}
+                {listError === 'name' && <p class="err-line">{t('acct.listNeedsName')}</p>}
+                {listError === '1' && <p class="err-line">{t('acct.listFailed')}</p>}
+                <div class="lcards">
+                  {lists.map((l) => <ListCardV2 list={{ ...l, ownerId: user.id, ownerUsername: profile?.username ?? null, ownerDisplayName: profile?.display_name ?? null }} />)}
+                  <button class="newlist" type="button" data-open-dialog="dlg-newlist">
+                    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14" /></svg>
+                    {t('v.acct.newList')}
+                  </button>
                 </div>
-                <div class="cards">
-                  {savedLists.map((list) => (
-                    <ListCard
-                      href={p(`/lists/${list.id}`)}
-                      name={list.name}
-                      by={list.ownerUsername ?? list.ownerDisplayName}
-                      itemCount={list.itemCount}
-                      previews={list.previewLocations.slice(0, 3).map((p) => p.imageUrl)}
-                    />
+                {lists.length === 0 && <p class="empty-v">{t('v.acct.emptyLists')}</p>}
+                <dialog class="dlg" id="dlg-newlist" aria-labelledby="dlg-newlist-h" data-auto-open={listError === 'name' ? '1' : undefined}>
+                  <div class="dhead">
+                    <h2 id="dlg-newlist-h">{t('v.acct.newList')}</h2>
+                    <button class="x" type="button" data-close-dialog aria-label={t('common.close')}>
+                      <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
+                    </button>
+                  </div>
+                  <form method="post" action="/api/list">
+                    <input type="hidden" name="back" value={p('/account')} />
+                    <label class="label" for="newlist-name">{t('v.list.name')}</label>
+                    <input class="field" id="newlist-name" name="name" required maxlength="80" />
+                    <label class="pick"><input type="checkbox" name="isPublic" value="1" />{t('v.list.publicSub')}</label>
+                    <button class="vbtn primary" type="submit">{t('acct.createList')}</button>
+                  </form>
+                </dialog>
+              </>
+            )}
+
+            {placesTab === 'reviews' && (
+              reviews.length === 0 ? (
+                <p class="empty-v">{t('v.acct.emptyReviews')}</p>
+              ) : (
+                <div class="rows">
+                  {reviews.map((rv) => (
+                    <article class="rrow">
+                      {rv.location_image_url ? <img class="rpic" src={thumbnailUrl(rv.location_image_url) ?? rv.location_image_url} alt="" loading="lazy" /> : <span class="rpic" />}
+                      <div class="rtext">
+                        <a class="rname" href={p(`/location/${rv.location_id}`)}>{rv.location_name}</a>
+                        <span class="stars" aria-label={t('v.acct.starsOf', { n: rv.rating })}>{'★'.repeat(rv.rating)}<span class="dim">{'★'.repeat(5 - rv.rating)}</span></span>
+                        <span class="meta">{t('v.acct.youGave', { n: rv.rating, when: relativeDate(rv.created_at, lang === 'sv' ? 'sv' : 'en').toLocaleLowerCase(lang === 'sv' ? 'sv' : 'en') })}</span>
+                        {rv.title && <b class="rtitle">{rv.title}</b>}
+                        {rv.body && <p class="rbody">{rv.body}</p>}
+                      </div>
+                      <a class="vbtn small" href={p(`/location/${rv.location_id}#reviews`)}>{t('v.acct.editReview')}</a>
+                    </article>
                   ))}
                 </div>
-              </section>
+              )
             )}
-          </>
+
+            {placesTab === 'added' && (
+              added.length === 0 ? (
+                <div class="empty-v">
+                  <p>{t('v.acct.emptyAdded')}</p>
+                  <a class="vbtn primary" href={p('/add')}>{t('v.acct.addPlace')}</a>
+                </div>
+              ) : (
+                <div class="rows">
+                  {added.map((pl) => (
+                    <a class="arow" href={p(`/location/${pl.id}`)}>
+                      {small(pl.cover_photo_path) ? <img class="rpic" src={small(pl.cover_photo_path)!} alt="" loading="lazy" /> : <span class="rpic" />}
+                      <span class="rtext">
+                        <b class="rname">{pl.name}</b>
+                        <span class="meta">
+                          {pl.kind === 'activity'
+                            ? t('v.acct.event')
+                            : (categoryName(pl.category_slug, lang) ?? pl.category_label ?? '')}{' '}
+                          · {longDate(pl.created_at, lang === 'sv' ? 'sv-SE' : 'en-GB')}
+                        </span>
+                      </span>
+                    </a>
+                  ))}
+                </div>
+              )
+            )}
+          </div>
         )
       }
 
@@ -811,36 +765,6 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
                     reviewCount={place.review_count}
                     imageUrl={null}
                     aside={place.kind === 'activity' ? t('loc.activity').toUpperCase() : (place.city ?? '')}
-                  />
-                ))}
-              </div>
-            )}
-          </>
-        )
-      }
-
-      {
-        section === 'added' && !orgAccount && (
-          <>
-            <h1>{t('acct.addedByMe')}</h1>
-            {added.length === 0 ? (
-              <div class="empty">
-                <p class="empty-lead">{t('acct.noneAdded')}</p>
-                <p class="empty-sub">{t('acct.noneAddedSub')}</p>
-                <a class="ghost" href={p('/add')}>{t('add.heading')}</a>
-              </div>
-            ) : (
-              <div class="rows">
-                {added.map((place) => (
-                  <PlaceRow
-                    href={p(`/location/${place.id}`)}
-                    name={place.name}
-                    categorySlug={place.category_slug}
-                    categoryName={categoryName(place.category_slug, lang) ?? place.category_label}
-                    avgRating={place.avg_rating}
-                    reviewCount={place.review_count}
-                    imageUrl={publicUrl(place.cover_photo_path)}
-                    aside={place.kind === 'activity' ? t('loc.activity').toUpperCase() : longDate(place.created_at)}
                   />
                 ))}
               </div>
@@ -895,34 +819,6 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
               </div>
             )}
             <a class="ghost" href={`${p('/account/organisation')}?org=${orgAccount.id}#people`}>{t('acct.manageStaff')}</a>
-          </>
-        )
-      }
-
-      {
-        section === 'reviews' && !orgAccount && (
-          <>
-            <h1>{t('acct.myReviews')}</h1>
-            {reviews.length === 0 ? (
-              <div class="empty">
-                <p class="empty-lead">{t('acct.noReviews')}</p>
-                <p class="empty-sub">{t('acct.noReviewsSub')}</p>
-              </div>
-            ) : (
-              <div class="rows">
-                {reviews.map((review) => (
-                  <a class="review" href={p(`/location/${review.location_id}`)}>
-                    <span class="review-place">{review.location_name}</span>
-                    <span class="mono review-stars">
-                      {'★'.repeat(review.rating)}
-                      {'☆'.repeat(5 - review.rating)}
-                    </span>
-                    {review.title && <strong class="review-title">{review.title}</strong>}
-                    {review.body && <p class="review-body">{review.body}</p>}
-                  </a>
-                ))}
-              </div>
-            )}
           </>
         )
       }
@@ -1726,6 +1622,196 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
   });
 </script>
 </Base>
+
+<DialogScript />
+
+<style>
+  /* 2027 design (website mockup: Profile): the left column and Your places. */
+  .amain {
+    box-sizing: border-box;
+    width: 100%;
+    max-width: 1440px;
+    margin: 0 auto;
+    padding: 32px 64px 72px;
+    display: grid;
+    grid-template-columns: 290px minmax(0, 1fr);
+    gap: 40px;
+    align-items: start;
+  }
+  .places {
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
+  }
+  .vh {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+  }
+  .tabs {
+    display: flex;
+    gap: 8px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  :global(.v) .tabs a {
+    flex: none;
+    height: 44px;
+    padding: 0 18px;
+    border-radius: 22px;
+    border: 1px solid var(--v-line2);
+    color: var(--v-text);
+    font-size: 16px;
+    font-weight: 600;
+    text-decoration: none;
+    display: flex;
+    align-items: center;
+  }
+  :global(.v) .tabs a[aria-current='page'] {
+    background: var(--v-knob);
+    border-color: var(--v-knob);
+    color: var(--v-knob-icon);
+  }
+  .grp {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .grp h2 {
+    margin: 0;
+    font-size: 20px;
+    line-height: 27px;
+    font-weight: 700;
+  }
+  .res {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+  .shared {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .from {
+    margin: 0;
+    font-size: 14px;
+    color: var(--v-muted);
+  }
+  .lcards {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+  }
+  .newlist {
+    min-height: 200px;
+    border-radius: 16px;
+    border: 1.5px dashed var(--v-muted);
+    background: transparent;
+    color: var(--v-text);
+    font: inherit;
+    font-size: 16px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    cursor: pointer;
+  }
+  .rows {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .rrow,
+  :global(.v) .arow {
+    box-sizing: border-box;
+    padding: 12px;
+    border-radius: 16px;
+    background: var(--v-field);
+    color: var(--v-text);
+    text-decoration: none;
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+  }
+  .rpic {
+    flex: none;
+    width: 64px;
+    height: 64px;
+    border-radius: 12px;
+    object-fit: cover;
+    background: var(--v-line3);
+  }
+  .rtext {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  :global(.v) .rname {
+    color: var(--v-text);
+    font-size: 16px;
+    font-weight: 700;
+    text-decoration: none;
+  }
+  .stars {
+    color: #e8a93b;
+    letter-spacing: 1px;
+  }
+  .stars .dim {
+    color: var(--v-line2);
+  }
+  .meta {
+    font-size: 14px;
+    color: var(--v-muted);
+  }
+  .rtitle {
+    font-size: 15px;
+  }
+  .rbody {
+    margin: 0;
+    font-size: 15px;
+    line-height: 22px;
+  }
+  .empty-v {
+    margin: 0;
+    padding: 28px 0;
+    color: var(--v-muted);
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+  .empty-v p {
+    margin: 0;
+  }
+  @media (max-width: 1240px) {
+    .lcards {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (max-width: 1000px) {
+    .amain {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .res {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  @media (max-width: 760px) {
+    .amain {
+      padding: 16px 16px 56px;
+      gap: 20px;
+    }
+    .lcards {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>
 
 <style>
   .layout {
