@@ -1082,7 +1082,8 @@ const photoCountLabel = photos.length === 1 ? t('v.loc.onePhoto') : t('v.loc.pho
           ) : (
             category && <span class="chip cat">{category}</span>
           )}
-          {isEvent && !isPrivateEvent && <span class="chip event">{t('v.loc.event')}</span>}
+          {/* Not twice: an event in the category Events already says so. */}
+          {isEvent && !isPrivateEvent && location.category_slug !== 'events' && <span class="chip event">{t('v.loc.event')}</span>}
           <span class="grow" />
           {canEditThis && <a class="edit" href={p(`/location/${location.id}/edit`)}>{t('v.loc.edit')}</a>}
         </div>
