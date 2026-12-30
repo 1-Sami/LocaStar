@@ -15,6 +15,10 @@ import {
   removeReviewReply,
   fetchListMembershipForLocation,
   fetchLists,
+  fetchFriendships,
+  fetchBlockedUsers,
+  deleteLocationPhoto,
+  deleteReviewPhoto,
   fetchSavedLocationIds,
   fetchMyClaimForLocation,
   fetchPlaceStats,
@@ -49,6 +53,11 @@ import SiteHeader from '../../components/SiteHeader.astro';
 import Seal from '../../components/Seal.astro';
 import EventCard from '../../components/v2/EventCard.astro';
 import ResultCard, { type ResultItem } from '../../components/v2/ResultCard.astro';
+import DialogScript from '../../components/v2/DialogScript.astro';
+import ReportDialog from '../../components/v2/ReportDialog.astro';
+import ShareDialog from '../../components/v2/ShareDialog.astro';
+import { BADGE_WORDS } from '../../lib/badgeWords';
+import '../../styles/dialog-v2.css';
 import Base from '../../layouts/Base.astro';
 import { addFormCopy, editFormCopy } from '../../i18n/addForm';
 import { useTranslations, localePath } from '../../i18n/ui';
@@ -157,7 +166,8 @@ if (!location) {
 // Genuinely absent, or hidden from anonymous readers by RLS. That is a 404.
 if (!location || !page) return new Response(null, { status: 404 });
 
-const { photos, reviews } = page;
+// let: anyone the visitor blocked is filtered out below, once that is known.
+let { photos, reviews } = page;
 /* An organisation's public answers to reviews of its place (0185). A failed
    read shows the reviews without them rather than failing the page. */
 const replies = location.organisation_slug
@@ -442,6 +452,9 @@ let myReviewPhotos: ReviewPhoto[] = [];
 let isFavourite = false;
 let isBookmarked = false;
 let myLists: { id: string; name: string; has: boolean }[] = [];
+let shareFriends: { id: string; name: string }[] = [];
+let myShares = new Map<string, string>();
+let blockedIds = new Set<string>();
 /** How many of the viewer's own lists already hold this place. */
 let inListCount = 0;
 
@@ -482,6 +495,34 @@ if (hasSession) {
        * is your own claim and you are not banned; an admin decides it in the
        * Claims queue, exactly as for claims sent from the app.
        */
+      /*
+       * Delete your own photo, from the photo viewer's ⋯ (owner, 2026-12-30;
+       * website mockup: Place). Yours means you uploaded it to the place, or
+       * it hangs on your own review; asked of the database, not the page.
+       */
+      if (intent === 'delete-own-photo') {
+        const photoId = String(form.get('photoId') ?? '');
+        const reviewPhotoId = String(form.get('reviewPhotoId') ?? '');
+        try {
+          if (isUuid(photoId)) {
+            const { data } = await authed.from('location_photos').select('user_id, storage_path').eq('id', photoId).eq('location_id', location.id).maybeSingle();
+            const row = data as { user_id: string | null; storage_path: string } | null;
+            if (!row || row.user_id !== user.id) return new Response(null, { status: 403 });
+            await deleteLocationPhoto(authed, photoId, row.storage_path);
+          } else if (isUuid(reviewPhotoId)) {
+            const { data } = await authed.from('review_photos').select('storage_path, reviews!inner(user_id, location_id)').eq('id', reviewPhotoId).maybeSingle();
+            const row = data as { storage_path: string; reviews: { user_id: string | null; location_id: string } } | null;
+            if (!row || row.reviews.user_id !== user.id || row.reviews.location_id !== location.id) return new Response(null, { status: 403 });
+            await deleteReviewPhoto(authed, { id: reviewPhotoId, storagePath: row.storage_path } as Parameters<typeof deleteReviewPhoto>[1]);
+          } else {
+            return new Response(null, { status: 400 });
+          }
+          return Astro.redirect(`${p(`/location/${location.id}`)}?photoDeleted=1`);
+        } catch (err) {
+          console.error('Deleting own photo failed', err);
+          return Astro.redirect(`${p(`/location/${location.id}`)}?photoDeleted=0`);
+        }
+      }
       if (intent === 'claim') {
         if (location.visibility === 'private' || location.is_verified) return new Response(null, { status: 403 });
         const notes = String(form.get('notes') ?? '').trim();
@@ -592,6 +633,23 @@ if (hasSession) {
         .catch(() => null);
     }
 
+    /*
+     * For the Share box (friends, and who you already shared this with) and
+     * to leave out reviews and photos by anyone you blocked, as the app does.
+     */
+    [shareFriends, myShares, blockedIds] = await Promise.all([
+      fetchFriendships(authed, user.id)
+        .then((all) => all.filter((fr) => fr.status === 'accepted').map((fr) => ({ id: fr.userId, name: fr.username ?? fr.displayName ?? '' })).filter((fr) => fr.name))
+        .catch(() => []),
+      authed
+        .from('location_shares')
+        .select('id, recipient_id')
+        .eq('location_id', location.id)
+        .eq('sender_id', user.id)
+        .then(({ data }) => new Map(((data ?? []) as { id: string; recipient_id: string }[]).map((r) => [r.recipient_id, r.id]))),
+      fetchBlockedUsers(authed, user.id).then((b) => new Set(b.map((x) => x.userId))).catch(() => new Set<string>()),
+    ]);
+
     const [favIds, bucketIds, lists, inLists] = await Promise.all([
       fetchSavedLocationIds(authed, user.id, 'favorite').catch(() => new Set<string>()),
       fetchSavedLocationIds(authed, user.id, 'bucket_list').catch(() => new Set<string>()),
@@ -639,34 +697,26 @@ const modByUrl = Object.fromEntries(
  */
 const modTrash = modPhotos.filter((photo) => photo.removedAt !== null);
 
-/*
- * Where "report this photo" goes, per photo, or null when it is not offered.
- *
- * Built here rather than in the browser so the rule stays on the server and
- * uploaderId never reaches the page. That id is deliberately not for display —
- * uploaderName respects a do-not-credit setting and this does not — so
- * shipping it to every visitor would quietly undo that. What goes out is a
- * link or nothing.
- *
- * Not offered on your own photo, matching the app: reporting your own picture
- * only hides it from you, which reads as the site breaking.
- */
-const reportHref = (photo: (typeof photos)[number]) => {
-  if (!viewerId || photo.uploaderId === viewerId) return null;
-  const params = new URLSearchParams({ location: location.id });
-  if (photo.reviewId && photo.reviewPhotoId) {
-    params.set('review', photo.reviewId);
-    params.set('reviewPhoto', photo.reviewPhotoId);
-  } else if (photo.photoId) {
-    params.set('locationPhoto', photo.photoId);
-  } else {
-    return null;
-  }
-  return `${p('/report')}?${params.toString()}`;
-};
+if (blockedIds.size > 0) {
+  reviews = reviews.filter((review) => !review.user_id || !blockedIds.has(review.user_id));
+  photos = photos.filter((photo) => !photo.uploaderId || !blockedIds.has(photo.uploaderId));
+}
 
-const reportByUrl = Object.fromEntries(
-  photos.map((photo) => [photo.url, reportHref(photo)]).filter(([, href]) => href !== null)
+/*
+ * What the photo viewer's caption and ⋯ need about each photo (website
+ * mockup: Place, "Photo by" and More about the photo), keyed by the URL the
+ * viewer pages through. Still no uploader id: that is kept off the page
+ * because the name respects a do-not-credit setting and the id would not.
+ * Who to block is looked up on the server from the photo (api/block.ts).
+ *
+ * Not reportable by its own uploader, as in the app: reporting your own
+ * picture only hides it from you, which reads as the site breaking.
+ */
+const photoInfo = Object.fromEntries(
+  photos.map((photo) => {
+    const mine = Boolean(viewerId && photo.uploaderId === viewerId);
+    return [photo.url, { by: photo.uploaderName, mine, pid: photo.photoId, rpid: photo.reviewPhotoId, rid: photo.reviewId }];
+  })
 );
 
 const backHere = p(`/location/${location.id}`);
@@ -702,6 +752,29 @@ if (guests) {
 }
 const guestDone = Astro.url.searchParams.get('guestDone');
 const guestError = Astro.url.searchParams.get('guestError');
+
+/*
+ * A report box that has to open again (api/report.ts sends rid / pid back):
+ * a photo when there is a photo id, else a review, else the place.
+ */
+const reportError = Astro.url.searchParams.get('reportError');
+const reportRid = isUuid(Astro.url.searchParams.get('rid') ?? '') ? Astro.url.searchParams.get('rid') : null;
+const reportPid = isUuid(Astro.url.searchParams.get('pid') ?? '') ? Astro.url.searchParams.get('pid') : null;
+const reportErrorText =
+  reportError === 'reason' ? t('v.list.errReason')
+  : reportError === 'details' ? t('v.list.errDetails')
+  : reportError ? t('v.list.errFailed')
+  : null;
+const reportBox = !reportError ? null : reportPid ? 'repph' : reportRid ? 'reprev' : 'report';
+const pageNote =
+  Astro.url.searchParams.get('reported') === '1' ? t('v.list.doneReported')
+  : Astro.url.searchParams.get('shared') === '1' ? t('v.loc.shared')
+  : Astro.url.searchParams.get('blocked') === '1' ? t('v.loc.blocked')
+  : Astro.url.searchParams.get('photoDeleted') === '1' ? t('v.ph.deleted')
+  : null;
+// "anna’s badges", and in Swedish "annas märken" but "Lars märken".
+const badgesTitle = (name: string) =>
+  lang === 'sv' && /[sxz]$/i.test(name) ? `${name} märken` : t('v.loc.badgesOf', { name });
 const guestDate = (iso: string | null) =>
   iso ? new Date(iso).toLocaleDateString(dateLocale, { day: 'numeric', month: 'long' }) : '';
 const moderated = Astro.url.searchParams.get('moderated') === '1';
@@ -1058,13 +1131,14 @@ const photoCountLabel = photos.length === 1 ? t('v.loc.onePhoto') : t('v.loc.pho
     <div class="split">
       <header class="head">
         {
-          (addedNotes.length > 0 || closedLine || stateNote || modError || moderated) && (
+          (addedNotes.length > 0 || closedLine || stateNote || modError || moderated || pageNote) && (
             <div class="notes" role="status">
               {addedNotes.map((line) => <p>{line}</p>)}
               {closedLine && <p class="warn">{closedLine}</p>}
               {stateNote && <p>{stateNote}</p>}
               {modError && <p class="warn">{modError}</p>}
               {moderated && !modError && <p>{t('loc.modDone')}</p>}
+              {pageNote && <p>{pageNote}</p>}
             </div>
           )
         }
@@ -1197,10 +1271,10 @@ const photoCountLabel = photos.length === 1 ? t('v.loc.onePhoto') : t('v.loc.pho
         <section class="card actions">
           {isCancelled ? (
             <div class="btns">
-              <a class="btn ghost" href={p(`/report?location=${location.id}`)}>
+              <button class="btn ghost" type="button" data-open-dialog="dlg-report">
                 <svg aria-hidden="true" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V4h11l-1.5 4L16 12H5" /></svg>
                 {t('v.loc.report')}
-              </a>
+              </button>
               <button class="btn ghost" type="button" data-share={canonical} data-name={location.name} data-label={t('v.loc.copyLink')} data-copied={t('loc.linkCopied')} data-press-copy={t('loc.pressCopy')}>
                 {t('v.loc.copyLink')}
               </button>
@@ -1223,7 +1297,7 @@ const photoCountLabel = photos.length === 1 ? t('v.loc.onePhoto') : t('v.loc.pho
                 </form>
               )}
               {isPrivateEvent && guests && (guests.isHost || guests.isCohost || guests.guestsCanInvite) ? (
-                <a class="btn ghost grow" href="#invite" data-open-invite>
+                <a class="btn ghost grow" href="#invite" data-open-dialog="dlg-invite">
                   <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14" /></svg>
                   {t('v.loc.invitePeople')}
                 </a>
@@ -1259,7 +1333,7 @@ const photoCountLabel = photos.length === 1 ? t('v.loc.onePhoto') : t('v.loc.pho
                     )
                   )}
                   {!isPrivateEvent && (
-                    <button type="button" data-share={canonical} data-name={location.name} data-label={t('loc.share')} data-copied={t('loc.linkCopied')} data-press-copy={t('loc.pressCopy')}>
+                    <button type="button" data-open-dialog="dlg-share">
                       <b>{t('loc.share')}</b>
                     </button>
                   )}
@@ -1276,10 +1350,10 @@ const photoCountLabel = photos.length === 1 ? t('v.loc.onePhoto') : t('v.loc.pho
                       </button>
                     )
                   )}
-                  <a href={p(`/report?location=${location.id}`)}>
+                  <button type="button" data-open-dialog="dlg-report">
                     <b>{t(location.kind === 'activity' ? 'v.loc.reportEvent' : 'v.loc.reportPlace')}</b>
                     <span>{t('v.loc.reportSub')}</span>
-                  </a>
+                  </button>
                   {calendarHref && (
                     <a href={calendarHref} download>
                       <b>{t('v.loc.calendar')}</b>
@@ -1561,17 +1635,7 @@ const photoCountLabel = photos.length === 1 ? t('v.loc.onePhoto') : t('v.loc.pho
                 {guests.isCohost && <p class="small">{t('gst.cohostingNote', { host: guests.host?.username ?? t('gst.someone') })}</p>}
                 {guests.publishAt && new Date(guests.publishAt) > new Date() && <p class="small">{t('gst.heldNote', { date: guestDate(guests.publishAt) })}</p>}
                 {(guests.isHost || guests.isCohost || guests.guestsCanInvite) && (
-                  <details class="invite" id="invite" open={guestError ? true : undefined}>
-                    <summary class="btn ghost">{t('v.loc.invitePeople')}</summary>
-                    <form class="inviteform" method="post" action="/api/guests">
-                      <input type="hidden" name="action" value="invite" />
-                      <input type="hidden" name="locationId" value={location.id} />
-                      <input type="hidden" name="back" value={backHere} />
-                      <label class="visually-hidden" for="invite-username">{t('gst.inviteLabel')}</label>
-                      <input id="invite-username" name="username" required minlength="2" autocomplete="off" placeholder={t('gst.invitePlaceholder')} />
-                      <button class="btn primary" type="submit">{t('gst.invite')}</button>
-                    </form>
-                  </details>
+                  <button class="btn ghost" type="button" data-open-dialog="dlg-invite">{t('v.loc.invitePeople')}</button>
                 )}
                 {!guests.isHost && (
                   <form method="post" action="/api/guests">
@@ -1640,7 +1704,13 @@ const photoCountLabel = photos.length === 1 ? t('v.loc.onePhoto') : t('v.loc.pho
                           review card — never the level written out (owner, 2026-12-30). */}
                       <span class="who">
                         <span class="nameline">
-                          <b>{review.author_name}</b>
+                          {review.user_id ? (
+                            <button class="namebtn" type="button" data-open-dialog={`dlg-badges-${review.id}`} aria-label={t('v.loc.showBadges', { name: review.author_name })}>
+                              <b>{review.author_name}</b>
+                            </button>
+                          ) : (
+                            <b>{review.author_name}</b>
+                          )}
                           {level && level.number >= 1 && level.number <= LEVEL_ART_COUNT && (
                             <img class="shield" src={`/art/level/${level.number}.svg`} width="21" height="24" alt={t('v.loc.levelN', { n: String(level.number) })} loading="lazy" />
                           )}
@@ -1663,10 +1733,20 @@ const photoCountLabel = photos.length === 1 ? t('v.loc.onePhoto') : t('v.loc.pho
                             <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>
                           </summary>
                           <div class="menu">
-                            <a href={p(`/report?review=${review.id}&location=${location.id}`)}>
+                            <button type="button" data-open-dialog="dlg-reprev" data-fill={JSON.stringify({ reviewId: review.id, photoId: '' })}>
                               <b>{t('v.loc.reportReview')}</b>
                               <span>{t('v.loc.reportSub')}</span>
-                            </a>
+                            </button>
+                            {viewerId && review.user_id && (
+                              <form method="post" action="/api/block">
+                                <input type="hidden" name="reviewId" value={review.id} />
+                                <input type="hidden" name="back" value={backHere} />
+                                <button type="submit">
+                                  <b>{t('v.loc.blockName', { name: review.author_name })}</b>
+                                  <span>{t('v.loc.blockSub')}</span>
+                                </button>
+                              </form>
+                            )}
                             {isModerator && (
                               <form method="POST">
                                 <input type="hidden" name="intent" value="review" />
@@ -1925,6 +2005,182 @@ const photoCountLabel = photos.length === 1 ? t('v.loc.onePhoto') : t('v.loc.pho
       )
     }
 
+    {/* ---- Boxes opened from the page (website mockup: Place, Private) ---- */}
+    {
+      !isPrivateEvent &&
+        (viewerId ? (
+          <ShareDialog
+            title={t('loc.share')}
+            url={canonical}
+            autoOpen={Astro.url.searchParams.get('shared') !== null}
+            people={{
+              action: '/api/guests',
+              shareFields: { action: 'share', locationId: location.id, back: backHere },
+              removeFields: { action: 'unshare', locationId: location.id, back: backHere },
+              friends: shareFriends,
+              sharedWith: myShares,
+            }}
+          />
+        ) : (
+          <ShareDialog title={t('loc.share')} url={canonical} />
+        ))
+    }
+    <ReportDialog
+      box="report"
+      title={t(location.kind === 'activity' ? 'v.loc.reportEvent' : 'v.loc.reportPlace')}
+      locationId={location.id}
+      back={backHere}
+      error={reportBox === 'report' ? reportErrorText : null}
+    />
+    <ReportDialog
+      box="reprev"
+      title={t('v.loc.reportThisReview')}
+      locationId={location.id}
+      back={backHere}
+      reviewId={reportBox === 'reprev' ? reportRid : null}
+      error={reportBox === 'reprev' ? reportErrorText : null}
+    />
+    <ReportDialog
+      box="repph"
+      title={t('v.ph.reportTitle')}
+      locationId={location.id}
+      back={backHere}
+      reviewId={reportBox === 'repph' ? reportRid : null}
+      photoId={reportBox === 'repph' ? reportPid : null}
+      error={reportBox === 'repph' ? reportErrorText : null}
+    />
+
+    {/* More about the photo: filled in by the viewer for the photo on screen. */}
+    <dialog class="dlg" id="dlg-phm" aria-labelledby="dlg-phm-h">
+      <div class="dhead">
+        <h2 id="dlg-phm-h">{t('v.ph.more')}</h2>
+        <button class="x" type="button" data-close-dialog aria-label={t('common.close')}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
+      </div>
+      <button class="choice" type="button" data-open-dialog="dlg-repph" data-ph-report>
+        <b>{t('v.ph.report')}</b>
+        <span>{t('v.loc.reportSub')}</span>
+      </button>
+      {viewerId && (
+        <form method="post" action="/api/block" data-ph-block>
+          <input type="hidden" name="photoId" value="" />
+          <input type="hidden" name="reviewPhotoId" value="" />
+          <input type="hidden" name="back" value={backHere} />
+          <button class="choice" type="submit">
+            <b data-template={t('v.loc.blockName', { name: '{name}' })} />
+            <span>{t('v.loc.blockSub')}</span>
+          </button>
+        </form>
+      )}
+      {viewerId && (
+        <form method="POST" data-ph-delete>
+          <input type="hidden" name="intent" value="delete-own-photo" />
+          <input type="hidden" name="photoId" value="" />
+          <input type="hidden" name="reviewPhotoId" value="" />
+          <button class="choice danger" type="submit" data-confirm={t('v.ph.deleteOwnSub')}>
+            <b>{t('v.ph.deleteOwn')}</b>
+            <span>{t('v.ph.deleteOwnSub')}</span>
+          </button>
+        </form>
+      )}
+    </dialog>
+
+    {/* Pressing a reviewer: their level and the badges they chose to show. */}
+    {
+      reviews.filter((review) => review.user_id).map((review) => {
+        const level = reviewerLevels.get(review.user_id!);
+        const words = BADGE_WORDS[lang === 'sv' ? 'sv' : 'en'];
+        const chosen = review.author_badges.filter((b) => BADGE_ART_IDS.has(b)).slice(0, 3);
+        return (
+          <dialog class="dlg" id={`dlg-badges-${review.id}`} aria-labelledby={`dlg-badges-${review.id}-h`}>
+            <div class="dhead">
+              <h2 id={`dlg-badges-${review.id}-h`}>{badgesTitle(review.author_name)}</h2>
+              <button class="x" type="button" data-close-dialog aria-label={t('common.close')}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
+            </div>
+            <p>{t('v.loc.badgesLead', { name: review.author_name })}</p>
+            {level && level.number >= 1 && level.number <= LEVEL_ART_COUNT && (
+              <div class="bw">
+                <img src={`/art/level/${level.number}.svg`} width="36" height="41" alt="" loading="lazy" />
+                <div>
+                  <b>{words.levels[level.number - 1]}</b>
+                  <span>{t('v.loc.levelLine', { n: level.number, points: formatNumber(level.from, lang) })}</span>
+                </div>
+              </div>
+            )}
+            {chosen.map((id) => (
+              <div class="bw">
+                <img src={`/art/badge/${id}.svg`} width="36" height="36" alt="" loading="lazy" />
+                <div>
+                  <b>{words.badges[id]?.name ?? id}</b>
+                  <span>{words.badges[id]?.desc}</span>
+                </div>
+              </div>
+            ))}
+            {chosen.length === 0 && <p>{t('v.loc.noChosenBadges', { name: review.author_name })}</p>}
+          </dialog>
+        );
+      })
+    }
+
+    {/* Invite people (website mockup: Private): friends to tick, anyone else
+        by the search, and one note for all of them. */}
+    {
+      isPrivateEvent && guests && (guests.isHost || guests.isCohost || guests.guestsCanInvite) && (
+        <dialog class="dlg" id="dlg-invite" aria-labelledby="dlg-invite-h" data-auto-open={guestError === 'none' ? '1' : undefined}>
+          <div class="dhead">
+            <h2 id="dlg-invite-h">{t('v.loc.invitePeople')}</h2>
+            <button class="x" type="button" data-close-dialog aria-label={t('common.close')}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
+          </div>
+          <form method="post" action="/api/guests" data-invite-form>
+            <input type="hidden" name="action" value="invite-many" />
+            <input type="hidden" name="locationId" value={location.id} />
+            <input type="hidden" name="back" value={backHere} />
+            {guestError === 'none' && <p role="alert" style="color:var(--v-danger)">{t('v.inv.none')}</p>}
+            <input class="field" type="search" autocomplete="off" placeholder={t('v.list.searchPeople')} aria-label={t('v.list.searchPeople')} data-invite-search />
+            <ul class="people" data-invite-results hidden />
+            {shareFriends.length > 0 && (
+              <>
+                <div class="tag">{t('v.list.yourFriends')}</div>
+                <ul class="people">
+                  {shareFriends.map((friend) => {
+                    const invited = Boolean(guests.guests?.some((g) => g.userId === friend.id));
+                    return (
+                      <li class="person">
+                        <span class="vtile" style={`background:${tint(friend.name)}`} aria-hidden="true">{initial(friend.name)}</span>
+                        <span class="who">{friend.name}</span>
+                        {invited ? (
+                          <span class="small">{t('v.inv.already')}</span>
+                        ) : (
+                          <label class="tick">
+                            <input type="checkbox" name="recipientId" value={friend.id} />
+                            <span>{t('v.inv.invite')}</span>
+                          </label>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </>
+            )}
+            <label class="label" for="invite-note">{t('v.inv.note')}</label>
+            <textarea id="invite-note" name="note" maxlength="500"></textarea>
+            <button class="vbtn primary" type="submit" data-invite-submit data-zero={t('v.inv.submit')} data-one={t('v.inv.submitOne')} data-many={t('v.inv.submitN', { n: '{n}' })}>
+              {t('v.inv.submit')}
+            </button>
+          </form>
+          <template data-invite-row>
+            <li class="person">
+              <span class="vtile" aria-hidden="true" />
+              <span class="who" />
+              <label class="tick">
+                <input type="checkbox" name="recipientId" value="" checked />
+                <span>{t('v.inv.invite')}</span>
+              </label>
+            </li>
+          </template>
+        </dialog>
+      )
+    }
+
     {/*
     One overlay for every gallery on the page, filled from whichever set was
     clicked. The hidden attribute keeps it out of the accessibility tree
@@ -1935,15 +2191,9 @@ const photoCountLabel = photos.length === 1 ? t('v.loc.onePhoto') : t('v.loc.pho
     <button class="gallery-nav prev" type="button" data-gallery-step="-1" aria-label={t('loc.previousPhoto')}>‹</button>
     <img class="gallery-image" alt="" />
     <button class="gallery-nav next" type="button" data-gallery-step="1" aria-label={t('loc.nextPhoto')}>›</button>
-    <span class="mono gallery-count" data-gallery-count></span>
-    {
-      /* Signed in and not your own picture — see reportHref. */
-      viewerId && (
-        <a class="gallery-report" data-gallery-report href="#" hidden>
-          {t('loc.reportPhoto')}
-        </a>
-      )
-    }
+    <span class="mono gallery-count" data-gallery-count data-of={t('v.ph.of', { n: '{n}', total: '{total}' })}></span>
+    <p class="gallery-by" data-gallery-by data-template={t('v.ph.by', { name: '{name}' })} hidden></p>
+    <button class="gallery-more" type="button" data-open-dialog="dlg-phm" aria-label={t('v.ph.more')}><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg></button>
     {
       (isModerator || canSetCover) && (
         <div
@@ -1986,32 +2236,7 @@ const photoCountLabel = photos.length === 1 ? t('v.loc.onePhoto') : t('v.loc.pho
     )
   }
 
-  {viewerId && <script type="application/json" data-report-photos set:html={JSON.stringify(reportByUrl)} />}
-
-  {
-    viewerId && (
-      <script is:inline>
-        (function () {
-          var block = document.querySelector('[data-report-photos]');
-          var link = document.querySelector('[data-gallery-report]');
-          if (!block || !link) return;
-
-          var byUrl = {};
-          try {
-            byUrl = JSON.parse(block.textContent || '{}');
-          } catch (error) {
-            return;
-          }
-
-          document.getElementById('gallery').addEventListener('photochange', function (event) {
-            var href = byUrl[event.detail];
-            link.hidden = !href;
-            if (href) link.setAttribute('href', href);
-          });
-        })();
-      </script>
-    )
-  }
+  <script type="application/json" data-photo-info set:html={JSON.stringify(photoInfo)} />
 
 {
   /*
@@ -2182,6 +2407,112 @@ const photoCountLabel = photos.length === 1 ? t('v.loc.onePhoto') : t('v.loc.pho
   <SiteFooter />
 </Base>
 
+<DialogScript />
+
+<script is:inline>
+  /*
+   * The photo viewer's caption and ⋯ (website mockup: Place): "Photo by …",
+   * and the More box filled in for the photo on screen — report it, block
+   * whoever put it there, or delete it if it is yours. Follows the viewer's
+   * photochange event, like the moderator bar.
+   */
+  (function () {
+    var overlay = document.getElementById('gallery');
+    var block = document.querySelector('[data-photo-info]');
+    if (!overlay || !block) return;
+    var info = {};
+    try {
+      info = JSON.parse(block.textContent || '{}');
+    } catch (e) {
+      return;
+    }
+    var by = overlay.querySelector('[data-gallery-by]');
+    var more = document.getElementById('dlg-phm');
+    var report = more && more.querySelector('[data-ph-report]');
+    var blockForm = more && more.querySelector('[data-ph-block]');
+    var del = more && more.querySelector('[data-ph-delete]');
+    var repph = document.getElementById('dlg-repph');
+    var set = function (root, name, value) {
+      if (!root) return;
+      var input = root.querySelector('[name="' + name + '"]');
+      if (input) input.value = value || '';
+    };
+    overlay.addEventListener('photochange', function (event) {
+      var photo = info[event.detail] || {};
+      if (by) {
+        by.hidden = !photo.by;
+        by.textContent = photo.by ? by.getAttribute('data-template').replace('{name}', photo.by) : '';
+      }
+      // A review photo is reported on its review; a place photo on the place.
+      set(repph, 'reviewId', photo.rpid ? photo.rid : '');
+      set(repph, 'photoId', photo.rpid || photo.pid);
+      if (report) report.hidden = Boolean(photo.mine);
+      if (blockForm) {
+        blockForm.hidden = Boolean(photo.mine) || !photo.by;
+        set(blockForm, 'photoId', photo.rpid ? '' : photo.pid);
+        set(blockForm, 'reviewPhotoId', photo.rpid);
+        var label = blockForm.querySelector('[data-template]');
+        if (label && photo.by) label.textContent = label.getAttribute('data-template').replace('{name}', photo.by);
+      }
+      if (del) {
+        del.hidden = !photo.mine;
+        set(del, 'photoId', photo.rpid ? '' : photo.pid);
+        set(del, 'reviewPhotoId', photo.rpid);
+      }
+    });
+  })();
+
+  /*
+   * Invite people: search adds ticked rows for anyone found, and the button
+   * says how many will be invited.
+   */
+  (function () {
+    var form = document.querySelector('[data-invite-form]');
+    if (!form) return;
+    var search = form.querySelector('[data-invite-search]');
+    var results = form.querySelector('[data-invite-results]');
+    var row = document.querySelector('[data-invite-row]');
+    var submit = form.querySelector('[data-invite-submit]');
+    var count = function () {
+      var n = form.querySelectorAll('input[name="recipientId"]:checked').length;
+      submit.textContent = n === 0 ? submit.getAttribute('data-zero') : n === 1 ? submit.getAttribute('data-one') : submit.getAttribute('data-many').replace('{n}', n);
+    };
+    form.addEventListener('change', count);
+    var timer = 0;
+    search.addEventListener('keydown', function (event) {
+      if (event.key === 'Enter') event.preventDefault();
+    });
+    search.addEventListener('input', function () {
+      var q = search.value.trim();
+      clearTimeout(timer);
+      if (q.length < 2) return;
+      timer = setTimeout(function () {
+        fetch('/api/people?q=' + encodeURIComponent(q), { credentials: 'same-origin' })
+          .then(function (r) { return r.ok ? r.json() : []; })
+          .then(function (people) {
+            if (search.value.trim() !== q) return;
+            // Rows already ticked stay; the rest are replaced by the new search.
+            results.querySelectorAll('li').forEach(function (li) {
+              if (!li.querySelector('input:checked')) li.remove();
+            });
+            people.forEach(function (person) {
+              if (form.querySelector('input[name="recipientId"][value="' + person.id + '"]')) return;
+              var li = row.content.firstElementChild.cloneNode(true);
+              li.querySelector('.vtile').textContent = (person.name || '?').charAt(0).toUpperCase();
+              li.querySelector('.vtile').style.background = '#34507F';
+              li.querySelector('.who').textContent = person.name;
+              li.querySelector('input').value = person.id;
+              results.appendChild(li);
+            });
+            results.hidden = results.children.length === 0;
+            count();
+          })
+          .catch(function () {});
+      }, 250);
+    });
+  })();
+</script>
+
 <script is:inline>
   /*
    * Share: the native sheet where the browser has one, the clipboard
@@ -2235,7 +2566,7 @@ const photoCountLabel = photos.length === 1 ? t('v.loc.onePhoto') : t('v.loc.pho
 
     function show() {
       image.src = urls[at];
-      counter.textContent = urls.length > 1 ? at + 1 + ' / ' + urls.length : '';
+      counter.textContent = urls.length > 1 ? (counter.getAttribute('data-of') || '{n} / {total}').replace('{n}', at + 1).replace('{total}', urls.length) : '';
       overlay.classList.toggle('single', urls.length < 2);
       /*
        * An event rather than one global function: the moderator bar and the
@@ -2395,23 +2726,13 @@ const photoCountLabel = photos.length === 1 ? t('v.loc.onePhoto') : t('v.loc.pho
    */
   (function () {
     document.addEventListener('click', function (event) {
+      // Opening and closing dialogs is DialogScript's; a ⋯ menu shuts behind one.
       var opener = event.target.closest('[data-open-dialog]');
       if (opener) {
-        var dlg = document.getElementById(opener.getAttribute('data-open-dialog'));
-        if (dlg && dlg.showModal) {
-          event.preventDefault();
-          var menu = opener.closest('details.more');
-          if (menu) menu.open = false;
-          dlg.showModal();
-        }
+        var menu = opener.closest('details.more');
+        if (menu) menu.open = false;
         return;
       }
-      if (event.target.closest('[data-close-dialog]')) {
-        var open = event.target.closest('dialog');
-        if (open) open.close();
-        return;
-      }
-      if (event.target.tagName === 'DIALOG') event.target.close();
       document.querySelectorAll('details.more[open]').forEach(function (d) {
         if (!d.contains(event.target)) d.open = false;
       });
@@ -2426,14 +2747,6 @@ const photoCountLabel = photos.length === 1 ? t('v.loc.onePhoto') : t('v.loc.pho
           ul.hidden = ul.getAttribute('data-guest-panel') !== key;
         });
       }
-      var invite = event.target.closest('[data-open-invite]');
-      if (invite) {
-        var box = document.getElementById('invite');
-        if (box) box.open = true;
-      }
-    });
-    document.querySelectorAll('dialog[data-auto-open]').forEach(function (d) {
-      if (d.showModal) d.showModal();
     });
   })();
 </script>
@@ -3385,6 +3698,43 @@ const photoCountLabel = photos.length === 1 ? t('v.loc.onePhoto') : t('v.loc.pho
   }
 
   /* ---- dialogs ---- */
+  .namebtn {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    text-align: left;
+  }
+  .namebtn:hover b {
+    text-decoration: underline;
+  }
+  .gallery-by {
+    position: absolute;
+    left: 24px;
+    bottom: 22px;
+    margin: 0;
+    max-width: calc(100% - 140px);
+    font-size: 15px;
+    font-weight: 600;
+    color: #ffffff;
+  }
+  .gallery-more {
+    position: absolute;
+    right: 24px;
+    bottom: 16px;
+    width: 44px;
+    height: 44px;
+    border: 0;
+    border-radius: 22px;
+    background: rgba(255, 255, 255, 0.14);
+    color: #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+  }
   .dlg {
     width: calc(100% - 32px);
     max-width: 480px;

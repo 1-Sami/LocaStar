@@ -14,6 +14,7 @@ import type { APIRoute } from 'astro';
 
 import { localePath } from '../../i18n/ui';
 import { currentUser } from '../../lib/auth';
+import { isUuid } from '../../lib/ids';
 import { safePath } from '../../lib/redirects';
 
 export const prerender = false;
@@ -49,6 +50,32 @@ export const POST: APIRoute = async ({ request, cookies, redirect }) => {
 
   try {
     switch (action) {
+      /*
+       * Picked from the Invite people box (website mockup: Private): ticked
+       * friends and people found by the search, by id, with one optional note.
+       * RLS decides each one, as for a typed username below.
+       */
+      case 'invite-many': {
+        const ids = [...new Set(form.getAll('recipientId').map(String).filter((id) => isUuid(id) && id !== user.id))];
+        if (ids.length === 0) return redirect(withParam(back, 'guestError', 'none') + '#invite');
+        const note = String(form.get('note') ?? '').trim().slice(0, 500) || null;
+        for (const recipientId of ids) await shareLocation(supabase, { locationId, senderId: user.id, recipientId, note });
+        return redirect(withParam(back, 'guestDone', 'invited') + '#guests');
+      }
+      /*
+       * Share a public place with somebody (website mockup: Place, Share): the
+       * same location_shares row the app's share sheet writes, which RLS only
+       * allows for a public place or your own.
+       */
+      case 'share': {
+        const recipientId = String(form.get('recipientId') ?? '');
+        if (!isUuid(recipientId) || recipientId === user.id) return redirect(back);
+        await shareLocation(supabase, { locationId, senderId: user.id, recipientId, note: null });
+        return redirect(withParam(back, 'shared', '1') + '#share');
+      }
+      case 'unshare':
+        await deleteShare(supabase, String(form.get('shareId') ?? ''));
+        return redirect(withParam(back, 'shared', '0') + '#share');
       case 'invite': {
         const username = String(form.get('username') ?? '').trim().replace(/^@/, '');
         if (username.length < 2) return redirect(withParam(back, 'guestError', 'notfound') + '#guests');

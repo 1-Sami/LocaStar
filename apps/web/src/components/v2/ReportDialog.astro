@@ -1,0 +1,48 @@
+---
+import { useTranslations } from '../../i18n/ui';
+
+/*
+ * Report this place / this review / this photo, in a box on the page (website
+ * mockup: Place, List). Posts to api/report.ts. Which review or photo is
+ * filled in by whatever opened it (data-fill on the opener, see
+ * DialogScript), and comes back in rid / pid when the box has to reopen with
+ * an error in it.
+ */
+interface Props {
+  /** "report", "reprev" or "repph": the dialog is dlg-<box>. */
+  box: string;
+  title: string;
+  locationId: string;
+  back: string;
+  reviewId?: string | null;
+  photoId?: string | null;
+  error?: string | null;
+}
+const { box, title, locationId, back, reviewId = null, photoId = null, error = null } = Astro.props;
+const lang = Astro.locals.lang ?? 'en';
+const t = useTranslations(lang);
+const id = `dlg-${box}`;
+---
+
+<dialog class="dlg" id={id} aria-labelledby={`${id}-h`} data-auto-open={error ? '1' : undefined}>
+  <div class="dhead">
+    <h2 id={`${id}-h`}>{title}</h2>
+    <button class="x" type="button" data-close-dialog aria-label={t('common.close')}>
+      <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
+    </button>
+  </div>
+  <form method="post" action="/api/report">
+    <input type="hidden" name="box" value={box} />
+    <input type="hidden" name="back" value={back} />
+    <input type="hidden" name="locationId" value={locationId} />
+    <input type="hidden" name="reviewId" value={reviewId ?? ''} />
+    <input type="hidden" name="photoId" value={photoId ?? ''} />
+    {error && <p class="err" role="alert" style="color:var(--v-danger)">{error}</p>}
+    <label class="pick"><input type="radio" name="reason" value="Wrong information" required />{t('v.list.reasonWrong')}</label>
+    <label class="pick"><input type="radio" name="reason" value="Inappropriate content" />{t('v.list.reasonInappropriate')}</label>
+    <label class="pick"><input type="radio" name="reason" value="Other" />{t('v.list.reasonOther')}</label>
+    <label class="label" for={`${id}-details`}>{t('v.list.whatIsWrong')}</label>
+    <textarea id={`${id}-details`} name="details" maxlength="1000"></textarea>
+    <button class="vbtn primary" type="submit">{t('v.list.submitReport')}</button>
+  </form>
+</dialog>

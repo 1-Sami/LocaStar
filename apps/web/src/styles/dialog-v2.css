@@ -236,3 +236,44 @@
 .dlg [hidden] {
   display: none !important;
 }
+
+/* A badge or level with its name and what it is for (a reviewer's badges). */
+.dlg .bw {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.dlg .bw img {
+  flex: none;
+}
+.dlg .bw b {
+  display: block;
+  font-size: 16px;
+  font-weight: 600;
+}
+.dlg .bw span {
+  font-size: 14px;
+  line-height: 19px;
+  color: var(--v-muted);
+}
+/* "Invite" beside a person: a tick box that reads as a button. */
+.dlg .tick {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 12px;
+  background: var(--v-line3);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.dlg .tick:has(input:checked) {
+  background: #14747a;
+  color: #ffffff;
+}
+.dlg .tick input {
+  accent-color: #ffffff;
+}

@@ -6,6 +6,9 @@
  * marked data-auto-open opens by itself — how the server shows one again
  * with an error in it. A #hash naming a dialog opens it as well, so a
  * redirect can come back to the box it was sent from.
+ *
+ * data-fill='{"reviewId":"…"}' on an opener writes those values into the
+ * fields of that name in the dialog first — one Report box serves every review.
  */
 ---
 
@@ -19,6 +22,15 @@
         var target = document.getElementById(opener.getAttribute('data-open-dialog'));
         if (target && target.showModal) {
           event.preventDefault();
+          var fill = opener.getAttribute('data-fill');
+          if (fill) {
+            try {
+              var values = JSON.parse(fill);
+              Object.keys(values).forEach(function (name) {
+                target.querySelectorAll('[name="' + name + '"]').forEach(function (input) { input.value = values[name]; });
+              });
+            } catch (e) {}
+          }
           var current = opener.closest('dialog');
           if (current && current !== target) current.close();
           target.showModal();
