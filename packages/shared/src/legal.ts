@@ -33,14 +33,14 @@ export type LegalDocument = {
 export const PRIVACY_POLICY: LegalDocument = {
   slug: "privacy",
   title: "Privacy Policy",
-  lastUpdated: "28 December 2026",
+  lastUpdated: "30 December 2026",
   sections: [
     {
       title: "Who we are",
       blocks: [
         {
           kind: "text",
-          text: "LocaStar is operated by Sadek Mirza, Stockholm, Sweden, who is the data controller for the personal data described here. You can reach us at {{support}} for any question about your data.",
+          text: "Locastar is operated by Sadek Mirza, Stockholm, Sweden, who is the data controller for the personal data described here. You can reach us at {{support}} for any question about your data.",
         },
       ],
     },
@@ -57,7 +57,7 @@ export const PRIVACY_POLICY: LegalDocument = {
             "Content you create — locations and activities you add (including their address, map position and photos), reviews and ratings, photos, lists, likes, saved places, and friend connections.",
             "Safety records — reports you file or that concern your content, and any warnings or restrictions applied to your account, together with the moderator action log.",
             "Technical error reports — if the app fails, it sends us the error, the screen it happened on, your app version and your platform. These contain nothing that identifies you or your account, and they are deleted after 30 days.",
-            "Feedback you send us — if you use Send feedback in the app, we receive the message you write, the category you choose, your app version and your platform. You need an account to send it, which is only there to keep out spam: the message is saved without your account, so we cannot tell who sent it and we cannot reply to it. Please do not put personal details in the message.",
+            "Feedback you send us — if you use Send feedback in the app or on the website, we receive the message you write, the category you choose, your app version and your platform. You need an account to send it, which is only there to keep out spam. When you send feedback, the message is saved without your account, so we cannot reply to it. To stop spam, we save how many messages your account has sent each day. That record is deleted within two days. Please do not put personal details in the message.",
             "Website visit statistics — we count visits to locastar.se with Cloudflare Web Analytics, which uses no cookies and does not store your IP address. We see only totals, such as which pages are read and which countries visitors come from. Cloudflare handles this for us as our data processor.",
             "Place statistics — when a place’s page is opened in the app or on the website, or someone taps its directions, website or phone number, we add one to that day’s total for that place. Nothing about who did it is kept: not your account, your device or your IP address. The place’s verified owner and our administrators can see these totals.",
           ],
@@ -75,10 +75,10 @@ export const PRIVACY_POLICY: LegalDocument = {
           kind: "bullets",
           items: [
             "To provide the service you asked for — creating your account, showing places near you, and saving your lists and reviews. Legal basis: performance of a contract.",
-            "To keep LocaStar safe — reviewing reports, moderating content, and restricting accounts that break the rules. Legal basis: our legitimate interest in a safe, trustworthy service.",
+            "To keep Locastar safe — reviewing reports, moderating content, and restricting accounts that break the rules. Legal basis: our legitimate interest in a safe, trustworthy service.",
             "To use your device location. Legal basis: your consent, given through your device’s location permission. You can withdraw it at any time in your device settings; nearby search will then stop working, but the rest of the app will not.",
             "To understand which parts of the website are used, from the visit totals described above. Legal basis: our legitimate interest in improving the website. Nothing is stored on your device for this.",
-            "To show the people who look after a place how it is used, from the daily place totals described above. Legal basis: our legitimate interest in helping places listed on LocaStar stay accurate and useful. Nothing that identifies you is part of those totals.",
+            "To show the people who look after a place how it is used, from the daily place totals described above. Legal basis: our legitimate interest in helping places listed on Locastar stay accurate and useful. Nothing that identifies you is part of those totals.",
           ],
         },
       ],
@@ -88,7 +88,7 @@ export const PRIVACY_POLICY: LegalDocument = {
       blocks: [
         {
           kind: "text",
-          text: "Locations and activities you add, your reviews, your username and profile picture, and any list you mark as public are visible to other people using LocaStar. Private activities and private lists are visible only to you and to anyone you share them with. If the host of a private activity chooses, the people invited can also see each other’s usernames. A co-host the host appoints can see everyone invited to that activity. If someone reports a private activity, or a photo or review on it, our moderators can see that activity, its photos and its reviews so they can handle the report. In the app and on the website, other users cannot see your email address, your saved places or what you have liked. Lists and reviews can show how many likes they have, but not who gave them.",
+          text: "Locations and activities you add, your reviews, your username and profile picture, and any list you mark as public are visible to other people using Locastar. Private activities and private lists are visible only to you and to anyone you share them with. If the host of a private activity chooses, the people invited can also see each other’s usernames. A co-host the host appoints can see everyone invited to that activity. If someone reports a private activity, or a photo or review on it, our moderators can see that activity, its photos and its reviews so they can handle the report. In the app and on the website, other users cannot see your email address, your saved places or what you have liked. Lists and reviews can show how many likes they have, but not who gave them.",
         },
         {
           kind: "text",
@@ -148,7 +148,7 @@ export const PRIVACY_POLICY: LegalDocument = {
       blocks: [
         {
           kind: "text",
-          text: "LocaStar is not intended for children under 13. If you believe a child has created an account, contact us and we will remove it.",
+          text: "Locastar is not intended for children under 13. If you believe a child has created an account, contact us and we will remove it.",
         },
       ],
     },
@@ -174,7 +174,7 @@ export const TERMS_OF_SERVICE: LegalDocument = {
       blocks: [
         {
           kind: "text",
-          text: "LocaStar is operated by Sadek Mirza, Stockholm, Sweden, who can be reached at {{support}}. By creating an account or using the app you agree to these terms. If you do not agree, please do not use LocaStar.",
+          text: "Locastar is operated by Sadek Mirza, Stockholm, Sweden, who can be reached at {{support}}. By creating an account or using the app you agree to these terms. If you do not agree, please do not use Locastar.",
         },
       ],
     },
@@ -192,7 +192,7 @@ export const TERMS_OF_SERVICE: LegalDocument = {
       blocks: [
         {
           kind: "text",
-          text: "You keep ownership of everything you add. By posting it, you give us permission to show it inside LocaStar so the app can work. You can remove your content at any time.",
+          text: "You keep ownership of everything you add. By posting it, you give us permission to show it inside Locastar so the app can work. You can remove your content at any time.",
         },
         { kind: "text", text: "You are responsible for what you post, and you agree not to:" },
         {
@@ -202,7 +202,7 @@ export const TERMS_OF_SERVICE: LegalDocument = {
             "post anything hateful, harassing, threatening, discriminatory or sexually explicit",
             "write fake reviews, or reviews for a place you have not actually been to",
             "upload photos you do not have the right to use, or that show identifiable people without their agreement",
-            "post someone’s private information, or use LocaStar to advertise, spam or scam",
+            "post someone’s private information, or use Locastar to advertise, spam or scam",
             "add a private location or activity that is unlawful, or that you do not have the right to organise",
             "act for an organisation you do not represent, or claim a place or event that is not yours",
           ],
@@ -235,7 +235,7 @@ export const TERMS_OF_SERVICE: LegalDocument = {
         },
         {
           kind: "text",
-          text: "The organisation is responsible for what is done under its name, including by its staff, and for removing people who no longer work for it. Organisation accounts are free during the current pilot. If we start charging for them, we will agree the price with the organisation in writing before anything is charged. We may end an organisation’s access to its places if it misuses it — for example by misrepresenting a place or acting on places that are not its own. Its places stay on LocaStar.",
+          text: "The organisation is responsible for what is done under its name, including by its staff, and for removing people who no longer work for it. Organisation accounts are free during the current pilot. If we start charging for them, we will agree the price with the organisation in writing before anything is charged. We may end an organisation’s access to its places if it misuses it — for example by misrepresenting a place or acting on places that are not its own. Its places stay on Locastar.",
         },
       ],
     },
@@ -244,11 +244,11 @@ export const TERMS_OF_SERVICE: LegalDocument = {
       blocks: [
         {
           kind: "text",
-          text: "Almost everything in LocaStar is added by other people, not by us. We do not check that a place exists, that it is open, that it is safe, or that it is accurately described. Opening hours, addresses and ratings can all be wrong or out of date.",
+          text: "Almost everything in Locastar is added by other people, not by us. We do not check that a place exists, that it is open, that it is safe, or that it is accurately described. Opening hours, addresses and ratings can all be wrong or out of date.",
         },
         {
           kind: "text",
-          text: "Use your own judgement, especially outdoors. Going to a place you found in LocaStar is your own decision and at your own risk. Nothing in the app is advice about whether an activity is safe or suitable for you.",
+          text: "Use your own judgement, especially outdoors. Going to a place you found in Locastar is your own decision and at your own risk. Nothing in the app is advice about whether an activity is safe or suitable for you.",
         },
       ],
     },
@@ -257,7 +257,7 @@ export const TERMS_OF_SERVICE: LegalDocument = {
       blocks: [
         {
           kind: "text",
-          text: "We work to keep LocaStar available and working, but we provide it as it is. We are not liable for content other users post, for anything that happens when you visit a place you found here, or for losses caused by the app being unavailable. Nothing in these terms limits liability that cannot be limited under Swedish law, including liability for death or personal injury caused by negligence. Your statutory rights as a consumer are unaffected.",
+          text: "We work to keep Locastar available and working, but we provide it as it is. We are not liable for content other users post, for anything that happens when you visit a place you found here, or for losses caused by the app being unavailable. Nothing in these terms limits liability that cannot be limited under Swedish law, including liability for death or personal injury caused by negligence. Your statutory rights as a consumer are unaffected.",
         },
       ],
     },
@@ -275,7 +275,7 @@ export const TERMS_OF_SERVICE: LegalDocument = {
       blocks: [
         {
           kind: "text",
-          text: "We may update these terms as LocaStar develops. If a change is significant, we will tell you in the app before it takes effect. These terms are governed by Swedish law, and disputes fall to the Swedish courts. As a consumer you may also take a dispute to the National Board for Consumer Disputes (Allmänna reklamationsnämnden, ARN) at arn.se.",
+          text: "We may update these terms as Locastar develops. If a change is significant, we will tell you in the app before it takes effect. These terms are governed by Swedish law, and disputes fall to the Swedish courts. As a consumer you may also take a dispute to the National Board for Consumer Disputes (Allmänna reklamationsnämnden, ARN) at arn.se.",
         },
       ],
     },
@@ -288,11 +288,11 @@ export const DELETE_ACCOUNT_INFO: LegalDocument = {
   lastUpdated: "28 December 2026",
   sections: [
     {
-      title: "Deleting your LocaStar account",
+      title: "Deleting your Locastar account",
       blocks: [
         {
           kind: "text",
-          text: "You can delete your LocaStar account at any time, from inside the app or by emailing us. Deletion is immediate and cannot be undone. We email you afterwards, so you can contact us if it was not you.",
+          text: "You can delete your Locastar account at any time, from inside the app or by emailing us. Deletion is immediate and cannot be undone. We email you afterwards, so you can contact us if it was not you.",
         },
       ],
     },
@@ -303,7 +303,7 @@ export const DELETE_ACCOUNT_INFO: LegalDocument = {
         {
           kind: "bullets",
           items: [
-            "Open LocaStar and sign in.",
+            "Open Locastar and sign in.",
             "Go to Profile, tap your name at the top, then Settings.",
             "Under Privacy, choose Delete account, then Delete my account, and confirm.",
           ],
@@ -336,11 +336,11 @@ export const DELETE_ACCOUNT_INFO: LegalDocument = {
       blocks: [
         {
           kind: "text",
-          text: "Reviews, photos and places you added stay in LocaStar with your name removed from them. They are no longer linked to you or to any account, and nothing on them identifies you.",
+          text: "Reviews, photos and places you added stay in Locastar with your name removed from them. They are no longer linked to you or to any account, and nothing on them identifies you.",
         },
         {
           kind: "text",
-          text: "This is deliberate. A place someone added and other people have since reviewed, photographed and saved does not stop existing because one person leaves — removing it would delete other people’s work along with it. Anonymised contributions are kept for as long as LocaStar runs.",
+          text: "This is deliberate. A place someone added and other people have since reviewed, photographed and saved does not stop existing because one person leaves — removing it would delete other people’s work along with it. Anonymised contributions are kept for as long as Locastar runs.",
         },
         {
           kind: "text",
@@ -381,7 +381,7 @@ export const DELETE_ACCOUNT_INFO: LegalDocument = {
       blocks: [
         {
           kind: "text",
-          text: "Deleted data is removed from LocaStar immediately, but may persist in encrypted database backups for a short period before those are rotated out. It is not accessible from the app or used for anything once deleted.",
+          text: "Deleted data is removed from Locastar immediately, but may persist in encrypted database backups for a short period before those are rotated out. It is not accessible from the app or used for anything once deleted.",
         },
       ],
     },

@@ -264,3 +264,32 @@ export async function lookupCoordinates(text: string): Promise<Lookup> {
     return { ok: true, pin: { lat: coords.lat, lng: coords.lng, street: null, area: null, city: null, country: 'Sweden' } };
   }
 }
+
+/**
+ * lookupAddress, and again when that fails (owner, 2026-12-30): with only the
+ * street and postcode, then with the street and the municipality. Locastar's
+ * own addresses name small towns the geocoder does not know — "Vasavägen 80,
+ * 633 56 Vilsta" — while "Vasavägen 80, Eskilstuna" is found at once.
+ */
+export async function lookupAddressWithFallback(
+  street: string,
+  area: string,
+  kommunForTown?: (town: string) => Promise<string | null>,
+): Promise<Lookup> {
+  const first = await lookupAddress(street, area);
+  if (first.ok || first.error === 'failed') return first;
+  const postcode = area.match(/\d{3} ?\d{2}/)?.[0] ?? null;
+  const town = area.replace(/\d{3} ?\d{2}/, '').trim();
+  if (postcode && town) {
+    const byPostcode = await lookupAddress(street, postcode);
+    if (byPostcode.ok) return byPostcode;
+  }
+  if (town && kommunForTown) {
+    const kommun = await kommunForTown(town).catch(() => null);
+    if (kommun && kommun.toLowerCase() !== town.toLowerCase()) {
+      const byKommun = await lookupAddress(street, kommun);
+      if (byKommun.ok) return byKommun;
+    }
+  }
+  return first;
+}

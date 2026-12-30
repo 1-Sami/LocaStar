@@ -8,7 +8,8 @@ import {
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import type { AddFormCopy } from '../i18n/addForm';
-import { lookupAddress, lookupCoordinates } from './geocode';
+import { fetchKommunNameForTown } from '@locastar/shared';
+import { lookupAddressWithFallback, lookupCoordinates } from './geocode';
 import {
   checkPhotos,
   dayEnd,
@@ -148,7 +149,9 @@ export async function addFromForm(args: {
   }
 
   // ---- the pin -------------------------------------------------------------
-  const lookup = mode === 'address' ? await lookupAddress(values.street, values.area) : await lookupCoordinates(values.coords);
+  const lookup = mode === 'address'
+      ? await lookupAddressWithFallback(values.street, values.area, (town) => fetchKommunNameForTown(supabase, town))
+      : await lookupCoordinates(values.coords);
   if (!lookup.ok) return fail(lookupMessage(lookup, copy));
   const pin = lookup.pin;
 

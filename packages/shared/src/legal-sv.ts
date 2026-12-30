@@ -16,14 +16,14 @@ import { DELETE_ACCOUNT_INFO, PRIVACY_POLICY, TERMS_OF_SERVICE, type LegalDocume
 export const PRIVACY_POLICY_SV: LegalDocument = {
   slug: "privacy",
   title: "Integritetspolicy",
-  lastUpdated: "28 december 2026",
+  lastUpdated: "30 december 2026",
   sections: [
     {
       title: "Vilka vi är",
       blocks: [
         {
           kind: "text",
-          text: "LocaStar drivs av Sadek Mirza, Stockholm, Sverige, som är personuppgiftsansvarig för de personuppgifter som beskrivs här. Du når oss på {{support}} med alla frågor om dina uppgifter.",
+          text: "Locastar drivs av Sadek Mirza, Stockholm, Sverige, som är personuppgiftsansvarig för de personuppgifter som beskrivs här. Du når oss på {{support}} med alla frågor om dina uppgifter.",
         },
       ],
     },
@@ -40,7 +40,7 @@ export const PRIVACY_POLICY_SV: LegalDocument = {
             "Innehåll du skapar — platser och aktiviteter du lägger till (med adress, position på kartan och bilder), recensioner och betyg, bilder, listor, gilla-markeringar, sparade platser och vänkontakter.",
             "Säkerhetsuppgifter — rapporter du gör eller som gäller ditt innehåll, och varningar eller begränsningar på ditt konto, tillsammans med loggen över moderatorernas åtgärder.",
             "Tekniska felrapporter — om appen kraschar skickar den oss felet, vilken skärm det hände på, din appversion och din plattform. De innehåller inget som identifierar dig eller ditt konto, och de raderas efter 30 dagar.",
-            "Feedback du skickar — om du använder Skicka feedback i appen får vi meddelandet du skriver, kategorin du väljer, din appversion och din plattform. Du behöver ett konto för att skicka det, men det är bara för att hålla borta spam: meddelandet sparas utan ditt konto, så vi kan inte se vem som skickade det och kan inte svara. Skriv därför inga personliga uppgifter i meddelandet.",
+            "Feedback du skickar — om du använder Skicka feedback i appen eller på webbplatsen får vi meddelandet du skriver, kategorin du väljer, din appversion och din plattform. Du behöver ett konto för att skicka det, men det är bara för att hålla borta spam. När du skickar feedback sparas meddelandet utan ditt konto, så vi kan inte svara. För att stoppa spam sparar vi hur många meddelanden ditt konto har skickat per dag. Uppgiften raderas inom två dagar. Skriv inga personliga uppgifter i meddelandet.",
             "Besöksstatistik för webbplatsen — vi räknar besök på locastar.se med Cloudflare Web Analytics, som inte använder cookies och inte sparar din IP-adress. Vi ser bara totaler, till exempel vilka sidor som läses och vilka länder besökarna kommer från. Cloudflare sköter detta åt oss som vårt personuppgiftsbiträde.",
             "Statistik för platser — när en plats sida öppnas i appen eller på webbplatsen, eller någon trycker på vägbeskrivning, webbplats eller telefonnummer, lägger vi till ett till den dagens total för platsen. Inget om vem som gjorde det sparas: inte ditt konto, din enhet eller din IP-adress. Platsens verifierade ägare och våra administratörer kan se de här totalerna.",
           ],
@@ -58,10 +58,10 @@ export const PRIVACY_POLICY_SV: LegalDocument = {
           kind: "bullets",
           items: [
             "För att ge dig tjänsten du har bett om — skapa ditt konto, visa platser nära dig och spara dina listor och recensioner. Rättslig grund: fullgörande av avtal.",
-            "För att hålla LocaStar säkert — gå igenom rapporter, moderera innehåll och begränsa konton som bryter mot reglerna. Rättslig grund: vårt berättigade intresse av en säker och pålitlig tjänst.",
+            "För att hålla Locastar säkert — gå igenom rapporter, moderera innehåll och begränsa konton som bryter mot reglerna. Rättslig grund: vårt berättigade intresse av en säker och pålitlig tjänst.",
             "För att använda din enhets plats. Rättslig grund: ditt samtycke, som du ger genom enhetens platsbehörighet. Du kan ta tillbaka det när som helst i enhetens inställningar; då slutar sökningen nära dig att fungera, men resten av appen fungerar som vanligt.",
             "För att förstå vilka delar av webbplatsen som används, utifrån besökstotalerna ovan. Rättslig grund: vårt berättigade intresse av att förbättra webbplatsen. Inget sparas på din enhet för detta.",
-            "För att visa dem som sköter en plats hur den används, utifrån de dagliga totalerna ovan. Rättslig grund: vårt berättigade intresse av att hjälpa platserna på LocaStar att vara korrekta och användbara. Inget som identifierar dig ingår i totalerna.",
+            "För att visa dem som sköter en plats hur den används, utifrån de dagliga totalerna ovan. Rättslig grund: vårt berättigade intresse av att hjälpa platserna på Locastar att vara korrekta och användbara. Inget som identifierar dig ingår i totalerna.",
           ],
         },
       ],
@@ -71,7 +71,7 @@ export const PRIVACY_POLICY_SV: LegalDocument = {
       blocks: [
         {
           kind: "text",
-          text: "Platser och aktiviteter du lägger till, dina recensioner, ditt användarnamn och din profilbild, och listor du gör offentliga syns för andra som använder LocaStar. Privata aktiviteter och privata listor syns bara för dig och för dem du delar dem med. Om värden för en privat aktivitet vill det kan de inbjudna också se varandras användarnamn. En medvärd som värden utser kan se alla som är inbjudna till aktiviteten. Om någon rapporterar en privat aktivitet, eller en bild eller recension på den, kan våra moderatorer se aktiviteten, dess bilder och recensioner för att kunna hantera rapporten. I appen och på webbplatsen kan andra användare inte se din e-postadress, dina sparade platser eller vad du har gillat. Listor och recensioner kan visa hur många gilla-markeringar de har, men inte vem som har gett dem.",
+          text: "Platser och aktiviteter du lägger till, dina recensioner, ditt användarnamn och din profilbild, och listor du gör offentliga syns för andra som använder Locastar. Privata aktiviteter och privata listor syns bara för dig och för dem du delar dem med. Om värden för en privat aktivitet vill det kan de inbjudna också se varandras användarnamn. En medvärd som värden utser kan se alla som är inbjudna till aktiviteten. Om någon rapporterar en privat aktivitet, eller en bild eller recension på den, kan våra moderatorer se aktiviteten, dess bilder och recensioner för att kunna hantera rapporten. I appen och på webbplatsen kan andra användare inte se din e-postadress, dina sparade platser eller vad du har gillat. Listor och recensioner kan visa hur många gilla-markeringar de har, men inte vem som har gett dem.",
         },
         {
           kind: "text",
@@ -131,7 +131,7 @@ export const PRIVACY_POLICY_SV: LegalDocument = {
       blocks: [
         {
           kind: "text",
-          text: "LocaStar är inte avsett för barn under 13 år. Om du tror att ett barn har skapat ett konto, kontakta oss så tar vi bort det.",
+          text: "Locastar är inte avsett för barn under 13 år. Om du tror att ett barn har skapat ett konto, kontakta oss så tar vi bort det.",
         },
       ],
     },
@@ -157,7 +157,7 @@ export const TERMS_OF_SERVICE_SV: LegalDocument = {
       blocks: [
         {
           kind: "text",
-          text: "LocaStar drivs av Sadek Mirza, Stockholm, Sverige, som nås på {{support}}. Genom att skapa ett konto eller använda appen godkänner du de här villkoren. Om du inte godkänner dem, använd inte LocaStar.",
+          text: "Locastar drivs av Sadek Mirza, Stockholm, Sverige, som nås på {{support}}. Genom att skapa ett konto eller använda appen godkänner du de här villkoren. Om du inte godkänner dem, använd inte Locastar.",
         },
       ],
     },
@@ -175,7 +175,7 @@ export const TERMS_OF_SERVICE_SV: LegalDocument = {
       blocks: [
         {
           kind: "text",
-          text: "Du äger fortfarande allt du lägger till. Genom att lägga upp det ger du oss tillstånd att visa det i LocaStar så att appen kan fungera. Du kan ta bort ditt innehåll när som helst.",
+          text: "Du äger fortfarande allt du lägger till. Genom att lägga upp det ger du oss tillstånd att visa det i Locastar så att appen kan fungera. Du kan ta bort ditt innehåll när som helst.",
         },
         { kind: "text", text: "Du ansvarar för det du lägger upp, och du lovar att inte:" },
         {
@@ -185,7 +185,7 @@ export const TERMS_OF_SERVICE_SV: LegalDocument = {
             "lägga upp något hatiskt, trakasserande, hotfullt, diskriminerande eller sexuellt explicit",
             "skriva falska recensioner, eller recensioner av en plats du inte har besökt",
             "ladda upp bilder som du inte har rätt att använda, eller som visar personer som går att känna igen utan deras samtycke",
-            "lägga upp någon annans privata uppgifter, eller använda LocaStar för reklam, spam eller bedrägerier",
+            "lägga upp någon annans privata uppgifter, eller använda Locastar för reklam, spam eller bedrägerier",
             "lägga till en privat plats eller aktivitet som är olaglig, eller som du inte har rätt att ordna",
             "agera för en organisation du inte företräder, eller ansöka om en plats eller ett evenemang som inte är ditt",
           ],
@@ -218,7 +218,7 @@ export const TERMS_OF_SERVICE_SV: LegalDocument = {
         },
         {
           kind: "text",
-          text: "Organisationen ansvarar för det som görs i dess namn, även av dess personal, och för att ta bort personer som inte längre arbetar där. Organisationskonton är gratis under det nuvarande pilotprojektet. Om vi börjar ta betalt kommer vi överens om priset med organisationen skriftligen innan något debiteras. Vi kan stänga en organisations tillgång till dess platser om den missbrukar den — till exempel genom att ge en felaktig bild av en plats eller agera på platser som inte är dess egna. Platserna finns kvar på LocaStar.",
+          text: "Organisationen ansvarar för det som görs i dess namn, även av dess personal, och för att ta bort personer som inte längre arbetar där. Organisationskonton är gratis under det nuvarande pilotprojektet. Om vi börjar ta betalt kommer vi överens om priset med organisationen skriftligen innan något debiteras. Vi kan stänga en organisations tillgång till dess platser om den missbrukar den — till exempel genom att ge en felaktig bild av en plats eller agera på platser som inte är dess egna. Platserna finns kvar på Locastar.",
         },
       ],
     },
@@ -227,11 +227,11 @@ export const TERMS_OF_SERVICE_SV: LegalDocument = {
       blocks: [
         {
           kind: "text",
-          text: "Nästan allt i LocaStar läggs till av andra människor, inte av oss. Vi kontrollerar inte att en plats finns, att den är öppen, att den är säker eller att den är rätt beskriven. Öppettider, adresser och betyg kan vara fel eller inaktuella.",
+          text: "Nästan allt i Locastar läggs till av andra människor, inte av oss. Vi kontrollerar inte att en plats finns, att den är öppen, att den är säker eller att den är rätt beskriven. Öppettider, adresser och betyg kan vara fel eller inaktuella.",
         },
         {
           kind: "text",
-          text: "Använd ditt eget omdöme, särskilt utomhus. Att besöka en plats du hittat i LocaStar är ditt eget beslut och sker på egen risk. Inget i appen är råd om huruvida en aktivitet är säker eller passar dig.",
+          text: "Använd ditt eget omdöme, särskilt utomhus. Att besöka en plats du hittat i Locastar är ditt eget beslut och sker på egen risk. Inget i appen är råd om huruvida en aktivitet är säker eller passar dig.",
         },
       ],
     },
@@ -240,12 +240,12 @@ export const TERMS_OF_SERVICE_SV: LegalDocument = {
       blocks: [
         {
           kind: "text",
-          text: "Vi arbetar för att LocaStar ska vara tillgängligt och fungera, men vi tillhandahåller det i befintligt skick. Vi ansvarar inte för innehåll som andra användare lägger upp, för något som händer när du besöker en plats du hittat här, eller för förluster som beror på att appen inte är tillgänglig. Inget i de här villkoren begränsar ansvar som inte får begränsas enligt svensk lag, till exempel ansvar för dödsfall eller personskada som orsakats av vårdslöshet. Dina lagstadgade rättigheter som konsument påverkas inte.",
+          text: "Vi arbetar för att Locastar ska vara tillgängligt och fungera, men vi tillhandahåller det i befintligt skick. Vi ansvarar inte för innehåll som andra användare lägger upp, för något som händer när du besöker en plats du hittat här, eller för förluster som beror på att appen inte är tillgänglig. Inget i de här villkoren begränsar ansvar som inte får begränsas enligt svensk lag, till exempel ansvar för dödsfall eller personskada som orsakats av vårdslöshet. Dina lagstadgade rättigheter som konsument påverkas inte.",
         },
       ],
     },
     {
-      title: "När du slutar använda LocaStar",
+      title: "När du slutar använda Locastar",
       blocks: [
         {
           kind: "text",
@@ -258,7 +258,7 @@ export const TERMS_OF_SERVICE_SV: LegalDocument = {
       blocks: [
         {
           kind: "text",
-          text: "Vi kan uppdatera de här villkoren när LocaStar utvecklas. Om en ändring är betydande berättar vi det i appen innan den börjar gälla. Villkoren regleras av svensk lag, och tvister avgörs av svensk domstol. Som konsument kan du också vända dig till Allmänna reklamationsnämnden (ARN), arn.se.",
+          text: "Vi kan uppdatera de här villkoren när Locastar utvecklas. Om en ändring är betydande berättar vi det i appen innan den börjar gälla. Villkoren regleras av svensk lag, och tvister avgörs av svensk domstol. Som konsument kan du också vända dig till Allmänna reklamationsnämnden (ARN), arn.se.",
         },
       ],
     },
@@ -271,11 +271,11 @@ export const DELETE_ACCOUNT_INFO_SV: LegalDocument = {
   lastUpdated: "28 december 2026",
   sections: [
     {
-      title: "Radera ditt LocaStar-konto",
+      title: "Radera ditt Locastar-konto",
       blocks: [
         {
           kind: "text",
-          text: "Du kan radera ditt LocaStar-konto när som helst, i appen eller genom att mejla oss. Raderingen sker direkt och går inte att ångra. Vi mejlar dig efteråt, så att du kan kontakta oss om det inte var du.",
+          text: "Du kan radera ditt Locastar-konto när som helst, i appen eller genom att mejla oss. Raderingen sker direkt och går inte att ångra. Vi mejlar dig efteråt, så att du kan kontakta oss om det inte var du.",
         },
       ],
     },
@@ -286,7 +286,7 @@ export const DELETE_ACCOUNT_INFO_SV: LegalDocument = {
         {
           kind: "bullets",
           items: [
-            "Öppna LocaStar och logga in.",
+            "Öppna Locastar och logga in.",
             "Gå till Profil, tryck på ditt namn högst upp och välj Inställningar.",
             "Under Integritet väljer du Radera konto, sedan Radera mitt konto, och bekräftar.",
           ],
@@ -319,11 +319,11 @@ export const DELETE_ACCOUNT_INFO_SV: LegalDocument = {
       blocks: [
         {
           kind: "text",
-          text: "Recensioner, bilder och platser du har lagt till finns kvar i LocaStar utan ditt namn. De är inte längre kopplade till dig eller något konto, och inget på dem identifierar dig.",
+          text: "Recensioner, bilder och platser du har lagt till finns kvar i Locastar utan ditt namn. De är inte längre kopplade till dig eller något konto, och inget på dem identifierar dig.",
         },
         {
           kind: "text",
-          text: "Det är medvetet. En plats som någon har lagt till och som andra sedan har recenserat, fotograferat och sparat slutar inte finnas för att en person lämnar — att ta bort den skulle radera andras arbete också. Anonymiserade bidrag sparas så länge LocaStar finns.",
+          text: "Det är medvetet. En plats som någon har lagt till och som andra sedan har recenserat, fotograferat och sparat slutar inte finnas för att en person lämnar — att ta bort den skulle radera andras arbete också. Anonymiserade bidrag sparas så länge Locastar finns.",
         },
         {
           kind: "text",
@@ -364,7 +364,7 @@ export const DELETE_ACCOUNT_INFO_SV: LegalDocument = {
       blocks: [
         {
           kind: "text",
-          text: "Raderade uppgifter tas bort från LocaStar direkt, men kan finnas kvar en kort tid i krypterade säkerhetskopior av databasen innan de ersätts. De går inte att nå från appen och används inte till något när de väl är raderade.",
+          text: "Raderade uppgifter tas bort från Locastar direkt, men kan finnas kvar en kort tid i krypterade säkerhetskopior av databasen innan de ersätts. De går inte att nå från appen och används inte till något när de väl är raderade.",
         },
       ],
     },

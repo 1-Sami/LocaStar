@@ -116,7 +116,9 @@ if (user) {
 }
 
 /* Alphabetical in the reader's language, with Other last, as the app lists them. */
+// Events and festivals are not places (owner, 2026-12-30): the place form leaves them out.
 const categoryOptions = categories
+  .filter((c) => kind !== 'place' || (c.slug !== 'events' && c.slug !== 'festival'))
   .map((c) => ({ id: c.id, slug: c.slug, label: categoryName(c.slug, lang) ?? c.name }))
   .sort((a, b) => (a.slug === 'other' ? 1 : b.slug === 'other' ? -1 : a.label.localeCompare(b.label, lang)));
 
@@ -544,6 +546,7 @@ const icon = {
       },
     },
     locationBase: p('/location/'),
+    lang,
   }}
 >
   (() => {
@@ -601,7 +604,14 @@ const icon = {
       fields.hidden = true;
       found.hidden = true;
       pinned.hidden = false;
-      const near = (data.nearby || [])[0];
+      form._pin = { lat: pin.lat, lng: pin.lng, street: mode() === 'address' ? form.street.value.trim() : '' };
+      renderDup(data.nearby);
+      form.dataset.pinned = '1';
+      update();
+    };
+
+    const renderDup = (nearby) => {
+      const near = (nearby || [])[0];
       dup.replaceChildren();
       dup.hidden = !near;
       if (near) {
@@ -625,9 +635,18 @@ const icon = {
         row.append(open, mine);
         dup.append(item, row);
       }
-      form.dataset.pinned = '1';
-      update();
     };
+
+    // A new category asks again whether the place is already here (owner).
+    form.category?.addEventListener('change', async () => {
+      if (!form.dataset.pinned || !form._pin) return;
+      const slug = form.category.selectedOptions[0]?.dataset.slug || '';
+      const q = new URLSearchParams({ lat: String(form._pin.lat), lng: String(form._pin.lng), category: slug, street: form._pin.street, lang });
+      try {
+        const data = await (await fetch('/api/duplicates?' + q.toString(), { credentials: 'same-origin' })).json();
+        renderDup(data.nearby);
+      } catch {}
+    });
 
     const render = (data) => {
       found.replaceChildren();
@@ -671,7 +690,7 @@ const icon = {
     };
 
     const check = async () => {
-      const params = new URLSearchParams({ mode: mode() });
+      const params = new URLSearchParams({ mode: mode(), lang });
       if (mode() === 'coords') params.set('coords', `${form.lat.value}, ${form.lng.value}`);
       else {
         params.set('street', form.street.value);
@@ -749,7 +768,8 @@ const icon = {
       if (!nameInput.value.trim()) miss.push(text.miss.name);
       if (kind !== 'private' && !form.category.value) miss.push(text.miss.category);
       if (kind !== 'place' && !(form.startDate.value && form.startTime.value && form.endDate.value && form.endTime.value)) miss.push(text.miss.dateTime);
-      const hasWhere = form.dataset.pinned || (mode() === 'address' ? form.street.value.trim() && form.town.value.trim() : form.lat.value.trim() && form.lng.value.trim());
+      // Until the spot is confirmed with "Ja, det stämmer" (owner, 2026-12-30).
+      const hasWhere = Boolean(form.dataset.pinned);
       if (!hasWhere) miss.push(text.miss.where);
       const asOrg = radio('publishAs');
       if (kind !== 'private') {

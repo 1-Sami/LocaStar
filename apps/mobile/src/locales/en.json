@@ -911,7 +911,7 @@
     "message": "Your message",
     "placeholder": "What would you like Locastar to do?",
     "needsWords": "A few more words, so we know what you mean.",
-    "anonymous": "Sent anonymously. We can't see who you are, so we can't reply.",
+    "anonymous": "The message is saved without your account, so we cannot reply. To stop spam, we count how many you send each day.",
     "send": "Send",
     "sending": "Sending…",
     "thanks": "Thank you!",

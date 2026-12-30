@@ -1,8 +1,8 @@
-import { fetchNearbyLocationsBrief, mediaUrl, previewPlaceTown, thumbnailUrl } from '@locastar/shared';
+import { categoryName, fetchKommunNameForTown, fetchPossibleDuplicates, mediaUrl, previewPlaceTown, thumbnailUrl } from '@locastar/shared';
 import type { APIRoute } from 'astro';
 
 import { currentUser } from '../../lib/auth';
-import { lookupAddress, lookupCoordinates } from '../../lib/geocode';
+import { lookupAddressWithFallback, lookupCoordinates } from '../../lib/geocode';
 
 /*
  * "Check location" on the add form: where would this pin go, and is something
@@ -28,7 +28,9 @@ const json = (body: unknown, status = 200) =>
     headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
   });
 
-export const GET: APIRoute = async ({ request, cookies, url }) => {
+export const GET: APIRoute = async ({ request, cookies, url, locals }) => {
+  // The form calls /api/geocode from both languages, so it says which.
+  const lang = url.searchParams.get('lang') === 'sv' || locals.lang === 'sv' ? 'sv' : 'en';
   const { user, supabase } = await currentUser(cookies, request.headers);
   if (!user) return json({ ok: false, error: 'signed-out' }, 401);
 
@@ -41,7 +43,10 @@ export const GET: APIRoute = async ({ request, cookies, url }) => {
 
   if (mode === 'address' ? !street || !area : !coords) return json({ ok: false, error: 'empty' }, 400);
 
-  const lookup = mode === 'address' ? await lookupAddress(street, area) : await lookupCoordinates(coords);
+  const lookup =
+    mode === 'address'
+      ? await lookupAddressWithFallback(street, area, (town) => fetchKommunNameForTown(supabase, town))
+      : await lookupCoordinates(coords);
   if (!lookup.ok) return json(lookup);
 
   const { pin } = lookup;
@@ -49,14 +54,9 @@ export const GET: APIRoute = async ({ request, cookies, url }) => {
   // The municipality, and the town the database will save (0234/0236), so
   // the box can say "141 32 Huddinge · Huddinge kommun" before anything is sent.
   const previewing = previewPlaceTown(supabase, { lat: pin.lat, lng: pin.lng, city: pin.city, name, address }).catch(() => null);
+  // Same category within 200 m, or the same street and number (0237).
   const nearby = category
-    ? await fetchNearbyLocationsBrief(supabase, {
-        lat: pin.lat,
-        lng: pin.lng,
-        radiusM: DUPLICATE_RADIUS_M,
-        categorySlugs: [category],
-        maxResults: 5,
-      }).catch(() => [])
+    ? await fetchPossibleDuplicates(supabase, { lat: pin.lat, lng: pin.lng, categorySlug: category, street: mode === 'address' ? street : null }).catch(() => [])
     : [];
 
   const preview = await previewing;
@@ -68,10 +68,10 @@ export const GET: APIRoute = async ({ request, cookies, url }) => {
     nearby: nearby.map((place) => ({
       id: place.id,
       name: place.name,
-      distance: Math.round(place.distance_m),
-      category: place.category_label,
+      distance: Math.round(place.distanceM),
+      category: categoryName(place.categorySlug, lang) ?? place.categorySlug,
       address: place.address,
-      photo: place.cover_photo_path ? thumbnailUrl(mediaUrl(supabase, place.cover_photo_path)) : null,
+      photo: place.coverPhotoPath ? thumbnailUrl(mediaUrl(supabase, place.coverPhotoPath)) : null,
     })),
   });
 };

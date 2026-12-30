@@ -140,7 +140,10 @@ if (canEdit && Astro.request.method === 'POST') {
 }
 
 /* Alphabetical in the reader's language, with Other last, as the app lists them. */
+// Events and festivals are not places (owner, 2026-12-30), unless this place
+// already has one, which stays choosable so a save does not lose it.
 const categoryOptions = categories
+  .filter((c) => isEvent || (c.slug !== 'events' && c.slug !== 'festival') || c.slug === location.category_slug)
   .map((c) => ({ id: c.id, slug: c.slug, label: categoryName(c.slug, lang) ?? c.name }))
   .sort((a, b) => (a.slug === 'other' ? 1 : b.slug === 'other' ? -1 : a.label.localeCompare(b.label, lang)));
 

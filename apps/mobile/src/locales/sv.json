@@ -911,7 +911,7 @@
     "message": "Ditt meddelande",
     "placeholder": "Vad vill du att Locastar ska göra?",
     "needsWords": "Skriv några ord till, så vi förstår vad du menar.",
-    "anonymous": "Skickas anonymt. Vi kan inte se vem du är och kan därför inte svara.",
+    "anonymous": "Meddelandet sparas utan ditt konto, så vi kan inte svara. För att stoppa spam räknar vi hur många du skickar per dag.",
     "send": "Skicka",
     "sending": "Skickar…",
     "thanks": "Tack!",

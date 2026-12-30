@@ -230,3 +230,64 @@ export async function previewPlaceTown(
   const row = ((data ?? []) as { kommun_code: string | null; kommun_name: string | null; town: string | null }[])[0];
   return row ? { kommunCode: row.kommun_code, kommunName: row.kommun_name, town: row.town } : null;
 }
+
+/* ---- "Finns den redan?" on the add form (0237) ---- */
+
+export type PossibleDuplicate = {
+  id: string;
+  name: string;
+  address: string | null;
+  distanceM: number;
+  categorySlug: string;
+  coverPhotoPath: string | null;
+};
+
+/**
+ * Places of the same category within 200 m, or with the same street and
+ * number within 20 km — a pin can sit far from where its own address
+ * geocodes. Signed-in only.
+ */
+export async function fetchPossibleDuplicates(
+  client: SupabaseClient,
+  args: { lat: number; lng: number; categorySlug: string; street?: string | null }
+): Promise<PossibleDuplicate[]> {
+  const { data, error } = await client.rpc("possible_duplicates", {
+    p_lat: args.lat,
+    p_lng: args.lng,
+    p_category: args.categorySlug,
+    p_street: args.street ?? null,
+  });
+  if (error) throw error;
+  return ((data ?? []) as {
+    id: string;
+    name: string;
+    address: string | null;
+    distance_m: number;
+    category_slug: string;
+    cover_photo_path: string | null;
+  }[]).map((r) => ({
+    id: r.id,
+    name: r.name,
+    address: r.address,
+    distanceM: r.distance_m,
+    categorySlug: r.category_slug,
+    coverPhotoPath: r.cover_photo_path,
+  }));
+}
+
+/**
+ * The municipality a town name belongs to, read from the places that carry
+ * it — for retrying an address lookup with "street, municipality" when the
+ * town itself is unknown to the geocoder ("Vasavägen 80, 633 56 Vilsta").
+ */
+export async function fetchKommunNameForTown(client: SupabaseClient, town: string): Promise<string | null> {
+  const { data, error } = await client
+    .from("locations")
+    .select("kommun_code")
+    .ilike("city", town.trim())
+    .not("kommun_code", "is", null)
+    .limit(1);
+  if (error || !data?.[0]?.kommun_code) return null;
+  const { data: k } = await client.from("kommuner").select("name").eq("code", data[0].kommun_code).maybeSingle();
+  return (k as { name: string } | null)?.name ?? null;
+}
