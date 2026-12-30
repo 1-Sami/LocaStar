@@ -39,7 +39,10 @@ async function cached<T>(name: string, build: () => Promise<T>): Promise<T> {
   const cache = (globalThis as { caches?: { default?: Cache } }).caches?.default;
   // Never served to anyone: a Worker-built response does not pass through the
   // CDN cache, so only cache.match below can ever read these entries.
-  const key = new Request(`https://locastar.se/__shared/${name}`);
+  // The build's name in the key: every deploy starts with fresh counts, so a
+  // big change to towns or names is seen at once by deploying, not after
+  // twelve hours of town pages answering from old counts (owner, 2026-12-30).
+  const key = new Request(`https://locastar.se/__shared/${__BUILD_ID__}/${name}`);
 
   if (cache) {
     const hit = await cache.match(key).catch(() => undefined);

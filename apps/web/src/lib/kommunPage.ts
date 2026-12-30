@@ -74,7 +74,7 @@ export type KommunPage =
       noindex: boolean;
     }
   | { kind: 'notfound' }
-  | { kind: 'redirect'; path: string }
+  | { kind: 'redirect'; path: string; status?: 301 | 302 }
   | { kind: 'unavailable' };
 
 /** The base path for a language: what comes before the kommun's slug. */
@@ -182,9 +182,14 @@ async function loadTownPage(
   try {
     const towns = await fetchKommunTowns(supabase, kommun.code);
     const town = towns.find((row) => citySlug(row.city) === townSlug.toLowerCase());
-    // A town without a page (any more) leads to its municipality, not a 404:
-    // town names change (SCB towns, 2026-12-30) and old addresses must keep working.
-    if (!town) return { kind: 'redirect', path: `/${kommun.slug}` };
+    /*
+     * A town without a page leads to its municipality, never a 404: town names
+     * change (SCB towns, 2026-12-30) and old addresses must keep working.
+     * Permanent when the name is gone; temporary when the town only has too
+     * few places today, because it may get more (owner).
+     */
+    if (!town) return { kind: 'redirect', path: `/${kommun.slug}`, status: 301 };
+    if (town.places < CITY_PAGE_MIN_PLACES) return { kind: 'redirect', path: `/${kommun.slug}`, status: 302 };
     if (townSlug !== citySlug(town.city)) return { kind: 'redirect', path: `/${kommun.slug}/${citySlug(town.city)}` };
     const [listing, events, categories] = await Promise.all([
       fetchTownPlaces(supabase, kommun.code, town.city, { limit: CATEGORY_PAGE_SIZE, offset: (page - 1) * CATEGORY_PAGE_SIZE }),

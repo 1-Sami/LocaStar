@@ -26,7 +26,7 @@ if (data.kind === 'notfound') return new Response(null, { status: 404 });
 if (data.kind === 'unavailable') {
   return new Response('Temporarily unavailable', { status: 503, headers: { 'Retry-After': '60' } });
 }
-if (data.kind === 'redirect') return Astro.redirect(`${kommunBase('en')}${data.path}${Astro.url.search}`, 301);
+if (data.kind === 'redirect') return Astro.redirect(`${kommunBase('en')}${data.path}${Astro.url.search}`, data.status ?? 301);
 ---
 
 <KommunView data={data} />

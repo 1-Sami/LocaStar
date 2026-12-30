@@ -18,9 +18,10 @@ import SiteHeader from '../../components/SiteHeader.astro';
 import Base from '../../layouts/Base.astro';
 import { useTranslations, localePath } from '../../i18n/ui';
 import { townCase } from '../../lib/address';
+import { kommunBase } from '../../lib/kommunPage';
 import { categoryColor, coverStyle, formatNumber, ratingLabel } from '../../lib/format';
 import { anonClient } from '../../lib/supabase';
-import { sharedAllCategories, sharedCategoryBySlug, sharedCategoryCityCounts, sharedCategoryCounts, sharedTownlessKommun } from '../../lib/sharedData';
+import { sharedAllCategories, sharedCategoryBySlug, sharedCategoryCityCounts, sharedCategoryCounts, sharedKommunSummaries, sharedTownlessKommun } from '../../lib/sharedData';
 
 export const prerender = false;
 
@@ -119,11 +120,21 @@ if (townSegment) {
   const wanted = citySlug(decoded);
   town = prefetchedTowns.find((row) => citySlug(row.city) === wanted);
   /*
-   * A town that has no page (any more) leads to the activity's page instead of
-   * a 404: town names change (SCB towns, 2026-12-30), and a page Google knows
-   * must keep going somewhere (owner: every address keeps working).
+   * A town without a page for this activity is never a 404: town names change
+   * (SCB towns, 2026-12-30) and a page Google knows must keep going somewhere
+   * (owner). It goes to the municipality's page for the activity, or the
+   * municipality's own page when that is empty — /activity/basketball/botkyrka
+   * to /kommun/botkyrka/basketball — and to the activity's page only when the
+   * town is no municipality. Permanent when the name is gone; temporary when
+   * the town only has too few places today, because it may get more.
    */
-  if (!town || town.count < CITY_PAGE_MIN_PLACES) return Astro.redirect(p(`/activity/${slug}`), 301);
+  if (!town || town.count < CITY_PAGE_MIN_PLACES) {
+    const status = town ? 302 : 301;
+    const kommun = (await sharedKommunSummaries(supabase).catch(() => [])).find((k) => k.slug === wanted);
+    if (!kommun) return Astro.redirect(p(`/activity/${slug}`), status);
+    const here = await fetchCategoryPlaces(supabase, category.id, { kommunCode: kommun.code, limit: 1, offset: 0 }).catch(() => ({ total: 0 }));
+    return Astro.redirect(`${kommunBase(lang)}/${kommun.slug}${here.total > 0 ? `/${slug}` : ''}`, status);
+  }
   // /activity/basketball/Göteborg and /goteborg both reach the page, but only
   // one spelling may be its address.
   if (townSegment !== citySlug(town.city)) {
