@@ -43,3 +43,28 @@ export function townCase(town: string | null | undefined): string | null {
   if (t !== t.toLocaleUpperCase('sv') || !/\p{L}{2}/u.test(t)) return t;
   return t.toLocaleLowerCase('sv').replace(/(^|[\s-])(\p{L})/gu, (m, sep, ch) => sep + ch.toLocaleUpperCase('sv'));
 }
+
+/*
+ * The address line on a place page. Many imports end their address with the
+ * municipality where the post town belongs ("Brunnavägen, 145 67 Botkyrka"),
+ * so once a place has its own town (SCB towns, 2026-12-30) the page said
+ * Botkyrka while every card said Norsborg (owner). Then the street and the
+ * place's town are shown instead, without the postcode: "145 70 Fittja" would
+ * be a postal address that does not exist. An address with a real post town
+ * ("Dialoggatan 2, 141 75 Flemingsberg") is shown exactly as stored.
+ */
+export function placeAddress(
+  address: string | null | undefined,
+  city: string | null | undefined,
+  kommunName: string | null | undefined
+): string | null {
+  const raw = address?.trim() || null;
+  if (!raw || !city?.trim() || !kommunName) return raw;
+  const same = (a: string, b: string) => a.localeCompare(b, 'sv', { sensitivity: 'base' }) === 0;
+  const parts = raw.split(',').map((part) => part.trim());
+  const last = parts[parts.length - 1] ?? '';
+  const lastTown = POSTCODE_TOWN.exec(last)?.[1]?.trim() ?? (POSTCODE_ONLY.test(last) ? null : last);
+  if (!lastTown || !same(lastTown, kommunName) || same(city.trim(), kommunName)) return raw;
+  const { street } = streetAndTown(raw, kommunName);
+  return [street, townCase(city)].filter(Boolean).join(', ') || raw;
+}
