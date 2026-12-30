@@ -22,7 +22,7 @@ export type Review = {
   photos: string[];
 };
 
-type ReviewRow = {
+export type ReviewRow = {
   id: string;
   user_id: string;
   rating: number;
@@ -77,7 +77,16 @@ export async function fetchReviews(
     if (likedError) throw likedError;
     likedReviewIds = new Set((likedRows ?? []).map((row) => row.review_id as string));
   }
+  return reviewsFromRows(client, rows, likeCounts, likedReviewIds);
+}
 
+/** fetchReviews' rows, or place_page's copy of them (0225), as the screens use them. */
+export function reviewsFromRows(
+  client: SupabaseClient,
+  rows: ReviewRow[],
+  likeCounts: Map<string, number>,
+  likedReviewIds: Set<string>
+): Review[] {
   return rows.map((row) => ({
     id: row.id,
     user_id: row.user_id,

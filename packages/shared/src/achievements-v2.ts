@@ -227,7 +227,15 @@ export async function fetchLevelsForV2(client: SupabaseClient, userIds: string[]
   if (unique.length === 0) return levels;
   const { data, error } = await client.rpc("achievement_counts_v2_for", { p_user_ids: unique });
   if (error) throw error;
-  for (const row of (data ?? []) as { user_id: string; counts: AchievementCountsV2 | null }[]) {
+  return levelsFromCountsV2((data ?? []) as AchievementCountsRowV2[], now);
+}
+
+export type AchievementCountsRowV2 = { user_id: string; counts: AchievementCountsV2 | null };
+
+/** achievement_counts_v2_for's rows, or place_page's copy of them (0225), as levels. */
+export function levelsFromCountsV2(rows: AchievementCountsRowV2[], now: number): Map<string, LevelV2> {
+  const levels = new Map<string, LevelV2>();
+  for (const row of rows) {
     if (row?.user_id && row.counts) {
       const summary = summariseV2(row.counts, now);
       levels.set(row.user_id, { ...summary.level, northStar: summary.northStar });

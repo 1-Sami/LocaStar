@@ -257,7 +257,7 @@ export type LocationDetail = {
   lng: number;
 };
 
-type LocationDetailRow = {
+export type LocationDetailRow = {
   lat: number;
   lng: number;
   id: string;
@@ -485,18 +485,38 @@ export async function fetchLocationPhotos(
   ]);
   if (locationPhotos.error) throw locationPhotos.error;
   if (reviewPhotos.error) throw reviewPhotos.error;
+  return galleryFromRows(
+    client,
+    locationPhotos.data as unknown as GalleryLocationPhotoRow[],
+    reviewPhotos.data as unknown as GalleryReviewRow[],
+    includeRemoved
+  );
+}
 
+export type GalleryLocationPhotoRow = {
+  id: string;
+  storage_path: string;
+  user_id: string | null;
+  removed_at: string | null;
+  profiles: { username: string | null } | null;
+  locations: { creator_visible: boolean; created_by: string | null } | null;
+};
+export type GalleryReviewRow = {
+  id: string;
+  user_id: string | null;
+  profiles: { username: string | null } | null;
+  review_photos: { id: string; storage_path: string; hidden_at: string | null; removed_at: string | null }[];
+};
+
+/** fetchLocationPhotos' two reads, or place_page's copies of them (0225), as one gallery. */
+export function galleryFromRows(
+  client: SupabaseClient,
+  locationPhotoRows: GalleryLocationPhotoRow[],
+  reviewRows: GalleryReviewRow[],
+  includeRemoved = false
+): GalleryPhoto[] {
   const publicUrl = (storagePath: string) => mediaUrl(client, storagePath);
-
-  type LocationPhotoRow = {
-    id: string;
-    storage_path: string;
-    user_id: string | null;
-    removed_at: string | null;
-    profiles: { username: string | null } | null;
-    locations: { creator_visible: boolean; created_by: string | null } | null;
-  };
-  const fromLocation = (locationPhotos.data as unknown as LocationPhotoRow[]).map((row) => {
+  const fromLocation = locationPhotoRows.map((row) => {
     /*
      * The opt-out belongs to the person who added the place, so it only
      * suppresses their own name.
@@ -525,13 +545,7 @@ export async function fetchLocationPhotos(
     // the rows are few, so the caller's answer is applied here.
     .filter((photo) => includeRemoved || photo.removedAt === null);
 
-  type ReviewRow = {
-    id: string;
-    user_id: string | null;
-    profiles: { username: string | null } | null;
-    review_photos: { id: string; storage_path: string; hidden_at: string | null; removed_at: string | null }[];
-  };
-  const fromReviews = (reviewPhotos.data as unknown as ReviewRow[]).flatMap((row) =>
+  const fromReviews = reviewRows.flatMap((row) =>
     row.review_photos
       // A nested embed cannot be filtered by the outer query, so the hold
       // is applied here instead.
@@ -642,8 +656,11 @@ export async function fetchLocationById(client: SupabaseClient, id: string): Pro
     .maybeSingle();
   if (error) throw error;
   if (!data) return null;
+  return locationDetailFromRow(data as unknown as LocationDetailRow);
+}
 
-  const row = data as unknown as LocationDetailRow;
+/** The row fetchLocationById selects, or place_page's copy of it (0225), as the screens use it. */
+export function locationDetailFromRow(row: LocationDetailRow): LocationDetail {
   const primaryCategory = row.location_categories?.[0]?.categories ?? null;
   return {
     id: row.id,

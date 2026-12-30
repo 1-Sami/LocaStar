@@ -7,13 +7,10 @@ import {
   type EventGuests,
   categoryName,
   citySlug,
-  fetchLevelsForV2,
   isIndexablePlace,
-  fetchLocationById,
   fetchLocationPhotos,
-  fetchNearbyLocationsBrief,
+  fetchPlacePage,
   fetchReviewPhotos,
-  fetchReviews,
   fetchReviewReplies,
   removeReviewReply,
   fetchListMembershipForLocation,
@@ -39,13 +36,13 @@ import {
   setPhotoRemoved,
   updateReviewStatus,
   type GalleryPhoto,
-  type LevelV2,
   type ReviewPhoto,
   fetchUpcomingEvents,
   isRedesignLive,
   removeLocationWithReason,
   type RemovalReason,
   thumbnailUrl,
+  type PlacePage,
 } from '@locastar/shared';
 import SiteFooter from '../../components/SiteFooter.astro';
 import SiteHeader from '../../components/SiteHeader.astro';
@@ -110,18 +107,25 @@ let location;
  */
 let readClient: SupabaseClient = supabase;
 let readerId: string | null = null;
+/*
+ * The place, its photos, reviews, reviewers' levels and what is nearby, in one
+ * request (place_page, 0225; owner, 2026-12-30). They were five to seven
+ * requests, and crawled place pages are most of the free plan's egress.
+ */
+let page: PlacePage | null = null;
 try {
-  location = await fetchLocationById(supabase, id);
-  if (!location && hasSession) {
+  page = await fetchPlacePage(supabase, id, Date.now());
+  if (!page && hasSession) {
     const { user, supabase: authed } = await session();
     if (user) {
-      location = await fetchLocationById(authed, id);
-      if (location) {
+      page = await fetchPlacePage(authed, id, Date.now());
+      if (page) {
         readClient = authed;
         readerId = user.id;
       }
     }
   }
+  location = page?.location ?? null;
 } catch (error) {
   /*
    * A failed request is not a missing page.
@@ -151,12 +155,9 @@ if (!location) {
 }
 
 // Genuinely absent, or hidden from anonymous readers by RLS. That is a 404.
-if (!location) return new Response(null, { status: 404 });
+if (!location || !page) return new Response(null, { status: 404 });
 
-const [photos, reviews] = await Promise.all([
-  fetchLocationPhotos(readClient, location.id).catch(() => []),
-  fetchReviews(readClient, location.id).catch(() => []),
-]);
+const { photos, reviews } = page;
 /* An organisation's public answers to reviews of its place (0185). A failed
    read shows the reviews without them rather than failing the page. */
 const replies = location.organisation_slug
@@ -187,51 +188,33 @@ const stateNote = !membersOnly
           : t('loc.stateShared');
 
 /*
- * The level beside each reviewer's name, in one request for the whole page.
- *
- * Open to signed-out readers too, because they are most of this page's
- * audience and a badge that only appears once you have an account would be the
- * odd case rather than the safe one. A failure costs the badges and nothing
- * else — the reviews are already here.
+ * The level beside each reviewer's name. Shown to signed-out readers too,
+ * because they are most of this page's audience and a badge that only appears
+ * once you have an account would be the odd case rather than the safe one.
  */
-const reviewerLevels = await fetchLevelsForV2(
-  supabase,
-  reviews.map((review) => review.user_id).filter((id): id is string => Boolean(id)),
-  Date.now()
-).catch(() => new Map<string, LevelV2>());
+const reviewerLevels = page.levels;
 
 /*
- * "More basketball nearby" — internal linking between category pages and place
- * pages is what earns rankings, so this block is load-bearing rather than
- * decoration. One extra is requested because this place matches its own query.
+ * "Nearby" — internal linking between category pages and place pages is what
+ * earns rankings, so this block is load-bearing rather than decoration. Four
+ * places within 10 km, any category, nearest first (owner, 2026-12-30: twelve
+ * of the same kind, some 25 km off, were not 'nearby'). place_page asks for
+ * five, because this place matches its own query, and none for a private
+ * event. The category and town pages in the trail above link a crawler on.
  */
-const [nearbyRaw, townCounts] = await Promise.all([
-  /*
-   * Four places within 10 km, any category, nearest first (owner,
-   * 2026-12-30: twelve of the same kind, some 25 km off, were not 'nearby').
-   * The category and town pages in the trail above still link a crawler on.
-   */
-  location.visibility !== 'private'
-    ? fetchNearbyLocationsBrief(supabase, {
-        lat: location.lat,
-        lng: location.lng,
-        radiusM: 10_000,
-        maxResults: 5,
-      }).catch(() => [])
-    : Promise.resolve([]),
-  /*
-   * Only to find out whether this place's town page exists.
-   *
-   * A town becomes a page at CITY_PAGE_MIN_PLACES, so linking one without
-   * checking would point a crawler at a 404 from thousands of pages. Asked in
-   * parallel with the places above, so it costs no extra round trip.
-   */
+/*
+ * Only to find out whether this place's town page exists.
+ *
+ * A town becomes a page at CITY_PAGE_MIN_PLACES, so linking one without
+ * checking would point a crawler at a 404 from thousands of pages. Kept for
+ * twelve hours per data centre, so nearly always answered without a request.
+ */
+const townCounts =
   location.category_slug && location.city
-    ? sharedCategoryCityCounts(supabase, location.category_slug).catch(() => [])
-    : Promise.resolve([]),
-]);
+    ? await sharedCategoryCityCounts(supabase, location.category_slug).catch(() => [])
+    : [];
 
-const nearby = nearbyRaw
+const nearby = page.nearby
   .filter((place) => place.id !== location.id && place.distance_m <= 10_000)
   .sort((a, b) => a.distance_m - b.distance_m)
   .slice(0, 4);

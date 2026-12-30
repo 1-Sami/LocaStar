@@ -190,6 +190,7 @@ export {
   fetchNearbyLocationsBrief,
   fetchCategories,
   fetchLocationById,
+  locationDetailFromRow,
   submitLocation,
   addLocationPhoto,
   fetchLocationPhotos,
@@ -519,3 +520,7 @@ export {
   summariseV2,
 } from "./achievements-v2";
 export type { AchievementsV2, BadgeGroupV2, BadgeStateV2, BadgeTodoKind, LevelV2 } from "./achievements-v2";
+
+// A place page in one request (0225).
+export { fetchPlacePage } from "./api/placePage";
+export type { PlacePage } from "./api/placePage";
