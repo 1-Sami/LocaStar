@@ -19,7 +19,7 @@
  */
 
 const NOMINATIM = 'https://nominatim.openstreetmap.org';
-const USER_AGENT = 'LocaStar/1.0 (+https://locastar.se; support@locastar.se)';
+const USER_AGENT = 'Locastar/1.0 (+https://locastar.se; support@locastar.se)';
 
 /*
  * Sweden only, for now. A bare "Storgatan 1" exists in nearly every Swedish town

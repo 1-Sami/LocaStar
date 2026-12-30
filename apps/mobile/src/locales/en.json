@@ -40,7 +40,7 @@
     "no": "NO",
     "public": "Public",
     "continue": "Continue",
-    "openApp": "Open LocaStar",
+    "openApp": "Open Locastar",
     "close": "Close",
     "whatIsThis": "What is this?"
   },
@@ -76,7 +76,7 @@
   },
   "language": {
     "title": "Language",
-    "description": "Choose the language LocaStar uses. Following the system means it changes when your phone does.",
+    "description": "Choose the language Locastar uses. Following the system means it changes when your phone does.",
     "system": "Follow the system",
     "systemDetail": "Currently {{language}}",
     "en": "English",
@@ -91,13 +91,13 @@
     "deleteAllTitle_one": "Delete {{count}} notification?",
     "deleteAllTitle_other": "Delete all {{count}} notifications?",
     "deleteAllBody": "This can’t be undone. Anything they point to — friend requests, shared lists, places — stays where it is.",
-    "roleGrantedTitle": "You’re now a LocaStar Ambassador 🎉",
+    "roleGrantedTitle": "You’re now a Locastar Ambassador 🎉",
     "roleGrantedBody1": "Welcome, and thank you for saying yes. You can now handle reports, hide or remove content that breaks the rules, and propose bans.",
-    "roleGrantedBody2": "Every action you take is recorded, and only LocaStar’s admins can see who did what. Use it thoughtfully and fairly.",
-    "roleInviteTitle": "You’re invited to become a LocaStar Ambassador",
-    "roleInviteBody": "{{name}} invited you because of what you have added to LocaStar. Ambassadors are chosen by LocaStar to help keep the map right: they look after what people report and fix small problems. It is your choice — nothing changes unless you accept.",
+    "roleGrantedBody2": "Every action you take is recorded, and only Locastar’s admins can see who did what. Use it thoughtfully and fairly.",
+    "roleInviteTitle": "You’re invited to become a Locastar Ambassador",
+    "roleInviteBody": "{{name}} invited you because of what you have added to Locastar. Ambassadors are chosen by Locastar to help keep the map right: they look after what people report and fix small problems. It is your choice — nothing changes unless you accept.",
     "roleInviteAccept": "Accept",
-    "roleInviteLabel": "Invitation from LocaStar",
+    "roleInviteLabel": "Invitation from Locastar",
     "roleInviteNumbers": "Your mark on the map",
     "roleInviteAdded": "added",
     "roleInviteReviews": "reviews",
@@ -274,10 +274,10 @@
     }
   },
   "seal": {
-    "ambassadorTitle": "LocaStar Ambassador",
-    "ambassadorBody": "Chosen by LocaStar to help keep the map right. A volunteer, not an employee.",
-    "staffTitle": "LocaStar team",
-    "staffBody": "Works at LocaStar."
+    "ambassadorTitle": "Locastar Ambassador",
+    "ambassadorBody": "Chosen by Locastar to help keep the map right. A volunteer, not an employee.",
+    "staffTitle": "Locastar team",
+    "staffBody": "Works at Locastar."
   },
   "days": {
     "mon": "Monday",
@@ -776,7 +776,7 @@
     "dismissLocationBodyNoCreator": "The report is closed and “{{location}}” stays visible to everyone."
   },
   "authError": {
-    "network": "Couldn’t reach LocaStar. Check your connection and try again.",
+    "network": "Couldn’t reach Locastar. Check your connection and try again.",
     "invalidCredentials": "That email and password don’t match an account.",
     "emailNotConfirmed": "Confirm your email address first — check your inbox for the link.",
     "emailExists": "An account with that email already exists. Log in instead, or reset your password.",

@@ -62,7 +62,7 @@ const nearMe = home.where.kind === 'near';
 const origin = Astro.site?.origin ?? Astro.url.origin;
 const title = t('home.metaTitle');
 const description = t('home.metaDesc', { count: roundedCount(totalPlaces) });
-const jsonLd = [{ '@context': 'https://schema.org', '@type': 'WebSite', name: 'LocaStar', url: `${origin}/`, description }];
+const jsonLd = [{ '@context': 'https://schema.org', '@type': 'WebSite', name: 'Locastar', url: `${origin}/`, description }];
 
 const seasonTitle = home.season === 'winter' ? t('v.home.winterPicks') : t('v.home.summerPicks');
 const popularTitle = nearMe ? t('v.home.popularNear') : t('v.home.popularIn', { town: home.town });

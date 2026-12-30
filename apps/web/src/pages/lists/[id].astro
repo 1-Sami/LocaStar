@@ -139,7 +139,7 @@ const errorText =
   : null;
 const reportError = listError === 'reason' || listError === 'details';
 
-const owner = meta.ownerUsername ?? meta.ownerDisplayName ?? 'someone on LocaStar';
+const owner = meta.ownerUsername ?? meta.ownerDisplayName ?? 'someone on Locastar';
 const [front] = listColours(meta.id);
 const small = (url: string) => thumbnailUrl(url) ?? url;
 const pictures = items.map((i) => i.imageUrl).filter((u): u is string => Boolean(u)).slice(0, 3).map(small);
@@ -155,7 +155,7 @@ const shareUrl = `${origin}${p(`/lists/${meta.id}`)}`;
 const title = `${meta.name} — ${t('list.byLine', { owner })} | Locastar`;
 const description =
   meta.description?.trim() ||
-  `${items.length} ${items.length === 1 ? 'place' : 'places'} collected by ${owner} on LocaStar, with directions, photos and reviews from people who have been there.`;
+  `${items.length} ${items.length === 1 ? 'place' : 'places'} collected by ${owner} on Locastar, with directions, photos and reviews from people who have been there.`;
 
 const jsonLd = [
   {

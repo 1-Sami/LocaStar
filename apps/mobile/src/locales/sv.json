@@ -40,7 +40,7 @@
     "no": "NEJ",
     "public": "Offentlig",
     "continue": "Fortsätt",
-    "openApp": "Öppna LocaStar",
+    "openApp": "Öppna Locastar",
     "close": "Stäng",
     "whatIsThis": "Vad betyder det här?"
   },
@@ -76,7 +76,7 @@
   },
   "language": {
     "title": "Språk",
-    "description": "Välj vilket språk LocaStar ska använda. Följer du systemet ändras det när du ändrar i telefonen.",
+    "description": "Välj vilket språk Locastar ska använda. Följer du systemet ändras det när du ändrar i telefonen.",
     "system": "Följ systemet",
     "systemDetail": "Just nu {{language}}",
     "en": "English",
@@ -91,13 +91,13 @@
     "deleteAllTitle_one": "Radera {{count}} avisering?",
     "deleteAllTitle_other": "Radera alla {{count}} aviseringar?",
     "deleteAllBody": "Det går inte att ångra. Det de pekar på — vänförfrågningar, delade listor, platser — ligger kvar.",
-    "roleGrantedTitle": "Du är nu LocaStar-ambassadör 🎉",
+    "roleGrantedTitle": "Du är nu Locastar-ambassadör 🎉",
     "roleGrantedBody1": "Välkommen, och tack för att du tackade ja. Du kan nu hantera anmälningar, dölja eller ta bort innehåll som bryter mot reglerna och föreslå spärrar.",
-    "roleGrantedBody2": "Varje åtgärd du gör loggas, och bara LocaStars administratörer kan se vem som gjorde vad. Använd det eftertänksamt och rättvist.",
-    "roleInviteTitle": "Du är inbjuden att bli LocaStar-ambassadör",
-    "roleInviteBody": "{{name}} bjöd in dig tack vare det du har bidragit med till LocaStar. Ambassadörer är utvalda av LocaStar för att hjälpa till att hålla kartan rätt: de tar hand om det som anmäls och rättar små fel. Det är ditt val — inget ändras om du inte tackar ja.",
+    "roleGrantedBody2": "Varje åtgärd du gör loggas, och bara Locastars administratörer kan se vem som gjorde vad. Använd det eftertänksamt och rättvist.",
+    "roleInviteTitle": "Du är inbjuden att bli Locastar-ambassadör",
+    "roleInviteBody": "{{name}} bjöd in dig tack vare det du har bidragit med till Locastar. Ambassadörer är utvalda av Locastar för att hjälpa till att hålla kartan rätt: de tar hand om det som anmäls och rättar små fel. Det är ditt val — inget ändras om du inte tackar ja.",
     "roleInviteAccept": "Tacka ja",
-    "roleInviteLabel": "Inbjudan från LocaStar",
+    "roleInviteLabel": "Inbjudan från Locastar",
     "roleInviteNumbers": "Ditt avtryck på kartan",
     "roleInviteAdded": "tillagda",
     "roleInviteReviews": "omdömen",
@@ -274,10 +274,10 @@
     }
   },
   "seal": {
-    "ambassadorTitle": "LocaStar-ambassadör",
-    "ambassadorBody": "Utvald av LocaStar för att hjälpa till att hålla kartan rätt. Ideell, inte anställd.",
-    "staffTitle": "LocaStar-teamet",
-    "staffBody": "Arbetar på LocaStar."
+    "ambassadorTitle": "Locastar-ambassadör",
+    "ambassadorBody": "Utvald av Locastar för att hjälpa till att hålla kartan rätt. Ideell, inte anställd.",
+    "staffTitle": "Locastar-teamet",
+    "staffBody": "Arbetar på Locastar."
   },
   "days": {
     "mon": "Måndag",
@@ -776,7 +776,7 @@
     "dismissLocationBodyNoCreator": "Anmälan stängs och ”{{location}}” fortsätter synas för alla."
   },
   "authError": {
-    "network": "Kunde inte nå LocaStar. Kontrollera din anslutning och försök igen.",
+    "network": "Kunde inte nå Locastar. Kontrollera din anslutning och försök igen.",
     "invalidCredentials": "Mejladressen och lösenordet stämmer inte med något konto.",
     "emailNotConfirmed": "Bekräfta din mejladress först — kolla inkorgen efter länken.",
     "emailExists": "Det finns redan ett konto med den mejladressen. Logga in i stället, eller återställ lösenordet.",

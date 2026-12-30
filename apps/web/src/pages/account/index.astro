@@ -44,6 +44,8 @@ import {
 } from '@locastar/shared';
 import ListCard from '../../components/ListCard.astro';
 import AccountSide, { type AccountNavItem } from '../../components/v2/AccountSide.astro';
+import PasswordField from '../../components/v2/PasswordField.astro';
+import '../../styles/auth-v2.css';
 import DialogScript from '../../components/v2/DialogScript.astro';
 import ListCardV2 from '../../components/v2/ListCardV2.astro';
 import ResultCard, { type ResultItem } from '../../components/v2/ResultCard.astro';
@@ -195,7 +197,7 @@ const activeStaff = (orgMembers ?? []).filter((m) => m.removed_at === null);
 const unanswered = (orgReviews ?? []).filter((r) => r.reply_body === null).length;
 
 /* Who asked, from the invitation's own notification. */
-let inviterName = 'LocaStar';
+let inviterName = 'Locastar';
 for (const n of notifications) {
   if (n.type === 'role_invite' && invitation && n.payload.invitation_id === invitation.id) inviterName = n.payload.sender_name;
 }
@@ -993,7 +995,12 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
                   const friendship = n.type === 'friend_request' ? (n.payload as { friendship_id?: string }).friendship_id : undefined;
                   return (
                     <div class:list={['nrow', { unread: n.readAt === null }]}>
-                      <span class="face" style={`background:${tileFor(who || n.type)}`}>{(who || '·').charAt(0).toUpperCase()}</span>
+                      {who ? (
+                        <span class="face" style={`background:${tileFor(who)}`}>{who.charAt(0).toUpperCase()}</span>
+                      ) : (
+                        // No sender: the message is from Locastar itself (owner, 2026-12-30).
+                        <img class="face" src="/apple-touch-icon.png" alt="Locastar" />
+                      )}
                       <div class="ntext">
                         {href ? <a href={href}>{notificationLine(n)}<span class="hit" aria-hidden="true" /></a> : <span>{notificationLine(n)}</span>}
                         <span class="nwhen">
@@ -1181,210 +1188,96 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
         section === 'settings' && (
           <div class="vset">
             <h1 class="vt">{t('v.acct.settings')}</h1>
-            {/* This website (website mockup: Settings): the language is the
-                address (/sv/), the theme a cookie — neither changes the app. */}
-            <section class="group">
-              <div class="group-head"><h2>{t('v.st.website')}</h2></div>
-              <div class="settings-form">
-                <span class="field-label">{t('v.st.language')}</span>
+            {usernameDone && <p class="ok-line">{t('acct.usernameSaved')}</p>}
+            {signInDone === 'settings-email' && <p class="ok-line">{t('acct.emailSent')}</p>}
+            {signInDone === 'settings-password' && <p class="ok-line">{t('acct.passwordUpdated')}</p>}
+            {authError && <p class="err-line">{t(`acct.authErr.${authError}`)}</p>}
+
+            {/* Account (website mockup: Settings): each row shows today's value and opens its form in a box. */}
+            <section class="card">
+              <h2>{t('v.st.account')}</h2>
+              <div class="srow photo-row">
+                {profile?.avatar_url ? <img class="sface" src={profile.avatar_url} alt="" /> : <span class="sface" style={`background:${tileFor(user.id)}`}>{name.trim().charAt(0).toUpperCase()}</span>}
+                <form method="post" action={p('/api/avatar')} enctype="multipart/form-data" class="pdo">
+                  <input type="hidden" name="back" value={p('/account?show=settings')} />
+                  <label class="vbtn small upload">
+                    {profile?.avatar_url ? t('v.st.changePhoto') : t('v.st.addPhoto')}
+                    <input type="file" name="avatar" accept="image/jpeg,image/png,image/webp" />
+                  </label>
+                  {profile?.avatar_url && (
+                    <button class="vbtn small" type="submit" name="remove" value="1" data-confirm={t('acct.removePhotoConfirm')}>{t('v.st.removePhoto')}</button>
+                  )}
+                </form>
+              </div>
+              <button class="srow" type="button" data-open-dialog="dlg-username">
+                <span class="sl">{t('v.st.username')}</span>
+                <span class="sv">{profile?.username ?? ''}</span>
+                <span class="chev"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6" /></svg></span>
+              </button>
+              <button class="srow" type="button" data-open-dialog="dlg-email">
+                <span class="sl">{t('v.st.email')}</span>
+                <span class="sv">{pendingEmail ? `${user.email ?? ''} → ${pendingEmail}` : (user.email ?? '')}</span>
+                <span class="chev"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6" /></svg></span>
+              </button>
+              <button class="srow" type="button" data-open-dialog="dlg-password">
+                <span class="sl">{t('v.st.password')}</span>
+                <span class="sv">••••••••</span>
+                <span class="chev"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6" /></svg></span>
+              </button>
+            </section>
+
+            {/* This website: the language is the address (/sv/), the theme a cookie — neither changes the app. */}
+            <section class="card">
+              <h2>{t('v.st.website')}</h2>
+              <span class="flabel">{t('v.st.language')}</span>
+              <div class="seg2">
+                <a href={otherLangHref('en')} aria-current={lang === 'en' ? 'true' : undefined}>English</a>
+                <a href={otherLangHref('sv')} aria-current={lang === 'sv' ? 'true' : undefined}>Svenska</a>
+              </div>
+              <span class="flabel">{t('v.st.theme')}</span>
+              <div class="seg2">
+                {(['dark', 'light', 'system'] as const).map((th) => (
+                  <button type="button" data-theme-value={th} aria-pressed={themeNow === th ? 'true' : 'false'}>
+                    {th === 'dark' ? t('v.st.dark') : th === 'light' ? t('v.st.light') : t('v.st.system')}
+                  </button>
+                ))}
+              </div>
+              <p class="note-s">{t('v.st.websiteNote')}</p>
+            </section>
+
+            {/* The four email choices the database has (owner, 2026-12-30: fine). */}
+            <section class="card">
+              <h2>{t('v.st.notifyTitle')}</h2>
+              <form method="post" action="/api/account" class="sform">
+                <input type="hidden" name="back" value={p('/account?show=settings')} />
+                {([['reviews', 'acct.prefReviews'], ['shares', 'acct.prefShares'], ['reminders', 'acct.prefReminders'], ['marketing', 'acct.prefMarketing']] as const).map(([key, label]) => (
+                  <label class="switchrow">
+                    <span>{t(label)}</span>
+                    <input type="checkbox" role="switch" name={key} value="1" checked={prefs[key]} />
+                    <span class="track" aria-hidden="true"><span class="knob" /></span>
+                  </label>
+                ))}
+                <button class="vbtn primary" type="submit" name="action" value="settings-notifications">{t('v.st.save')}</button>
+              </form>
+              <form method="post" action="/api/account" class="sform">
+                <input type="hidden" name="back" value={p('/account?show=settings')} />
+                <span class="flabel">{t('v.st.emailLanguage')}</span>
                 <div class="seg2">
-                  <a href={otherLangHref('en')} aria-current={lang === 'en' ? 'true' : undefined}>English</a>
-                  <a href={otherLangHref('sv')} aria-current={lang === 'sv' ? 'true' : undefined}>Svenska</a>
+                  <label><input type="radio" name="locale" value="en" checked={(profile?.locale ?? 'en') !== 'sv'} /><span>English</span></label>
+                  <label><input type="radio" name="locale" value="sv" checked={profile?.locale === 'sv'} /><span>Svenska</span></label>
                 </div>
-                <span class="field-label">{t('v.st.theme')}</span>
-                <div class="seg2" data-theme-pick>
-                  {(['dark', 'light', 'system'] as const).map((th) => (
-                    <button type="button" data-theme-value={th} aria-pressed={themeNow === th ? 'true' : 'false'}>
-                      {th === 'dark' ? t('v.st.dark') : th === 'light' ? t('v.st.light') : t('v.st.system')}
-                    </button>
-                  ))}
-                </div>
-                <p class="fine">{t('v.st.websiteNote')}</p>
-              </div>
-            </section>
-
-            {/*
-              This used to be "About you": a display name and a bio. Neither
-              is shown anywhere — every name on the site and in the app is the
-              username, and the display name only stands in for an account
-              without one, which no account is — and the app never offered
-              them. The username is what people actually see, so that is what
-              this edits. The database's unique constraint is the real check;
-              "taken" comes back from it.
-            */}
-            <section class="group" id="username">
-              <div class="group-head">
-                <h2>{t('acct.usernameTitle')}</h2>
-              </div>
-              {usernameError && <p class="err-line">{t(`acct.usernameErr.${usernameError}`)}</p>}
-              {usernameDone && <p class="ok-line">{t('acct.usernameSaved')}</p>}
-              <form method="post" action="/api/account" class="settings-form">
-                <input type="hidden" name="back" value={p('/account?show=settings')} />
-                <label class="field">
-                  <span class="mono field-label">{t('acct.usernameLabel')}</span>
-                  <input
-                    name="username"
-                    type="text"
-                    value={profile?.username ?? ''}
-                    required
-                    minlength="3"
-                    maxlength="20"
-                    pattern="[A-Za-z0-9][A-Za-z0-9._\-]{2,19}"
-                    title={t('acct.usernameHint')}
-                    autocomplete="off"
-                    autocapitalize="off"
-                    spellcheck="false"
-                  />
-                </label>
-                <p class="fine">{t('acct.usernameHint')}</p>
-                <button class="save" type="submit" name="action" value="settings-username">
-                  {t('acct.save')}
-                </button>
+                <button class="vbtn" type="submit" name="action" value="settings-locale">{t('v.st.save')}</button>
               </form>
             </section>
 
-            <section class="group">
-              <div class="group-head">
-                <h2>{t('acct.emailsFromUs')}</h2>
-              </div>
-              <form method="post" action="/api/account" class="settings-form">
-                <input type="hidden" name="back" value={p('/account?show=settings')} />
-                <label class="check">
-                  <input type="checkbox" name="reviews" value="1" checked={prefs.reviews} />
-                  <span>{t('acct.prefReviews')}</span>
-                </label>
-                <label class="check">
-                  <input type="checkbox" name="shares" value="1" checked={prefs.shares} />
-                  <span>{t('acct.prefShares')}</span>
-                </label>
-                <label class="check">
-                  <input type="checkbox" name="reminders" value="1" checked={prefs.reminders} />
-                  <span>{t('acct.prefReminders')}</span>
-                </label>
-                <label class="check">
-                  <input type="checkbox" name="marketing" value="1" checked={prefs.marketing} />
-                  <span>{t('acct.prefMarketing')}</span>
-                </label>
-                <button class="save" type="submit" name="action" value="settings-notifications">
-                  {t('acct.save')}
-                </button>
-              </form>
-            </section>
-
-            <section class="group">
-              <div class="group-head">
-                <h2>{t('acct.writeToMeIn')}</h2>
-              </div>
-              <form method="post" action="/api/account" class="settings-form">
-                <input type="hidden" name="back" value={p('/account?show=settings')} />
-                <p class="fine">{t('acct.localeFine')}</p>
-                <div class="locale-row">
-                  <label class="check">
-                    <input type="radio" name="locale" value="en" checked={(profile?.locale ?? 'en') !== 'sv'} />
-                    <span>English</span>
-                  </label>
-                  <label class="check">
-                    <input type="radio" name="locale" value="sv" checked={profile?.locale === 'sv'} />
-                    <span>Svenska</span>
-                  </label>
-                </div>
-                <button class="save" type="submit" name="action" value="settings-locale">
-                  {t('acct.save')}
-                </button>
-              </form>
-            </section>
-
-            {/*
-              The app has had these from the start; the website only had
-              "forgot password", so somebody who uses LocaStar in a browser had
-              to find a phone to change either. Plain forms, like the rest of
-              this page, and the same rules as the app — see api/account.ts.
-            */}
-            <section class="group" id="signin">
-              <div class="group-head">
-                <h2>{t('acct.signInDetails')}</h2>
-              </div>
-              {authError && <p class="err-line">{t(`acct.authErr.${authError}`)}</p>}
-              {signInDone === 'settings-email' && <p class="ok-line">{t('acct.emailSent')}</p>}
-              {signInDone === 'settings-password' && <p class="ok-line">{t('acct.passwordUpdated')}</p>}
-
-              <form method="post" action="/api/account" class="settings-form">
-                <input type="hidden" name="back" value={p('/account?show=settings')} />
-                <h3 class="form-title">{t('acct.changeEmail')}</h3>
-                <p class="fine">{t('acct.currentEmail', { email: user.email ?? '—' })}</p>
-                {pendingEmail && <p class="fine">{t('acct.emailWaiting', { email: pendingEmail })}</p>}
-                <label class="field">
-                  <span class="mono field-label">{t('acct.newEmail')}</span>
-                  <input name="email" type="email" required autocomplete="off" maxlength="254" />
-                </label>
-                <label class="field">
-                  <span class="mono field-label">{t('acct.currentPassword')}</span>
-                  <span class="password-wrap">
-                    <input name="currentPassword" type="password" required autocomplete="current-password" readonly data-no-autofill />
-                    <button type="button" class="password-toggle" aria-label={t('auth.showPassword')} aria-pressed="false" data-hide-label={t('auth.hidePassword')} set:html={EYE_ICONS}></button>
-                  </span>
-                </label>
-                <p class="fine">{t('acct.emailHint')}</p>
-                <button class="save" type="submit" name="action" value="settings-email">
-                  {t('acct.changeEmail')}
-                </button>
-              </form>
-
-              <form method="post" action="/api/account" class="settings-form pw-form">
-                <input type="hidden" name="back" value={p('/account?show=settings')} />
-                <h3 class="form-title">{t('acct.changePassword')}</h3>
-                {/* A hidden username field, so a password manager files the new
-                    password under the right account. */}
-                <input type="email" name="username" value={user.email ?? ''} autocomplete="username" hidden />
-                <label class="field">
-                  <span class="mono field-label">{t('acct.currentPassword')}</span>
-                  <span class="password-wrap">
-                    <input name="currentPassword" type="password" required autocomplete="current-password" readonly data-no-autofill />
-                    <button type="button" class="password-toggle" aria-label={t('auth.showPassword')} aria-pressed="false" data-hide-label={t('auth.hidePassword')} set:html={EYE_ICONS}></button>
-                  </span>
-                </label>
-                <label class="field">
-                  <span class="mono field-label">{t('acct.newPassword')}</span>
-                  <span class="password-wrap">
-                    <input name="password" type="password" required minlength="8" pattern="(?=.*[A-Za-z])(?=.*[0-9]).{8,}" title={t('acct.passwordHint')} autocomplete="new-password" />
-                    <button type="button" class="password-toggle" aria-label={t('auth.showPassword')} aria-pressed="false" data-hide-label={t('auth.hidePassword')} set:html={EYE_ICONS}></button>
-                  </span>
-                </label>
-                <label class="field">
-                  <span class="mono field-label">{t('acct.confirmPassword')}</span>
-                  <span class="password-wrap">
-                    <input name="confirm" type="password" required minlength="8" autocomplete="new-password" />
-                    <button type="button" class="password-toggle" aria-label={t('auth.showPassword')} aria-pressed="false" data-hide-label={t('auth.hidePassword')} set:html={EYE_ICONS}></button>
-                  </span>
-                </label>
-                <p class="fine">{t('acct.passwordHint')}</p>
-                <button class="save" type="submit" name="action" value="settings-password">
-                  {t('acct.changePassword')}
-                </button>
-              </form>
-            </section>
-
-            {/*
-              Last thing on the settings page, which is where somebody looking
-              for it will look — and nowhere near the rail, where it sat under
-              Log out and shouted at people who had come to change a username.
-              /account/delete explains the consequences and asks again, so this
-              is only the way in.
-            */}
-            <section class="group">
-              <div class="group-head">
-                <h2>{t('acct.deleteLink')}</h2>
-              </div>
-              <a class="danger-link" href={p('/account/delete')}>{t('acct.deleteLink')}</a>
-            </section>
-            <section class="group">
-              <div class="group-head"><h2>{t('v.st.blocked')}</h2></div>
+            <section class="card">
+              <h2>{t('v.st.blocked')}</h2>
               {blockedUsers.length === 0 ? (
-                <p class="fine">{t('v.st.noBlocked')}</p>
+                <p class="note-s">{t('v.st.noBlocked')}</p>
               ) : (
                 <div class="plist">
                   {blockedUsers.map((bu) => (
-                    <div class="prow">
+                    <div class="prow flat">
                       <span class="face" style={`background:${tileFor(bu.userId)}`}>{(bu.username ?? '?').charAt(0).toUpperCase()}</span>
                       <span class="pname">{bu.username ?? bu.displayName ?? t('acct.someone')}</span>
                       <form method="post" action="/api/account" class="pdo">
@@ -1397,11 +1290,61 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
                 </div>
               )}
             </section>
-            <section class="group">
-              <div class="group-head"><h2>{t('v.st.delete')}</h2></div>
-              <p class="fine">{t('v.st.deleteBody')}</p>
+
+            {/* Last, after blocked users (owner). /account/delete explains and asks again. */}
+            <section class="card">
+              <h2>{t('v.st.delete')}</h2>
+              <p class="note-s">{t('v.st.deleteBody')}</p>
               <a class="vbtn danger" href={p('/account/delete')}>{t('v.st.deleteBtn')}</a>
             </section>
+
+            <dialog class="dlg" id="dlg-username" aria-labelledby="dlg-username-h" data-auto-open={usernameError ? '1' : undefined}>
+              <div class="dhead">
+                <h2 id="dlg-username-h">{t('v.st.username')}</h2>
+                <button class="x" type="button" data-close-dialog aria-label={t('common.close')}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
+              </div>
+              <form method="post" action="/api/account" class="sform">
+                <input type="hidden" name="back" value={p('/account?show=settings')} />
+                {usernameError && <p class="au-error" role="alert">{t(`acct.usernameErr.${usernameError}`)}</p>}
+                <label class="au-field">
+                  <span>{t('v.st.username')}</span>
+                  <input class="au-input" name="username" type="text" value={profile?.username ?? ''} required minlength="3" maxlength="20" pattern="[A-Za-z0-9][A-Za-z0-9._\-]{2,19}" autocomplete="off" autocapitalize="off" spellcheck="false" />
+                  <span class="au-help">{t('acct.usernameHint')}</span>
+                </label>
+                <button class="au-btn" type="submit" name="action" value="settings-username">{t('v.st.save')}</button>
+              </form>
+            </dialog>
+            <dialog class="dlg" id="dlg-email" aria-labelledby="dlg-email-h" data-auto-open={false ? '1' : undefined}>
+              <div class="dhead">
+                <h2 id="dlg-email-h">{t('v.st.changeEmail')}</h2>
+                <button class="x" type="button" data-close-dialog aria-label={t('common.close')}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
+              </div>
+              <form method="post" action="/api/account" class="sform">
+                <input type="hidden" name="back" value={p('/account?show=settings')} />
+                <p class="note-s">{t('acct.currentEmail', { email: user.email ?? '—' })}</p>
+                <label class="au-field">
+                  <span>{t('v.st.newEmail')}</span>
+                  <input class="au-input" name="email" type="email" required autocomplete="off" maxlength="254" />
+                </label>
+                <PasswordField label={t('v.st.currentPassword')} toggleLabel={t('v.auth.showHide')} name="currentPassword" autocomplete="current-password" />
+                <p class="note-s">{t('acct.emailHint')}</p>
+                <button class="au-btn" type="submit" name="action" value="settings-email">{t('v.st.changeEmail')}</button>
+              </form>
+            </dialog>
+            <dialog class="dlg" id="dlg-password" aria-labelledby="dlg-password-h" data-auto-open={false ? '1' : undefined}>
+              <div class="dhead">
+                <h2 id="dlg-password-h">{t('v.st.changePassword')}</h2>
+                <button class="x" type="button" data-close-dialog aria-label={t('common.close')}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg></button>
+              </div>
+              <form method="post" action="/api/account" class="sform">
+                <input type="hidden" name="back" value={p('/account?show=settings')} />
+                <input type="email" name="username" value={user.email ?? ''} autocomplete="username" hidden />
+                <PasswordField label={t('v.st.currentPassword')} toggleLabel={t('v.auth.showHide')} name="currentPassword" autocomplete="current-password" />
+                <PasswordField label={t('v.st.newPassword')} toggleLabel={t('v.auth.showHide')} name="password" autocomplete="new-password" minlength={8} help={t('acct.passwordHint')} />
+                <PasswordField label={t('v.st.confirmPassword')} toggleLabel={t('v.auth.showHide')} name="confirm" autocomplete="new-password" minlength={8} />
+                <button class="au-btn" type="submit" name="action" value="settings-password">{t('v.st.changePassword')}</button>
+              </form>
+            </dialog>
           </div>
         )
       }
@@ -2169,7 +2112,173 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
       grid-template-columns: repeat(2, minmax(0, 1fr));
     }
   }
-  /* Settings and Feedback (website mockup). */
+  /* Settings (website mockup): cards, rows that open a box, switches. */
+  .card {
+    box-sizing: border-box;
+    padding: 20px;
+    border-radius: 18px;
+    background: var(--v-field);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .card h2 {
+    margin: 0;
+    font-size: 18px;
+    line-height: 25px;
+    font-weight: 700;
+  }
+  .srow {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 58px;
+    padding: 8px 0;
+    border: 0;
+    border-top: 1px solid var(--v-line3);
+    background: transparent;
+    color: var(--v-text);
+    font: inherit;
+    text-align: left;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    cursor: pointer;
+  }
+  .photo-row {
+    cursor: default;
+    border-top: 0;
+  }
+  .sl {
+    flex: none;
+    width: 150px;
+    font-size: 16px;
+    font-weight: 500;
+  }
+  .sv {
+    flex: 1;
+    min-width: 0;
+    font-size: 16px;
+    color: var(--v-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .chev {
+    display: flex;
+    color: var(--v-muted);
+  }
+  .sface {
+    flex: none;
+    width: 56px;
+    height: 56px;
+    border-radius: 14px;
+    object-fit: cover;
+    color: #ffffff;
+    font-size: 22px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .upload {
+    position: relative;
+    overflow: hidden;
+  }
+  .upload input {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    cursor: pointer;
+  }
+  .flabel {
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .note-s {
+    margin: 0;
+    font-size: 14px;
+    line-height: 20px;
+    color: var(--v-muted);
+  }
+  .sform {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .switchrow {
+    position: relative;
+    min-height: 52px;
+    border-top: 1px solid var(--v-line3);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    font-size: 16px;
+    cursor: pointer;
+  }
+  .switchrow input {
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+    height: 1px;
+  }
+  .track {
+    flex: none;
+    position: relative;
+    width: 50px;
+    height: 30px;
+    border-radius: 15px;
+    background: var(--v-line2);
+  }
+  .knob {
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 24px;
+    height: 24px;
+    border-radius: 12px;
+    background: #ffffff;
+  }
+  .switchrow input:checked + .track {
+    background: #14747a;
+  }
+  .switchrow input:checked + .track .knob {
+    left: 23px;
+  }
+  .switchrow input:focus-visible + .track {
+    outline: 2px solid var(--v-teal);
+    outline-offset: 2px;
+  }
+  .seg2 label {
+    height: 40px;
+    padding: 0 16px;
+    border-radius: 10px;
+    color: var(--v-muted);
+    font-size: 15px;
+    font-weight: 600;
+    display: flex;
+    align-items: center;
+    cursor: pointer;
+  }
+  .seg2 label input {
+    position: absolute;
+    opacity: 0;
+    width: 1px;
+  }
+  .seg2 label:has(input:checked) {
+    background: var(--v-knob);
+    color: var(--v-knob-icon);
+  }
+  .prow.flat {
+    padding: 8px 0;
+    background: transparent;
+  }
+  @media (max-width: 600px) {
+    .sl {
+      width: 110px;
+    }
+  }
+  /* Feedback (website mockup). */
   .vt {
     margin: 0 0 6px;
     font-size: 32px;

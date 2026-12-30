@@ -191,7 +191,7 @@ export function metaDescription(
   }
   const what = fallback.category ? `${fallback.category}` : 'A place to go';
   const where = fallback.city ? ` in ${fallback.city}` : '';
-  return `${fallback.name} — ${what}${where}, on LocaStar. Directions, photos and reviews from people who have been there.`;
+  return `${fallback.name} — ${what}${where}, on Locastar. Directions, photos and reviews from people who have been there.`;
 }
 
 /**

@@ -375,7 +375,7 @@ const jsonLd: Record<string, unknown>[] = [
     // town has a page, and hand-numbering around an optional middle rung is how
     // you end up with two position 3s.
     itemListElement: [
-      { name: 'LocaStar', item: `${origin}/` },
+      { name: 'Locastar', item: `${origin}/` },
       ...(category && categoryHref ? [{ name: category, item: origin + categoryHref }] : []),
       ...(city && townHref ? [{ name: city, item: origin + townHref }] : []),
       { name: location.name, item: canonical },
@@ -2525,7 +2525,7 @@ const photoCountLabel = photos.length === 1 ? t('v.loc.onePhoto') : t('v.loc.pho
     if (!button) return;
 
     var url = button.dataset.share;
-    var name = button.dataset.name || 'LocaStar';
+    var name = button.dataset.name || 'Locastar';
     var label = button.dataset.label || 'Share';
     var say = function (text) {
       button.textContent = text;

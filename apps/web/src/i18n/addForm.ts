@@ -405,7 +405,7 @@ export const EDIT_FORM: Record<'en' | 'sv', EditFormCopy> = {
       'You could edit this for 48 hours after adding it. To change something now, claim the place or send a report.',
     notAllowed: 'This isn’t yours to edit',
     notAllowedBody:
-      'Places are edited by whoever added them, by a verified owner, and by LocaStar. If something here is wrong, report it and we will look.',
+      'Places are edited by whoever added them, by a verified owner, and by Locastar. If something here is wrong, report it and we will look.',
     errSave: 'Something went wrong saving it. Try again.',
     errCategorySave: 'The details were saved, but the category was not. Try that part again.',
   },
@@ -439,7 +439,7 @@ export const EDIT_FORM: Record<'en' | 'sv', EditFormCopy> = {
       'Du kunde redigera i 48 timmar efter att du lade till platsen. Vill du ändra något nu kan du ansöka om att sköta platsen eller skicka en rapport.',
     notAllowed: 'Den här är inte din att redigera',
     notAllowedBody:
-      'Platser redigeras av den som lade till dem, av en verifierad ägare och av LocaStar. Är något fel här — anmäl det, så tittar vi på det.',
+      'Platser redigeras av den som lade till dem, av en verifierad ägare och av Locastar. Är något fel här — anmäl det, så tittar vi på det.',
     errSave: 'Något gick fel när det skulle sparas. Försök igen.',
     errCategorySave: 'Uppgifterna sparades, men inte kategorin. Försök med den delen igen.',
   },
