@@ -74,6 +74,8 @@ export type Hero = Tile & { big: string | null; label: 'pick' | 'ad' | null; fre
 export type EventCard = { id: string; name: string; categorySlug: string | null; image: string | null; startsAt: string | null; expiresAt: string | null };
 
 export type HomeData = {
+  /** How many of the rows failed to load; see pages/index.astro. */
+  failures: number;
   where: { kind: 'near'; lat: number; lng: number } | { kind: 'town'; town: string; chosen: boolean };
   /** The town the rows are about: the chosen one, or the one the visitor stands in. */
   town: string;
@@ -191,8 +193,10 @@ export async function loadHome(
   const chosenTown = readTown(cookies);
   const town = chosenTown ?? DEFAULT_TOWN;
   const hidden: string[] = [];
+  let failures = 0;
   const fail = (what: string) => (error: unknown) => {
     console.error(`Home: ${what} failed to load`, error);
+    failures++;
     return null;
   };
 
@@ -295,6 +299,7 @@ export async function loadHome(
   const categories = withPlaces.slice(0, 9).map((c) => ({ slug: c.slug, name: categoryName(c.slug, lang) ?? c.name, count: c.count }));
 
   return {
+    failures,
     where: near ? { kind: 'near', ...near } : { kind: 'town', town, chosen: Boolean(chosenTown) },
     town,
     season,

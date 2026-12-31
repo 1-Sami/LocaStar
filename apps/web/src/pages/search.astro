@@ -327,6 +327,11 @@ const origin = Astro.site?.origin ?? Astro.url.origin;
  * Same reasoning as the city chips on a category page: these are the same
  * content sliced, and thousands of near-identical URLs competing dilutes the
  * pages that should win. robots.txt disallows /search? for the same reason.
+ *
+ * And no search page is indexed at all, the bare one included (owner,
+ * 2026-12-31): a results list is not a page anyone should land on from
+ * Google, and the category, town and place pages are. Kept out of the
+ * sitemap too (lib/sitemap.ts). follow, so the places it links still count.
  */
 const canonical = `${origin}/search`;
 
@@ -378,7 +383,7 @@ const chosenCats = allCats.filter((c) => activity.includes(c.slug)).length;
 const SHORT_CATS = 16;
 ---
 
-<Base title={title} description={description} canonical={canonical}>
+<Base title={title} description={description} canonical={canonical} noindex>
   <SiteHeader current="explore" />
 
   <main id="main" class="wrap main2">

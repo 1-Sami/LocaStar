@@ -48,8 +48,14 @@ const SHARED_DATA_SECONDS = 12 * 3600;
  * The name is the key, so a change to what an entry holds — a new field, a
  * different shape — must come with a new name (kommun-summaries-v2). Old code
  * and new would otherwise read each other's copies.
+ *
+ * KV holds each entry for a week with the time it was made, though it counts
+ * as current only for twelve hours. The rest is a fallback: if the database
+ * stops answering (Supabase may restrict the free project), the last good
+ * figures are served instead of an error (owner, 2026-12-31).
  */
 const LOCAL_SECONDS = 15 * 60;
+const FALLBACK_SECONDS = 7 * 24 * 3600;
 
 async function cached<T>(name: string, build: () => Promise<T>): Promise<T> {
   // Absent under `astro dev`, which runs on Node: there it simply asks every time.
@@ -74,17 +80,32 @@ async function cached<T>(name: string, build: () => Promise<T>): Promise<T> {
     const hit = await cache.match(key).catch(() => undefined);
     if (hit) return (await hit.json()) as T;
   }
+  let old: { at: number; v: T } | null = null;
   if (kv) {
     const stored = await kv.get(`data/${name}`, 'text').catch(() => null);
-    if (stored !== null) {
-      await keep(stored);
-      return JSON.parse(stored) as T;
+    const parsed = stored === null ? null : (JSON.parse(stored) as { at?: number; v: T });
+    // Entries written before 31 December hold the bare value and no time: rebuilt once.
+    old = parsed && typeof parsed.at === 'number' ? { at: parsed.at, v: parsed.v } : null;
+    if (old && Date.now() - old.at < SHARED_DATA_SECONDS * 1000) {
+      await keep(JSON.stringify(old.v));
+      return old.v;
     }
   }
 
-  const value = await build();
+  let value: T;
+  try {
+    value = await build();
+  } catch (error) {
+    // The database did not answer: last week's figures beat an error page.
+    if (old) return old.v;
+    throw error;
+  }
   const json = JSON.stringify(value);
-  if (kv) await kv.put(`data/${name}`, json, { expirationTtl: SHARED_DATA_SECONDS }).catch(() => {});
+  if (kv) {
+    await kv
+      .put(`data/${name}`, JSON.stringify({ at: Date.now(), v: value }), { expirationTtl: FALLBACK_SECONDS })
+      .catch(() => {});
+  }
   await keep(json);
   return value;
 }

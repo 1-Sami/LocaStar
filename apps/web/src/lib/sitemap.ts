@@ -41,7 +41,7 @@ export const isSitemapPart = (value: string): value is SitemapPart =>
  */
 const STATIC_PATHS = [
   '/',
-  '/search',
+  // Not /search: no search page is indexed (owner, 2026-12-31; pages/search.astro).
   '/categories',
   '/community',
   '/about',

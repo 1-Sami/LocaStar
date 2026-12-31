@@ -77,3 +77,19 @@ async function current(): Promise<State> {
 export async function placeChangedAt(placeId: string): Promise<number | null> {
   return (await current()).changes[placeId] ?? null;
 }
+
+/**
+ * The same answer from what this data centre already knows, without asking
+ * the database: for serving an old copy while the database is down
+ * (middleware.ts). undefined when nothing is known here at all.
+ */
+export async function placeChangedAtIfKnown(placeId: string): Promise<number | null | undefined> {
+  if (!memory) {
+    const cache = (globalThis as { caches?: { default?: Cache } }).caches?.default;
+    const kept = cache ? await cache.match(STATE_KEY).catch(() => undefined) : undefined;
+    const state = kept ? ((await kept.json().catch(() => null)) as State | null) : null;
+    if (state) memory = state;
+  }
+  if (!memory) return undefined;
+  return memory.changes[placeId] ?? null;
+}

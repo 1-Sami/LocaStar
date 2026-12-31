@@ -56,6 +56,14 @@ const [home, totalPlaces] = await Promise.all([
   loadHome(supabase, Astro.cookies, lang, viewer, today),
   sharedLocationTotal(supabase).catch(() => 0),
 ]);
+/*
+ * One row failing is a blip, and the page shows the rest. Three or more means
+ * the database is not answering: a 503, so the middleware serves the last
+ * kept Home instead of a page of empty rows (owner, 2026-12-31).
+ */
+if (home.failures >= 3) {
+  return new Response('Temporarily unavailable', { status: 503, headers: { 'Retry-After': '60' } });
+}
 const saved = new Set((home.bookmarks ?? []).map((b) => b.id));
 const nearMe = home.where.kind === 'near';
 

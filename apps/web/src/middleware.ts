@@ -1,6 +1,6 @@
 import { defineMiddleware } from 'astro:middleware';
 
-import { CHANGE_OVERLAP_MS, placeChangedAt } from './lib/placeChanges';
+import { CHANGE_OVERLAP_MS, placeChangedAt, placeChangedAtIfKnown } from './lib/placeChanges';
 import { signPrivatePhotos } from './lib/privateMedia';
 import { PRIVATE_PATHS } from './lib/site';
 
@@ -45,14 +45,11 @@ export const onRequest = defineMiddleware(async (context, next) => {
   if (gone) return context.redirect(gone, 301);
 
   const pageCache = sharedPageCache(context.request, context.url);
+  let kept: Response | undefined;
   if (pageCache) {
-    const hit = await pageCache.cache.match(pageCache.key).catch(() => undefined);
-    if (hit && (await stillCurrent(hit, pageCache.placeId))) {
-      const served = new Response(hit.body, hit);
-      served.headers.set('Cache-Control', PUBLIC_CACHE_CONTROL);
-      served.headers.append('Vary', 'Cookie');
-      served.headers.delete(KEPT_AT);
-      return served;
+    kept = await pageCache.cache.match(pageCache.key).catch(() => undefined);
+    if (kept && isFresh(kept, pageCache.placeId) && (await stillCurrent(kept, pageCache.placeId))) {
+      return servedCopy(kept);
     }
   }
 
@@ -73,6 +70,26 @@ export const onRequest = defineMiddleware(async (context, next) => {
     response = await next();
   }
 
+  /*
+   * The database did not answer (owner, 2026-12-31: Supabase may restrict the
+   * free project, and then every request it gets fails). Serve the last kept
+   * copy of the page instead of an error, however old, to anyone, signed in
+   * or not: it is the stranger's copy and holds nothing personal. With no
+   * copy, a short notice in the site's look rather than a bare line of text.
+   */
+  if (response.status >= 500 && context.request.method === 'GET' && !isPrivatePath(context.url)) {
+    const key = pageKey(context.url);
+    const cache = (globalThis as { caches?: { default?: Cache } }).caches?.default;
+    const old = kept ?? (cache ? await cache.match(key).catch(() => undefined) : undefined);
+    const placeId = placeIdOf(context.url);
+    if (old && (await safeWhileDown(old, placeId))) {
+      const served = servedCopy(old);
+      served.headers.set('x-locastar-saved-copy', '1');
+      return served;
+    }
+    if (!pathname.includes('/api/')) return unavailablePage(context.locals.lang);
+  }
+
   // Private photos become signed links, for signed-in visitors only.
   response = await signPrivatePhotos(context.request, response);
 
@@ -86,10 +103,9 @@ export const onRequest = defineMiddleware(async (context, next) => {
     !response.headers.has('set-cookie')
   ) {
     const stored = new Response(response.clone().body, response);
-    stored.headers.set(
-      'Cache-Control',
-      `public, max-age=${pageCache.placeId ? PLACE_PAGE_CACHE_SECONDS : PAGE_CACHE_SECONDS}`
-    );
+    // Held a week, though fresh only for its five minutes or twelve hours
+    // (isFresh): the rest is the copy served if the database stops answering.
+    stored.headers.set('Cache-Control', `public, max-age=${SAVED_COPY_SECONDS}`);
     stored.headers.set(KEPT_AT, String(Date.now()));
     stored.headers.delete('Vary');
     const put = pageCache.cache.put(pageCache.key, stored).catch((error) => {
@@ -152,11 +168,68 @@ function sharedPageCache(
   const cache = (globalThis as { caches?: { default?: Cache } }).caches?.default;
   if (!cache || request.method !== 'GET') return null;
   if (isPrivate(url, request)) return null;
-  // Only the bare page: ?remove=why and the like are not kept for long.
-  const placeId = url.search === '' ? (PLACE_PAGE.exec(url.pathname)?.[1]?.toLowerCase() ?? null) : null;
+  return { cache, key: pageKey(url), placeId: placeIdOf(url) };
+}
+
+// Only the bare page: ?remove=why and the like are not kept for long.
+const placeIdOf = (url: URL) =>
+  url.search === '' ? (PLACE_PAGE.exec(url.pathname)?.[1]?.toLowerCase() ?? null) : null;
+
+function pageKey(url: URL): Request {
   const key = new URL(url.href);
   key.searchParams.set('__v', pageVersion(stripLocale(url.pathname)));
-  return { cache, key: new Request(key.href), placeId };
+  return new Request(key.href);
+}
+
+const SAVED_COPY_SECONDS = 7 * 24 * 3600;
+
+/* Within its five minutes, or twelve hours for a place page. */
+function isFresh(hit: Response, placeId: string | null): boolean {
+  const keptAt = Number(hit.headers.get(KEPT_AT));
+  if (!keptAt) return false;
+  return Date.now() - keptAt < (placeId ? PLACE_PAGE_CACHE_SECONDS : PAGE_CACHE_SECONDS) * 1000;
+}
+
+function servedCopy(hit: Response): Response {
+  const served = new Response(hit.body, hit);
+  served.headers.set('Cache-Control', PUBLIC_CACHE_CONTROL);
+  served.headers.append('Vary', 'Cookie');
+  served.headers.delete(KEPT_AT);
+  return served;
+}
+
+/*
+ * Whether an old copy may be served while the database is down. Any page but
+ * a place page, yes. A place page only if this data centre's last list of
+ * changed places (lib/placeChanges.ts, read without asking the database) is
+ * known and shows no change since the copy was drawn: a page someone made
+ * private just before the outage must not come back.
+ */
+async function safeWhileDown(hit: Response, placeId: string | null): Promise<boolean> {
+  if (!placeId) return true;
+  const keptAt = Number(hit.headers.get(KEPT_AT));
+  if (!keptAt) return false;
+  const changedAt = await placeChangedAtIfKnown(placeId);
+  if (changedAt === undefined) return false;
+  return changedAt === null || changedAt + CHANGE_OVERLAP_MS < keptAt;
+}
+
+/*
+ * When the database fails and there is no copy to show. Self-contained on
+ * purpose: drawing the site's own layout could itself need the database.
+ */
+function unavailablePage(lang: 'en' | 'sv'): Response {
+  const sv = lang === 'sv';
+  const title = sv ? 'Locastar kan inte visa sidan just nu' : "Locastar can't show this page right now";
+  const body = sv
+    ? 'Något hos oss svarar inte. Försök igen om en liten stund.'
+    : 'Something on our side is not answering. Please try again in a little while.';
+  const home = sv ? 'Till startsidan' : 'Go to Home';
+  const html = `<!DOCTYPE html><html lang="${lang}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>${title}</title><style>body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;background:#f4f6f5;color:#14202a;display:flex;min-height:100vh;align-items:center;justify-content:center;padding:24px;box-sizing:border-box}main{max-width:480px;text-align:center}h1{font-size:26px;line-height:32px;margin:0 0 12px}p{font-size:17px;line-height:25px;color:#4b5a63;margin:0 0 24px}a{display:inline-block;background:#14747a;color:#fff;text-decoration:none;font-weight:600;padding:12px 20px;border-radius:12px}@media (prefers-color-scheme:dark){body{background:#0b090e;color:#f4f6f5}p{color:#a9b4ba}}</style></head><body><main><h1>${title}</h1><p>${body}</p><a href="${sv ? '/sv/' : '/'}">${home}</a></main></body></html>`;
+  return new Response(html, {
+    status: 503,
+    headers: { 'Content-Type': 'text/html; charset=utf-8', 'Retry-After': '60', 'Cache-Control': 'no-store' },
+  });
 }
 
 /*
@@ -232,8 +305,9 @@ const isSignedIn = (request: Request) => (request.headers.get('cookie') ?? '').i
  */
 const isPersonal = (request: Request) => /(?:^|;\s*)(?:ls_town|ls_near|theme)=/.test(request.headers.get('cookie') ?? '');
 
-const isPrivate = (url: URL, request: Request) =>
-  isSignedIn(request) || isPersonal(request) || PRIVATE_PATHS.some((prefix) => stripLocale(url.pathname).startsWith(prefix));
+const isPrivatePath = (url: URL) => PRIVATE_PATHS.some((prefix) => stripLocale(url.pathname).startsWith(prefix));
+
+const isPrivate = (url: URL, request: Request) => isSignedIn(request) || isPersonal(request) || isPrivatePath(url);
 
 /*
  * Routes the old site had and this one does not.

@@ -150,13 +150,19 @@ const [cityCounts, listing, allCategories, counts] = await Promise.all([
     limit: PAGE_SIZE,
     offset: (page - 1) * PAGE_SIZE,
     sort: Astro.url.searchParams.get('sort') === 'reviews' ? 'reviews' : 'rating',
-  }).catch(() => ({
-    places: [],
-    total: 0,
-  })),
+  }).catch(() => null),
   sharedAllCategories(supabase).catch(() => []),
   sharedCategoryCounts(supabase).catch(() => []),
 ]);
+
+/*
+ * The list is the page. A failure used to render as "0 places", which reads
+ * as an empty category; now it is a 503, and the middleware serves the last
+ * kept copy of the page instead (owner, 2026-12-31).
+ */
+if (listing === null) {
+  return new Response('Temporarily unavailable', { status: 503, headers: { 'Retry-After': '60' } });
+}
 
 // The old filter URL, for a town that now has a page of its own.
 if (cityParam && !townSegment) {
