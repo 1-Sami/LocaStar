@@ -148,7 +148,10 @@ const back = Astro.url.pathname + Astro.url.search;
     display: flex;
     gap: 16px;
     overflow-x: auto;
-    scroll-snap-type: x proximity;
+    /* One card per swipe (owner, 2026-12-31): proximity let a quick swipe on
+       a phone fly past several cards. mandatory always lands on a card, and
+       scroll-snap-stop on each card stops a fling at the next one. */
+    scroll-snap-type: x mandatory;
   }
   .hero {
     flex: none;
@@ -159,6 +162,7 @@ const back = Astro.url.pathname + Astro.url.search;
     border-radius: 20px;
     overflow: hidden;
     scroll-snap-align: start;
+    scroll-snap-stop: always;
     background: #14181c;
   }
   .heroes:has(.hero + .hero) .hero {

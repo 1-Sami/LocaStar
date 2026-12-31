@@ -254,7 +254,7 @@ const PAGE_VERSIONS = {
   kommun: 1,
   activity: 1,
   list: 1,
-  home: 1,
+  home: 2,
   other: 1,
 } as const;
 
