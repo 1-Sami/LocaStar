@@ -4,6 +4,7 @@ import {
   fetchCategoryCounts,
   fetchKommunSummaries,
   fetchLocationTotal,
+  fetchSitemapEntries,
   type CategorySummary,
 } from '@locastar/shared';
 import type { SupabaseClient } from '@supabase/supabase-js';
@@ -119,3 +120,14 @@ export const sharedTownlessKommun = (anon: SupabaseClient) =>
     }
     return out;
   });
+
+/*
+ * What the sitemap lists, read once for all six of its parts. Each part used
+ * to read the whole location table itself (about 2 MB a time), and crawlers
+ * fetching every part through several data centres rebuilt it 39 times on
+ * 30-31 December: some 80 MB of a 275 MB day. Twelve hours like the rest: a
+ * removed place still answers 404 at once on its own page, and the sitemap
+ * catching up half a day later costs nothing.
+ */
+export const sharedSitemapEntries = (anon: SupabaseClient) =>
+  cached('sitemap-entries', () => fetchSitemapEntries(anon));

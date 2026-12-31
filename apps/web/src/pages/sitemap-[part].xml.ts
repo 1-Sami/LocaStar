@@ -1,4 +1,4 @@
-import { fetchKommunSummaries, fetchOrganisationSlugsWithPlaces, fetchSitemapEntries } from '@locastar/shared';
+import { fetchOrganisationSlugsWithPlaces } from '@locastar/shared';
 import type { APIRoute } from 'astro';
 
 import {
@@ -10,6 +10,7 @@ import {
   partUrls,
   renderUrlset,
 } from '../lib/sitemap';
+import { sharedKommunSummaries, sharedSitemapEntries } from '../lib/sharedData';
 import { anonClient } from '../lib/supabase';
 
 export const prerender = false;
@@ -28,7 +29,8 @@ export const prerender = false;
  * Every child reads the whole location table, even the ones listing a handful
  * of URLs, because the category and town lastmods are the newest place on each
  * page and that is only knowable from all of them. Hence the hour's cache in
- * cachedXml — the cost is the read, not the bytes.
+ * cachedXml, and under it one shared read for every part
+ * (sharedSitemapEntries) — the cost is the read, not the bytes.
  */
 export const GET: APIRoute = async ({ params, site, url, request, locals }) => {
   const part = params.part;
@@ -43,12 +45,12 @@ export const GET: APIRoute = async ({ params, site, url, request, locals }) => {
       // The kommun children need only the per-kommun counts, not the whole
       // location table the others read for their lastmods.
       if (isKommunPart(part)) {
-        return renderUrlset(origin, kommunUrls(part, await fetchKommunSummaries(anonClient())));
+        return renderUrlset(origin, kommunUrls(part, await sharedKommunSummaries(anonClient())));
       }
       if (part === 'organisations') {
         return renderUrlset(origin, organisationUrls(await fetchOrganisationSlugsWithPlaces(anonClient())));
       }
-      const entries = await fetchSitemapEntries(anonClient());
+      const entries = await sharedSitemapEntries(anonClient());
       return renderUrlset(origin, partUrls(part, entries));
     } catch (error) {
       console.error(`Failed to build sitemap-${part}.xml`, error);
