@@ -12,10 +12,4 @@ export default defineConfig({
   site: 'https://locastar.se',
   output: 'server',
   adapter: cloudflare(),
-  /*
-   * A name for this build, so the Worker's page cache starts empty after every
-   * deploy (src/middleware.ts). Place pages are kept for twelve hours, and a
-   * fix had to wait that long to reach visitors who are not logged in.
-   */
-  vite: { define: { __BUILD_ID__: JSON.stringify(Date.now().toString(36)) } },
 });

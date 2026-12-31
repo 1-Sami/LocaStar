@@ -154,10 +154,51 @@ function sharedPageCache(
   if (isPrivate(url, request)) return null;
   // Only the bare page: ?remove=why and the like are not kept for long.
   const placeId = url.search === '' ? (PLACE_PAGE.exec(url.pathname)?.[1]?.toLowerCase() ?? null) : null;
-  // The build's name in the key: a deploy is seen at once, not after the cache runs out.
   const key = new URL(url.href);
-  key.searchParams.set('__build', __BUILD_ID__);
+  key.searchParams.set('__v', pageVersion(stripLocale(url.pathname)));
   return { cache, key: new Request(key.href), placeId };
+}
+
+/*
+ * Kept pages survive a deploy (owner, 2026-12-31). Until then the build's name
+ * was in the key, so every deploy re-drew every page from the database, and a
+ * day of deploys cost 275 MB of the free plan's egress.
+ *
+ * Now a deploy that changes how a kind of page looks bumps that kind's number
+ * here, and only those pages are drawn again. A change to the header or
+ * anything else on every page means bumping all of them, or accepting that
+ * strangers see the old header until their copy runs out (five minutes; twelve
+ * hours for place pages). A change to a place's own content needs nothing:
+ * lib/placeChanges.ts throws that one page away within a minute.
+ *
+ * A kept page still names the CSS and JS files of the build that drew it, and
+ * those carry the build's hash in their names. tools/keep-old-assets.mjs puts
+ * the last fortnight's files back into every deploy so such a page never loses
+ * its styles.
+ */
+const PAGE_VERSIONS = {
+  place: 1,
+  kommun: 1,
+  activity: 1,
+  list: 1,
+  home: 1,
+  other: 1,
+} as const;
+
+function pageVersion(path: string): string {
+  const kind: keyof typeof PAGE_VERSIONS =
+    path === '/' || path === ''
+      ? 'home'
+      : path.startsWith('/location/')
+        ? 'place'
+        : path.startsWith('/municipality') || path.startsWith('/kommun')
+          ? 'kommun'
+          : path.startsWith('/activity')
+            ? 'activity'
+            : path.startsWith('/lists/')
+              ? 'list'
+              : 'other';
+  return `${kind}-${PAGE_VERSIONS[kind]}`;
 }
 
 /*

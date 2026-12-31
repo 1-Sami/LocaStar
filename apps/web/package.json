@@ -7,8 +7,9 @@
     "dev": "astro dev",
     "build": "astro build",
     "preview": "wrangler dev",
-    "deploy": "node ../../tools/check-immutable.mjs && astro build && wrangler deploy",
-    "typecheck": "astro check"
+    "deploy": "node ../../tools/check-immutable.mjs && astro build && node ../../tools/keep-old-assets.mjs && wrangler deploy",
+    "typecheck": "astro check",
+    "clear-cache": "node scripts/clear-cache.mjs"
   },
   "dependencies": {
     "@astrojs/cloudflare": "14.2.2",

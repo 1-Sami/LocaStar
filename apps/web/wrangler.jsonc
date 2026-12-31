@@ -36,5 +36,25 @@
    * panel counts errors but will not say which route or why; without this the
    * only way to see inside a failing request is to reproduce it.
    */
-  "observability": { "enabled": true }
+  "observability": { "enabled": true },
+
+  /*
+   * Our own entry, so the Worker can run a nightly job as well as serve pages
+   * (src/worker.ts). Without it the adapter uses its default, fetch only.
+   */
+  "main": "./src/worker.ts",
+
+  /*
+   * SESSION is the adapter's (Astro sessions); it was created automatically
+   * and is named here only so listing SHARED does not drop it. SHARED holds
+   * the copies every data centre reads: shared counts and the sitemap files
+   * (src/lib/kv.ts). Free plan: 100,000 reads and 1,000 writes a day.
+   */
+  "kv_namespaces": [
+    { "binding": "SESSION", "id": "2ac59eb46d9f4c36b433e1e2c74381cc" },
+    { "binding": "SHARED", "id": "68db5735b81346af9a39545ce0b8ec00" }
+  ],
+
+  // 02:30 UTC: rebuild the sitemap files (src/lib/sitemapStore.ts).
+  "triggers": { "crons": ["30 2 * * *"] }
 }

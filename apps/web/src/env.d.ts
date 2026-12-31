@@ -7,5 +7,7 @@ declare namespace App {
   }
 }
 
-/** Set by astro.config.mjs (vite.define): this build's name, for the page cache key. */
-declare const __BUILD_ID__: string;
+/** The Worker's bindings (wrangler.jsonc). Only what lib/kv.ts reads is typed there. */
+declare module 'cloudflare:workers' {
+  export const env: Record<string, unknown>;
+}

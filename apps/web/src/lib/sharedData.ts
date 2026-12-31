@@ -4,10 +4,11 @@ import {
   fetchCategoryCounts,
   fetchKommunSummaries,
   fetchLocationTotal,
-  fetchSitemapEntries,
   type CategorySummary,
 } from '@locastar/shared';
 import type { SupabaseClient } from '@supabase/supabase-js';
+
+import { sharedKv } from './kv';
 
 /*
  * Figures that are the same for every visitor, kept in the Worker's cache.
@@ -35,33 +36,56 @@ import type { SupabaseClient } from '@supabase/supabase-js';
  */
 const SHARED_DATA_SECONDS = 12 * 3600;
 
+/*
+ * Two layers since 2026-12-31: this data centre's Cache API for fifteen
+ * minutes, then the KV store every data centre shares (lib/kv.ts) for twelve
+ * hours, then the database. A deploy no longer empties either (owner,
+ * 2026-12-31: a day of deploys had cost 275 MB). To see a change sooner,
+ * clear just that entry: `npm run clear-cache -- data/kommun-summaries`, or
+ * `-- data/` for all of them. Data centres keep their own copy up to fifteen
+ * minutes after that.
+ *
+ * The name is the key, so a change to what an entry holds — a new field, a
+ * different shape — must come with a new name (kommun-summaries-v2). Old code
+ * and new would otherwise read each other's copies.
+ */
+const LOCAL_SECONDS = 15 * 60;
+
 async function cached<T>(name: string, build: () => Promise<T>): Promise<T> {
   // Absent under `astro dev`, which runs on Node: there it simply asks every time.
   const cache = (globalThis as { caches?: { default?: Cache } }).caches?.default;
   // Never served to anyone: a Worker-built response does not pass through the
   // CDN cache, so only cache.match below can ever read these entries.
-  // The build's name in the key: every deploy starts with fresh counts, so a
-  // big change to towns or names is seen at once by deploying, not after
-  // twelve hours of town pages answering from old counts (owner, 2026-12-30).
-  const key = new Request(`https://locastar.se/__shared/${__BUILD_ID__}/${name}`);
+  const key = new Request(`https://locastar.se/__shared/kv/${name}`);
+  const kv = sharedKv();
+  const keep = async (json: string) => {
+    if (!cache) return;
+    await cache
+      .put(
+        key,
+        new Response(json, {
+          headers: { 'Content-Type': 'application/json', 'Cache-Control': `public, max-age=${LOCAL_SECONDS}` },
+        })
+      )
+      .catch(() => {});
+  };
 
   if (cache) {
     const hit = await cache.match(key).catch(() => undefined);
     if (hit) return (await hit.json()) as T;
   }
+  if (kv) {
+    const stored = await kv.get(`data/${name}`, 'text').catch(() => null);
+    if (stored !== null) {
+      await keep(stored);
+      return JSON.parse(stored) as T;
+    }
+  }
 
   const value = await build();
-
-  if (cache) {
-    await cache
-      .put(
-        key,
-        new Response(JSON.stringify(value), {
-          headers: { 'Content-Type': 'application/json', 'Cache-Control': `public, max-age=${SHARED_DATA_SECONDS}` },
-        })
-      )
-      .catch(() => {});
-  }
+  const json = JSON.stringify(value);
+  if (kv) await kv.put(`data/${name}`, json, { expirationTtl: SHARED_DATA_SECONDS }).catch(() => {});
+  await keep(json);
   return value;
 }
 
@@ -120,14 +144,3 @@ export const sharedTownlessKommun = (anon: SupabaseClient) =>
     }
     return out;
   });
-
-/*
- * What the sitemap lists, read once for all six of its parts. Each part used
- * to read the whole location table itself (about 2 MB a time), and crawlers
- * fetching every part through several data centres rebuilt it 39 times on
- * 30-31 December: some 80 MB of a 275 MB day. Twelve hours like the rest: a
- * removed place still answers 404 at once on its own page, and the sitemap
- * catching up half a day later costs nothing.
- */
-export const sharedSitemapEntries = (anon: SupabaseClient) =>
-  cached('sitemap-entries', () => fetchSitemapEntries(anon));
