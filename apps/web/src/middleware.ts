@@ -1,6 +1,6 @@
 import { defineMiddleware } from 'astro:middleware';
 
-import { CHANGE_OVERLAP_MS, placeChangedAt, placeChangedAtIfKnown } from './lib/placeChanges';
+import { CHANGE_OVERLAP_MS, placeChangedAt, refreshChanges, siteChangedAtIfKnown } from './lib/placeChanges';
 import { signPrivatePhotos } from './lib/privateMedia';
 import { PRIVATE_PATHS } from './lib/site';
 
@@ -48,9 +48,14 @@ export const onRequest = defineMiddleware(async (context, next) => {
   let kept: Response | undefined;
   if (pageCache) {
     kept = await pageCache.cache.match(pageCache.key).catch(() => undefined);
-    if (kept && isFresh(kept, pageCache.placeId) && (await stillCurrent(kept, pageCache.placeId))) {
-      return servedCopy(kept);
-    }
+    const fresh = kept && isFresh(kept, pageCache.placeId) && (await stillCurrent(kept, pageCache.placeId));
+    /*
+     * So the site-wide time is known if the database stops answering
+     * (safeWhileDown). At most once a minute per data centre, and after
+     * stillCurrent so a place page does not ask twice.
+     */
+    inBackground(context.locals, refreshChanges());
+    if (fresh) return servedCopy(kept!);
   }
 
   let response: Response;
@@ -73,16 +78,16 @@ export const onRequest = defineMiddleware(async (context, next) => {
   /*
    * The database did not answer (owner, 2026-12-31: Supabase may restrict the
    * free project, and then every request it gets fails). Serve the last kept
-   * copy of the page instead of an error, however old, to anyone, signed in
-   * or not: it is the stranger's copy and holds nothing personal. With no
-   * copy, a short notice in the site's look rather than a bare line of text.
+   * copy of the page instead of an error, to anyone, signed in or not: it is
+   * the stranger's copy and holds nothing personal — but only if nothing on
+   * the site changed after it was drawn (safeWhileDown). Otherwise, or with
+   * no copy, a short notice in the site's look rather than a bare line.
    */
   if (response.status >= 500 && context.request.method === 'GET' && !isPrivatePath(context.url)) {
     const key = pageKey(context.url);
     const cache = (globalThis as { caches?: { default?: Cache } }).caches?.default;
     const old = kept ?? (cache ? await cache.match(key).catch(() => undefined) : undefined);
-    const placeId = placeIdOf(context.url);
-    if (old && (await safeWhileDown(old, placeId))) {
+    if (old && (await safeWhileDown(old))) {
       const served = servedCopy(old);
       served.headers.set('x-locastar-saved-copy', '1');
       return served;
@@ -112,9 +117,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
       console.error('Could not cache the page', error);
     });
     // Stored after the page is on its way; see cachedXml in lib/sitemap.ts.
-    const ctx = (context.locals as { cfContext?: { waitUntil?: (p: Promise<unknown>) => void } }).cfContext;
-    if (ctx?.waitUntil) ctx.waitUntil(put);
-    else await put;
+    if (!inBackground(context.locals, put)) await put;
   }
 
   return response;
@@ -199,19 +202,36 @@ function servedCopy(hit: Response): Response {
 }
 
 /*
- * Whether an old copy may be served while the database is down. Any page but
- * a place page, yes. A place page only if this data centre's last list of
- * changed places (lib/placeChanges.ts, read without asking the database) is
- * known and shows no change since the copy was drawn: a page someone made
- * private just before the outage must not come back.
+ * Whether an old copy may be served while the database is down (owner,
+ * 2027-01-01: something deleted, hidden or made private, or a deleted
+ * account, must not come back; if not sure, show the notice).
+ *
+ * One rule for every page: the copy must be newer than the last change to
+ * anything a stranger can see, anywhere on the site (migration 0242). Working
+ * out which pages one change touches — a list made private is on its own
+ * page, on Community, on Home and in a place's "in these lists" — would be a
+ * map that quietly goes out of date. This data centre's last answer is used,
+ * read without asking the database; with no answer here at all, the notice.
+ *
+ * What it cannot see: a change made in the last minute or so before the
+ * database stopped answering, after this data centre last asked.
  */
-async function safeWhileDown(hit: Response, placeId: string | null): Promise<boolean> {
-  if (!placeId) return true;
+async function safeWhileDown(hit: Response): Promise<boolean> {
   const keptAt = Number(hit.headers.get(KEPT_AT));
   if (!keptAt) return false;
-  const changedAt = await placeChangedAtIfKnown(placeId);
+  const changedAt = await siteChangedAtIfKnown();
   if (changedAt === undefined) return false;
-  return changedAt === null || changedAt + CHANGE_OVERLAP_MS < keptAt;
+  return changedAt + CHANGE_OVERLAP_MS < keptAt;
+}
+
+type Locals = { cfContext?: { waitUntil?: (p: Promise<unknown>) => void } };
+
+/* Finishes the promise after the response is sent. false where that is not possible. */
+function inBackground(locals: unknown, promise: Promise<unknown>): boolean {
+  const ctx = (locals as Locals).cfContext;
+  if (!ctx?.waitUntil) return false;
+  ctx.waitUntil(promise);
+  return true;
 }
 
 /*

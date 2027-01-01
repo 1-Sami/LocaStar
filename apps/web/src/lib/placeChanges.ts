@@ -8,6 +8,10 @@
  * minute, and only for what is new since it last asked, which is nearly always
  * nothing. The answer is shared between the Worker's copies in that data
  * centre through the Cache API, and kept in memory for the copy that asked.
+ *
+ * The same answer carries when anything on the site last changed (migration
+ * 0242), which decides whether an old copy may be shown while the database is
+ * down (middleware.ts).
  */
 
 const ASK_EVERY_MS = 60_000;
@@ -19,9 +23,10 @@ const ASK_EVERY_MS = 60_000;
 export const CHANGE_OVERLAP_MS = 120_000;
 const KEEP_MS = 13 * 3600_000;
 // The site's own host, as in lib/sharedData.ts: the Cache API keeps entries per zone.
-const STATE_KEY = 'https://locastar.se/__shared/place-page-changes-v1';
+// v2 since the state carries `site`; a v1 state would read as "nothing known".
+const STATE_KEY = 'https://locastar.se/__shared/place-page-changes-v2';
 
-type State = { askedAt: number; changes: Record<string, number> };
+type State = { askedAt: number; site: number | null; changes: Record<string, number> };
 
 let memory: State | null = null;
 
@@ -30,18 +35,23 @@ async function ask(state: State | null, cache: Cache | undefined): Promise<State
   const key = import.meta.env.PUBLIC_SUPABASE_ANON_KEY?.trim();
   const now = Date.now();
   const since = state ? state.askedAt - CHANGE_OVERLAP_MS : now - KEEP_MS;
-  const response = await fetch(`${url}/rest/v1/rpc/place_page_changes_since`, {
+  const response = await fetch(`${url}/rest/v1/rpc/page_changes_since`, {
     method: 'POST',
     headers: { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ p_since: new Date(since).toISOString() }),
   });
-  if (!response.ok) throw new Error(`place_page_changes_since ${response.status}`);
-  const rows = (await response.json()) as { location_id: string; changed_at: string }[];
+  if (!response.ok) throw new Error(`page_changes_since ${response.status}`);
+  const answer = (await response.json()) as {
+    site: string | null;
+    places: { location_id: string; changed_at: string }[];
+  };
+  const rows = answer.places ?? [];
 
   const changes: Record<string, number> = {};
   for (const [id, at] of Object.entries(state?.changes ?? {})) if (at > now - KEEP_MS) changes[id] = at;
   for (const row of rows) changes[row.location_id] = Date.parse(row.changed_at);
-  const next = { askedAt: now, changes };
+  const site = answer.site ? Date.parse(answer.site) : null;
+  const next: State = { askedAt: now, site: Number.isFinite(site) ? site : null, changes };
 
   if (cache) {
     await cache
@@ -79,17 +89,25 @@ export async function placeChangedAt(placeId: string): Promise<number | null> {
 }
 
 /**
- * The same answer from what this data centre already knows, without asking
- * the database: for serving an old copy while the database is down
- * (middleware.ts). undefined when nothing is known here at all.
+ * Asks, if this data centre has not in the last minute, so the site-wide time
+ * is current when the database stops answering. Called for every shared page
+ * (middleware.ts), in the background; a failure is simply not knowing.
  */
-export async function placeChangedAtIfKnown(placeId: string): Promise<number | null | undefined> {
+export async function refreshChanges(): Promise<void> {
+  await current().catch(() => {});
+}
+
+/**
+ * When anything a stranger can see last changed, from what this data centre
+ * already knows, without asking the database: for serving an old copy while
+ * the database is down (middleware.ts). undefined when nothing is known here.
+ */
+export async function siteChangedAtIfKnown(): Promise<number | undefined> {
   if (!memory) {
     const cache = (globalThis as { caches?: { default?: Cache } }).caches?.default;
     const kept = cache ? await cache.match(STATE_KEY).catch(() => undefined) : undefined;
     const state = kept ? ((await kept.json().catch(() => null)) as State | null) : null;
     if (state) memory = state;
   }
-  if (!memory) return undefined;
-  return memory.changes[placeId] ?? null;
+  return memory?.site ?? undefined;
 }
