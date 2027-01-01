@@ -1,6 +1,6 @@
 import { defineMiddleware } from 'astro:middleware';
 
-import { CHANGE_OVERLAP_MS, placeChangedAt, refreshChanges, siteChangedAtIfKnown } from './lib/placeChanges';
+import { CHANGE_OVERLAP_MS, placeChangedAt, siteChangedAtIfKnown } from './lib/placeChanges';
 import { signPrivatePhotos } from './lib/privateMedia';
 import { PRIVATE_PATHS } from './lib/site';
 
@@ -48,14 +48,9 @@ export const onRequest = defineMiddleware(async (context, next) => {
   let kept: Response | undefined;
   if (pageCache) {
     kept = await pageCache.cache.match(pageCache.key).catch(() => undefined);
-    const fresh = kept && isFresh(kept, pageCache.placeId) && (await stillCurrent(kept, pageCache.placeId));
-    /*
-     * So the site-wide time is known if the database stops answering
-     * (safeWhileDown). At most once a minute per data centre, and after
-     * stillCurrent so a place page does not ask twice.
-     */
-    inBackground(context.locals, refreshChanges());
-    if (fresh) return servedCopy(kept!);
+    if (kept && isFresh(kept, pageCache.placeId) && (await stillCurrent(kept, pageCache.placeId))) {
+      return servedCopy(kept);
+    }
   }
 
   let response: Response;
@@ -210,11 +205,11 @@ function servedCopy(hit: Response): Response {
  * anything a stranger can see, anywhere on the site (migration 0242). Working
  * out which pages one change touches — a list made private is on its own
  * page, on Community, on Home and in a place's "in these lists" — would be a
- * map that quietly goes out of date. This data centre's last answer is used,
- * read without asking the database; with no answer here at all, the notice.
+ * map that quietly goes out of date. The time is the last one the database
+ * sent to KV (lib/placeChanges.ts); with none known at all, the notice.
  *
  * What it cannot see: a change made in the last minute or so before the
- * database stopped answering, after this data centre last asked.
+ * database stopped answering, before it was sent.
  */
 async function safeWhileDown(hit: Response): Promise<boolean> {
   const keptAt = Number(hit.headers.get(KEPT_AT));
