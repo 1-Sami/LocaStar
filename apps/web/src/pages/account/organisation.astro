@@ -6,57 +6,206 @@ import {
   fetchOrganisationById,
   fetchOrganisationMembers,
   fetchOrganisationPlaceRequests,
+  fetchOrganisationPlaces,
   fetchOrganisationPlaceStats,
   fetchOrganisationStaffReports,
   fetchNamesForIds,
   fetchOrgRecentReviews,
   findAccountByUsername,
   inviteToOrganisation,
+  mediaUrl,
+  placeholderImageUrl,
   removeReviewReply,
   replyToReview,
   requestOrganisationPlaces,
   searchPlacesToRequest,
+  thumbnailUrl,
   updateOrganisationProfile,
   withdrawOrganisationPlaceRequest,
   type OrganisationActivity,
   type OrganisationMember,
+  type OrganisationPlace,
   type OrganisationPlaceRequest,
   type OrganisationPlaceStats,
-  type OrgRecentReview,
   type OrganisationStaffReport,
   type RequestablePlace,
 } from '@locastar/shared';
-import OrgAdminStyles from '../../components/OrgAdminStyles.astro';
-import OrgReviewReplies from '../../components/OrgReviewReplies.astro';
+import DialogScript from '../../components/v2/DialogScript.astro';
 import SiteFooter from '../../components/SiteFooter.astro';
 import SiteHeader from '../../components/SiteHeader.astro';
 import Base from '../../layouts/Base.astro';
 import { localePath } from '../../i18n/ui';
 import { ORG_DASH_COPY } from '../../i18n/orgDashboard';
 import { currentUser } from '../../lib/auth';
-import { longDate } from '../../lib/format';
+import { formatNumber, longDate, relativeDate } from '../../lib/format';
+import '../../styles/dialog-v2.css';
 
 /*
- * The organisation's own dashboard — the part that is meant to be paid for one
- * day (owner, 2026-12-18), free while it is built.
+ * The organisation's own page (2027 design, website mockups OrgManage,
+ * OrgReviews, OrgStaff): one page with six tabs — Overview, Places, Reviews,
+ * Staff, Activity, About — chosen with ?tab=, so every tab has an address and
+ * works without JavaScript. Meant to be paid for one day (owner, 2026-12-18),
+ * free while it is built.
  *
- * Everyone in the organisation sees its places, their numbers and the newest
- * reviews. Only its admin — the shared mailbox — sees the activity log, the
- * staff's reports, the people and the settings: staff answer to the admin, and
- * the database refuses those reads for staff anyway (0183).
+ * Everyone in the organisation sees Overview, Places and Reviews: its places,
+ * their numbers, and the reviews to answer. Only its admin — the shared
+ * mailbox — gets Staff, Activity and About, and asks for places: staff answer
+ * to the admin (mockup: "Only the admin sees activity, reports and these
+ * settings"), and the database refuses those reads and writes for staff
+ * anyway (0183-0185).
  *
  * Deliberately no messaging between staff and admin. An organisation already
- * has email and Teams; what it lacks is a record, so the log shows what staff
- * changed and the reports list shows what they flagged.
+ * has email and Teams; what it lacks is a record, so Activity shows what
+ * staff changed and what they reported.
  *
  * Under /account, so it is never cached or indexed.
  */
 export const prerender = false;
 
 const lang = Astro.locals.lang ?? 'en';
-const c = ORG_DASH_COPY[lang === 'sv' ? 'sv' : 'en'];
+const sv = lang === 'sv';
+const c = ORG_DASH_COPY[sv ? 'sv' : 'en'];
 const p = (href: string) => localePath(href, lang);
-const locale = lang === 'sv' ? 'sv-SE' : 'en-GB';
+const locale = sv ? 'sv-SE' : 'en-GB';
+
+/* The 2027 design's words; the rest are in i18n/orgDashboard.ts. */
+const V = {
+  en: {
+    profile: 'Profile',
+    seePage: 'See our page',
+    add: 'Add',
+    tabs: { overview: 'Overview', places: 'Places', reviews: 'Reviews', staff: 'Staff', activity: 'Activity', about: 'About' },
+    tabsLabel: 'Parts of the organisation’s page',
+    last30: 'Last 30 days',
+    totalsOnly: 'Totals only. We never record who looked.',
+    views: 'Views',
+    directions: 'Directions',
+    website: 'Website',
+    phone: 'Phone',
+    week: (n: number) => `w. ${n}`,
+    weeksLabel: (a: number, b: number) => `Views per week, from ${a} to ${b}`,
+    waiting: 'Waiting for you',
+    nothingWaiting: 'Nothing is waiting for you right now.',
+    unanswered: (n: number) => `${n} ${n === 1 ? 'review' : 'reviews'} without an answer`,
+    isClosed: (name: string) => `${name} is closed`,
+    opensAgain: (d: string) => `Opens again ${d}`,
+    notAnsweredInvite: (name: string) => `${name} has not answered the invitation`,
+    yourPlaces: 'Your places',
+    showAll: 'Show all',
+    nViews: (n: string) => `${n} views`,
+    nDirections: (n: string) => `${n} directions`,
+    edit: 'Edit',
+    placesN: (n: number) => `Places (${n})`,
+    closedOpens: (d: string) => `Temporarily closed · opens ${d}`,
+    closed: 'Temporarily closed',
+    notRated: 'No reviews yet',
+    missing: 'Is one of your places missing?',
+    missingNote: 'Find it, tick it and send. Locastar checks with you before moving it. The person who added it keeps the credit.',
+    placeName: 'Name of the place',
+    search: 'Search',
+    waitingForLocastar: 'Waiting for Locastar',
+    reviewsIntro: 'You can answer each review in public, but never change or remove it. Is something breaking the rules? Report it from the place page.',
+    answer: 'Answer',
+    yourAnswer: 'Your answer',
+    publish: 'Publish',
+    cancel: 'Cancel',
+    change: 'Change',
+    removeAnswer: 'Remove the answer',
+    stars: (n: number) => `${n} of 5 stars`,
+    staff: 'Staff',
+    staffNote: 'Staff edit places and photos and answer reviews. Only the admin sees activity, reports and these settings.',
+    invite: 'Invite',
+    adminSince: (d: string) => `Admin · since ${d}`,
+    staffSince: (d: string) => `Staff · since ${d}`,
+    invitedNoAnswer: 'Invited · has not answered yet',
+    remove: 'Remove',
+    changes: 'Changes',
+    reportedByStaff: 'Reported by your staff',
+    reportedReview: 'reported a review of',
+    reportedPlace: 'reported',
+    reportStatus: { open: 'Waiting for a moderator', reviewed: 'Looked at by a moderator', actioned: 'Removed', dismissed: 'Left as it is' } as Record<string, string>,
+    aboutTitle: 'About the organisation',
+    aboutNote: 'This is shown on your page.',
+    inviteTitle: 'Invite staff',
+    inviteField: 'Their username on Locastar',
+    inviteNote: 'They must accept before they can change anything.',
+    sendInvitation: 'Send invitation',
+    removeQ: (name: string) => `Remove ${name}?`,
+    removeBody: 'They cannot edit your places anymore. What they have done stays in the activity list.',
+    withdrawQ: (name: string) => `Withdraw the invitation to ${name}?`,
+    withdrawBody: 'The invitation disappears. You can send a new one later.',
+    withdraw: 'Withdraw',
+    close: 'Close',
+  },
+  sv: {
+    profile: 'Profil',
+    seePage: 'Se vår sida',
+    add: 'Lägg till',
+    tabs: { overview: 'Översikt', places: 'Platser', reviews: 'Recensioner', staff: 'Personal', activity: 'Aktivitet', about: 'Om' },
+    tabsLabel: 'Delar av organisationens sida',
+    last30: 'Senaste 30 dagarna',
+    totalsOnly: 'Bara totaler. Vi sparar aldrig vem som tittade.',
+    views: 'Visningar',
+    directions: 'Vägbeskrivningar',
+    website: 'Webbplats',
+    phone: 'Telefon',
+    week: (n: number) => `v. ${n}`,
+    weeksLabel: (a: number, b: number) => `Visningar per vecka, från ${a} till ${b}`,
+    waiting: 'Väntar på dig',
+    nothingWaiting: 'Inget väntar på dig just nu.',
+    unanswered: (n: number) => `${n} ${n === 1 ? 'recension' : 'recensioner'} utan svar`,
+    isClosed: (name: string) => `${name} är stängd`,
+    opensAgain: (d: string) => `Öppnar igen ${d}`,
+    notAnsweredInvite: (name: string) => `${name} har inte svarat på inbjudan`,
+    yourPlaces: 'Era platser',
+    showAll: 'Visa alla',
+    nViews: (n: string) => `${n} visningar`,
+    nDirections: (n: string) => `${n} vägbeskrivningar`,
+    edit: 'Redigera',
+    placesN: (n: number) => `Platser (${n})`,
+    closedOpens: (d: string) => `Tillfälligt stängt · öppnar ${d}`,
+    closed: 'Tillfälligt stängt',
+    notRated: 'Inga recensioner än',
+    missing: 'Saknas en av era platser?',
+    missingNote: 'Sök upp den, kryssa i och skicka. Locastar stämmer av med er innan den flyttas. Den som lade till platsen behåller äran.',
+    placeName: 'Platsens namn',
+    search: 'Sök',
+    waitingForLocastar: 'Väntar på Locastar',
+    reviewsIntro: 'Ni kan svara på varje recension offentligt, men aldrig ändra eller ta bort den. Bryter något mot reglerna? Rapportera det från platsens sida.',
+    answer: 'Svara',
+    yourAnswer: 'Ert svar',
+    publish: 'Publicera',
+    cancel: 'Avbryt',
+    change: 'Ändra',
+    removeAnswer: 'Ta bort svaret',
+    stars: (n: number) => `${n} av 5 stjärnor`,
+    staff: 'Personal',
+    staffNote: 'Personalen redigerar platser och foton och svarar på recensioner. Bara admin ser aktivitet, rapporter och de här inställningarna.',
+    invite: 'Bjud in',
+    adminSince: (d: string) => `Admin · sedan ${d}`,
+    staffSince: (d: string) => `Personal · sedan ${d}`,
+    invitedNoAnswer: 'Inbjuden · har inte svarat än',
+    remove: 'Ta bort',
+    changes: 'Ändringar',
+    reportedByStaff: 'Rapporterat av er personal',
+    reportedReview: 'rapporterade en recension av',
+    reportedPlace: 'rapporterade',
+    reportStatus: { open: 'Väntar på en moderator', reviewed: 'Granskad av en moderator', actioned: 'Borttagen', dismissed: 'Får vara kvar' } as Record<string, string>,
+    aboutTitle: 'Om organisationen',
+    aboutNote: 'Det här visas på er sida.',
+    inviteTitle: 'Bjud in personal',
+    inviteField: 'Användarnamnet på Locastar',
+    inviteNote: 'De måste tacka ja innan de kan ändra något.',
+    sendInvitation: 'Skicka inbjudan',
+    removeQ: (name: string) => `Ta bort ${name}?`,
+    removeBody: 'De kan inte redigera era platser längre. Det de har gjort finns kvar i aktivitetslistan.',
+    withdrawQ: (name: string) => `Dra tillbaka inbjudan till ${name}?`,
+    withdrawBody: 'Inbjudan försvinner. Du kan skicka en ny senare.',
+    withdraw: 'Dra tillbaka',
+    close: 'Stäng',
+  },
+};
+const v = V[sv ? 'sv' : 'en'];
 
 const { user, supabase } = await currentUser(Astro.cookies, Astro.request.headers);
 if (!user) return Astro.redirect(`${p('/auth/sign-in')}?next=${encodeURIComponent(p('/account/organisation'))}`);
@@ -69,7 +218,13 @@ const wanted = Astro.url.searchParams.get('org');
 const membership = mine.find((o) => o.id === wanted) ?? mine[0];
 const orgId = membership.id;
 const isOrgAdmin = membership.role === 'admin';
-const here = `${p('/account/organisation')}?org=${orgId}`;
+const base = `${p('/account/organisation')}?org=${orgId}`;
+
+type Tab = 'overview' | 'places' | 'reviews' | 'staff' | 'activity' | 'about';
+const TABS: Tab[] = isOrgAdmin ? ['overview', 'places', 'reviews', 'staff', 'activity', 'about'] : ['overview', 'places', 'reviews'];
+const askedTab = Astro.url.searchParams.get('tab') as Tab | null;
+const tab: Tab = askedTab && TABS.includes(askedTab) ? askedTab : 'overview';
+const tabHref = (to: Tab) => (to === 'overview' ? base : `${base}&tab=${to}`);
 
 let actionError: string | null = null;
 
@@ -83,11 +238,11 @@ if (Astro.request.method === 'POST') {
         actionError = c.errNoAccount;
       } else {
         const result = await inviteToOrganisation(supabase, orgId, account.id);
-        return Astro.redirect(`${here}&done=${result}#people`);
+        return Astro.redirect(`${tabHref('staff')}&done=${result}`);
       }
     } else if (intent === 'end' && isOrgAdmin) {
       await endOrganisationMembership(supabase, orgId, String(form.get('userId') ?? ''));
-      return Astro.redirect(`${here}&done=saved#people`);
+      return Astro.redirect(`${tabHref('staff')}&done=saved`);
     } else if (intent === 'leave' && !isOrgAdmin) {
       await endOrganisationMembership(supabase, orgId, user.id);
       return Astro.redirect(p('/account'));
@@ -97,11 +252,11 @@ if (Astro.request.method === 'POST') {
         actionError = c.pickSome;
       } else {
         const sent = await requestOrganisationPlaces(supabase, orgId, ids, String(form.get('note') ?? ''));
-        return Astro.redirect(`${here}&done=requested&n=${sent}#request`);
+        return Astro.redirect(`${tabHref('places')}&done=requested&n=${sent}#request`);
       }
     } else if (intent === 'withdraw-request' && isOrgAdmin) {
       await withdrawOrganisationPlaceRequest(supabase, String(form.get('requestId') ?? ''));
-      return Astro.redirect(`${here}&done=withdrawn#request`);
+      return Astro.redirect(`${tabHref('places')}&done=withdrawn#request`);
     } else if (intent === 'reply' || intent === 'remove-reply') {
       /* Staff too: answering reviews is on-site work. The database checks the
          review is of one of this organisation's places. */
@@ -117,7 +272,7 @@ if (Astro.request.method === 'POST') {
         actionError = c.errReply;
       }
       if (!actionError) {
-        return Astro.redirect(`${here}&done=${intent === 'reply' ? 'replied' : 'reply-removed'}#review-${reviewId}`);
+        return Astro.redirect(`${tabHref('reviews')}&done=${intent === 'reply' ? 'replied' : 'reply-removed'}#review-${reviewId}`);
       }
     } else if (intent === 'profile' && isOrgAdmin) {
       await updateOrganisationProfile(
@@ -126,7 +281,7 @@ if (Astro.request.method === 'POST') {
         String(form.get('description') ?? '').slice(0, 2000),
         String(form.get('website') ?? '').slice(0, 300)
       );
-      return Astro.redirect(`${here}&done=saved#settings`);
+      return Astro.redirect(`${tabHref('about')}&done=saved`);
     }
   } catch (err) {
     console.error('Organisation dashboard action failed', intent, err);
@@ -144,22 +299,33 @@ const statsOpen = membership.plan !== 'ended';
 const searchQuery = (Astro.url.searchParams.get('q') ?? '').trim().slice(0, 80);
 const onlyKommun = searchQuery ? Astro.url.searchParams.get('only') === '1' : true;
 
-const [org, stats, activity, reports, members, requests] = await Promise.all([
+const none = <T,>(): Promise<T[]> => Promise.resolve([] as T[]);
+/*
+ * Four weeks of views for the little chart: the totals over 7, 14, 21 and 28
+ * days, one week taken from the next. Each answer is a handful of rows, and
+ * the Overview is the only tab that asks.
+ */
+const weekly = tab === 'overview' && statsOpen;
+const [org, stats, stats7, stats14, stats21, stats28, cards, activity, reports, members, requests, reviews] = await Promise.all([
   fetchOrganisationById(supabase, orgId).catch(() => null),
-  statsOpen
-    ? fetchOrganisationPlaceStats(supabase, orgId, 30).catch(() => null)
-    : Promise.resolve([] as OrganisationPlaceStats[]),
-  isOrgAdmin ? fetchOrganisationActivity(supabase, orgId, 50).catch(() => null) : Promise.resolve([] as OrganisationActivity[]),
-  isOrgAdmin ? fetchOrganisationStaffReports(supabase, orgId, 50).catch(() => null) : Promise.resolve([] as OrganisationStaffReport[]),
-  isOrgAdmin ? fetchOrganisationMembers(supabase, orgId).catch(() => null) : Promise.resolve([] as OrganisationMember[]),
-  isOrgAdmin ? fetchOrganisationPlaceRequests(supabase, orgId, 50).catch(() => null) : Promise.resolve([] as OrganisationPlaceRequest[]),
+  statsOpen ? fetchOrganisationPlaceStats(supabase, orgId, 30).catch(() => null) : none<OrganisationPlaceStats>(),
+  weekly ? fetchOrganisationPlaceStats(supabase, orgId, 7).catch(() => null) : Promise.resolve(null),
+  weekly ? fetchOrganisationPlaceStats(supabase, orgId, 14).catch(() => null) : Promise.resolve(null),
+  weekly ? fetchOrganisationPlaceStats(supabase, orgId, 21).catch(() => null) : Promise.resolve(null),
+  weekly ? fetchOrganisationPlaceStats(supabase, orgId, 28).catch(() => null) : Promise.resolve(null),
+  fetchOrganisationPlaces(supabase, orgId, false).catch(() => [] as OrganisationPlace[]),
+  isOrgAdmin && tab === 'activity' ? fetchOrganisationActivity(supabase, orgId, 50).catch(() => null) : none<OrganisationActivity>(),
+  isOrgAdmin && tab === 'activity' ? fetchOrganisationStaffReports(supabase, orgId, 50).catch(() => null) : none<OrganisationStaffReport>(),
+  isOrgAdmin ? fetchOrganisationMembers(supabase, orgId).catch(() => null) : none<OrganisationMember>(),
+  isOrgAdmin ? fetchOrganisationPlaceRequests(supabase, orgId, 50).catch(() => null) : none<OrganisationPlaceRequest>(),
+  // A year of reviews: an unanswered one should not vanish from the list after a month.
+  fetchOrgRecentReviews(supabase, orgId, 365).catch(() => null),
 ]);
 const results: RequestablePlace[] | null =
-  isOrgAdmin && statsOpen && searchQuery.length >= 2
+  isOrgAdmin && statsOpen && tab === 'places' && searchQuery.length >= 2
     ? await searchPlacesToRequest(supabase, searchQuery, onlyKommun ? (org?.kommun_code ?? null) : null).catch(() => null)
     : [];
 const waitingIds = new Set((requests ?? []).filter((r) => r.status === 'pending').map((r) => r.location_id));
-const reviews: OrgRecentReview[] | null = await fetchOrgRecentReviews(supabase, orgId, 30).catch(() => null);
 
 /*
  * The activity log records ids — right for an audit trail, unreadable for
@@ -169,41 +335,90 @@ const ID_FIELDS = ['organisation_id', 'claimed_by', 'created_by', 'category_id']
 const mentionedIds = (activity ?? []).flatMap((a) =>
   Object.entries(((a.detail as { changes?: Record<string, { from: unknown; to: unknown }> } | null)?.changes ?? {}))
     .filter(([col]) => ID_FIELDS.includes(col))
-    .flatMap(([, v]) => [v.from, v.to])
+    .flatMap(([, x]) => [x.from, x.to])
     .filter((x): x is string => typeof x === 'string')
 );
-const idNames = await fetchNamesForIds(supabase, mentionedIds).catch(() => new Map<string, string>());
+const idNames = mentionedIds.length ? await fetchNamesForIds(supabase, mentionedIds).catch(() => new Map<string, string>()) : new Map<string, string>();
 
-const totals = (stats ?? []).reduce(
-  (t, s) => ({
-    views: t.views + s.views,
-    directions: t.directions + s.directions,
-    website: t.website + s.website_taps,
-    phone: t.phone + s.phone_taps,
-  }),
-  { views: 0, directions: 0, website: 0, phone: 0 }
-);
+const sum = (rows: OrganisationPlaceStats[] | null, key: 'views' | 'directions' | 'website_taps' | 'phone_taps') =>
+  (rows ?? []).reduce((n, s) => n + s[key], 0);
+const totals = { views: sum(stats, 'views'), directions: sum(stats, 'directions'), website: sum(stats, 'website_taps'), phone: sum(stats, 'phone_taps') };
+
+/** ISO week number, as Swedish calendars count them. */
+function isoWeek(d: Date): number {
+  const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  const day = t.getUTCDay() || 7;
+  t.setUTCDate(t.getUTCDate() + 4 - day);
+  const yearStart = Date.UTC(t.getUTCFullYear(), 0, 1);
+  return Math.ceil(((t.getTime() - yearStart) / 86_400_000 + 1) / 7);
+}
+const weeks =
+  weekly && stats7 && stats14 && stats21 && stats28
+    ? (() => {
+        const cum = [0, sum(stats7, 'views'), sum(stats14, 'views'), sum(stats21, 'views'), sum(stats28, 'views')];
+        return [3, 2, 1, 0].map((i) => ({
+          views: Math.max(0, cum[i + 1] - cum[i]),
+          week: isoWeek(new Date(Date.now() - i * 7 * 86_400_000)),
+        }));
+      })()
+    : null;
+const weekMax = Math.max(1, ...(weeks ?? []).map((w) => w.views));
+
+const cardById = new Map(cards.map((pl) => [pl.id, pl]));
+const small = (id: string) => {
+  const pl = cardById.get(id);
+  const u = pl?.cover_photo_path ? mediaUrl(supabase, pl.cover_photo_path) : null;
+  return u ? (thumbnailUrl(u) ?? u) : placeholderImageUrl(pl?.category_slug ?? null);
+};
+const shortDate = (iso: string) =>
+  new Date(iso).toLocaleDateString(locale, { day: 'numeric', month: 'long', timeZone: 'Europe/Stockholm' });
+const closedLine = (id: string) => {
+  const pl = cardById.get(id);
+  if (!pl?.temporarily_closed) return null;
+  return pl.closed_until ? v.closedOpens(shortDate(pl.closed_until)) : v.closed;
+};
+
+const placeRows = (stats ?? []).map((s) => ({ ...s, image: small(s.location_id), closed: closedLine(s.location_id) }));
+const unansweredReviews = (reviews ?? []).filter((r) => r.reply_body === null);
+const closedPlaces = cards.filter((pl) => pl.temporarily_closed);
+const activeMembers = (members ?? []).filter((m) => m.removed_at === null);
+const waitingInvites = activeMembers.filter((m) => m.accepted_at === null && m.role !== 'admin');
 
 /** One line per change: which fields, and short values shown from → to. */
 function describeChanges(detail: Record<string, unknown> | null): string {
   const changes = (detail?.changes ?? {}) as Record<string, { from: unknown; to: unknown }>;
   return Object.entries(changes)
-    .map(([col, v]) => {
-      const show = (x: unknown) => {
+    .map(([col, x]) => {
+      const show = (y: unknown) => {
         const s =
-          x == null
-            ? '—'
-            : typeof x === 'boolean'
-              ? x ? c.yes : c.no
-              : typeof x === 'string'
-                ? (idNames.get(x) ?? x)
-                : JSON.stringify(x);
+          y == null ? '—' : typeof y === 'boolean' ? (y ? c.yes : c.no) : typeof y === 'string' ? (idNames.get(y) ?? y) : JSON.stringify(y);
         return s.length > 40 ? `${s.slice(0, 40)}…` : s;
       };
-      return `${c.fieldNames[col] ?? col.replace(/_/g, ' ')}: ${show(v.from)} → ${show(v.to)}`;
+      return `${c.fieldNames[col] ?? col.replace(/_/g, ' ')}: ${show(x.from)} → ${show(x.to)}`;
     })
     .join(' · ');
 }
+
+const initials = (name: string | null | undefined) =>
+  (name ?? '?')
+    .split(/[\s._-]+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0])
+    .join('')
+    .toUpperCase() || '?';
+const orgInitials = membership.name
+  .split(/\s+/)
+  .filter(Boolean)
+  .slice(0, 2)
+  .map((w) => w[0])
+  .join('')
+  .toUpperCase();
+// The mockup's avatar colours, one per name so a person keeps theirs.
+const AVATAR = ['#415A88', '#34507F', '#69316B', '#7A5518', '#1A6170', '#3A5B50', '#7A3B2A'];
+const avatarColour = (name: string | null) => AVATAR[[...(name ?? '')].reduce((n, ch) => (n * 31 + ch.charCodeAt(0)) >>> 0, 7) % AVATAR.length];
+const when = (iso: string) => relativeDate(iso, sv ? 'sv' : 'en');
+const n = (x: number) => formatNumber(x, lang);
 
 const done = Astro.url.searchParams.get('done');
 const flash =
@@ -219,399 +434,1178 @@ const flash =
             ? c.doneReplied
             : done === 'reply-removed'
               ? c.doneReplyRemoved
-        : done
-          ? c.done
-          : null;
+              : done
+                ? c.done
+                : null;
 const origin = Astro.site?.origin ?? Astro.url.origin;
+const editing = Astro.url.searchParams.get('answer');
 ---
 
 <Base title={`${membership.name} | Locastar`} description={c.title} canonical={`${origin}/account/organisation`} noindex>
   <SiteHeader />
-  <OrgAdminStyles />
 
-  <main class="org-admin">
-    <header class="head">
-      <a href={p('/account')}>← {lang === 'sv' ? 'Konto' : 'Account'}</a>
-      <p class="mono kicker">{c.title}</p>
-      <h1>{membership.name}</h1>
-      <p class="inline">
-        <span class="mono tag">{isOrgAdmin ? c.roleAdmin : c.roleStaff}</span>
-        <span class:list={['mono tag', { ok: membership.plan === 'active', bad: membership.plan === 'ended' }]}>
-          {c.plans[membership.plan]}
-        </span>
-        <a href={p(`/org/${membership.slug}`)}>{c.publicPage} →</a>
-      </p>
-      {mine.length > 1 && (
-        <form method="GET" class="inline">
-          <select name="org" aria-label={c.pickOrg}>
-            {mine.map((o) => <option value={o.id} selected={o.id === orgId}>{o.name}</option>)}
-          </select>
-          <button class="btn" type="submit">→</button>
-        </form>
-      )}
-    </header>
+  <main id="main" class="wrap om">
+    <nav class="crumbs" aria-label={sv ? 'Var du är' : 'Where you are'}>
+      <a href={p('/account')}>{v.profile}</a>
+      <span aria-hidden="true">/</span>
+      <span class="here">{membership.name}</span>
+    </nav>
 
-    {flash && <p class="flash ok">{flash}</p>}
-    {actionError && <p class="flash bad">{actionError}</p>}
-    {!statsOpen && <p class="flash bad">{c.endedNote}</p>}
-
-    {statsOpen && (
-      <section class="block">
-        <h2>{c.statsTitle}</h2>
-        {stats === null ? (
-          <p class="flash bad">{c.loadFailed}</p>
-        ) : (
-          <div class="card">
-            <div class="totals">
-              <div><span class="meta">{c.views}</span><strong>{totals.views}</strong></div>
-              <div><span class="meta">{c.directions}</span><strong>{totals.directions}</strong></div>
-              <div><span class="meta">{c.website}</span><strong>{totals.website}</strong></div>
-              <div><span class="meta">{c.phone}</span><strong>{totals.phone}</strong></div>
-            </div>
-            <p class="note-line">{c.statsNote}</p>
+    <div class="top">
+      <div class="who">
+        <span class="logo" aria-hidden="true">{orgInitials}</span>
+        <div class="names">
+          <h1>{membership.name}</h1>
+          <div class="pills">
+            <span class="pill">{isOrgAdmin ? c.roleAdmin : c.roleStaff}</span>
+            {membership.plan === 'ended' && <span class="pill bad">{c.plans.ended}</span>}
           </div>
-        )}
-      </section>
-    )}
-
-    <section class="block">
-      <h2>{c.placesTitle} <span class="mono n">{membership.place_count}</span></h2>
-      {stats === null ? (
-        <p class="flash bad">{c.loadFailed}</p>
-      ) : membership.place_count === 0 ? (
-        <p class="empty">{c.placesNone}</p>
-      ) : (
-        <div class="table-wrap">
-          <table class="places">
-            <thead>
-              <tr>
-                <th>{c.colPlace}</th>
-                {statsOpen && <th class="num">{c.colViews}</th>}
-                {statsOpen && <th class="num">{c.colDirections}</th>}
-                <th class="num">{c.colRating}</th>
-                <th></th>
-              </tr>
-            </thead>
-            <tbody>
-              {stats.map((s) => (
-                <tr>
-                  <td><a href={p(`/location/${s.location_id}`)}>{s.name}</a></td>
-                  {statsOpen && <td class="num">{s.views}</td>}
-                  {statsOpen && <td class="num">{s.directions}</td>}
-                  <td class="num">{s.review_count > 0 && s.avg_rating != null ? `★ ${s.avg_rating.toFixed(1)} (${s.review_count})` : c.notRated}</td>
-                  <td class="num"><a href={p(`/location/${s.location_id}/edit`)}>{c.edit}</a></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
         </div>
-      )}
-    </section>
-
-    {isOrgAdmin && (
-      <section class="block" id="request">
-        <h2>{c.requestsTitle}</h2>
-        <p class="note-line">{c.requestsNote}</p>
-        {statsOpen && (
-          <form method="GET" action="#request" class="inline">
-            <input type="hidden" name="org" value={orgId} />
-            <input type="search" name="q" value={searchQuery} minlength={2} maxlength={80} required placeholder={c.searchPlaceholder} aria-label={c.searchPlaceholder} />
-            {org?.kommun_code && (
-              <label class="check"><input type="checkbox" name="only" value="1" checked={onlyKommun} /> {c.onlyKommun}</label>
-            )}
-            <button class="btn" type="submit">{c.search}</button>
-          </form>
-        )}
-        {statsOpen && searchQuery.length >= 2 && (
-          results === null ? (
-            <p class="flash bad">{c.loadFailed}</p>
-          ) : results.length === 0 ? (
-            <p class="empty">{c.noMatches}</p>
-          ) : (
-            <form method="POST" class="card">
-              <input type="hidden" name="intent" value="request" />
-              <ul class="rows picks">
-                {results.map((place) => {
-                  const ours = place.organisation_id === orgId;
-                  const asked = waitingIds.has(place.id);
-                  return (
-                    <li class="row">
-                      <label class="check">
-                        <input type="checkbox" name="place" value={place.id} disabled={ours || asked} />
-                        <span>
-                          <a href={p(`/location/${place.id}`)}>{place.name}</a>
-                          {place.city && <span class="meta"> · {place.city}</span>}
-                        </span>
-                      </label>
-                      {ours ? (
-                        <span class="mono tag ok">{c.alreadyYours}</span>
-                      ) : asked ? (
-                        <span class="mono tag warn">{c.requestStatuses.pending}</span>
-                      ) : place.organisation_name ? (
-                        <span class="mono tag">{c.managedByOther(place.organisation_name)}</span>
-                      ) : null}
-                    </li>
-                  );
-                })}
-              </ul>
-              <label class="field">{c.requestNote}<textarea name="note" maxlength={1000}></textarea></label>
-              <button class="btn accent" type="submit">{c.sendRequest}</button>
+      </div>
+      <div class="acts">
+        {
+          mine.length > 1 && (
+            <form method="GET" class="pick">
+              <select name="org" aria-label={c.pickOrg} onchange="this.form.submit()">
+                {mine.map((o) => <option value={o.id} selected={o.id === orgId}>{o.name}</option>)}
+              </select>
+              <noscript><button class="btn" type="submit">→</button></noscript>
             </form>
           )
-        )}
+        }
+        <a class="btn" href={p(`/org/${membership.slug}`)}>
+          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 12s3.5-6.5 9.5-6.5 9.5 6.5 9.5 6.5-3.5 6.5-9.5 6.5S2.5 12 2.5 12z" /><circle cx="12" cy="12" r="3" /></svg>
+          {v.seePage}
+        </a>
+        <a class="btn primary" href={p('/add')}>
+          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14" /></svg>
+          {v.add}
+        </a>
+      </div>
+    </div>
 
-        <h3>{c.myRequests}</h3>
-        {requests === null ? (
-          <p class="flash bad">{c.loadFailed}</p>
-        ) : requests.length === 0 ? (
-          <p class="empty">{c.requestsNone}</p>
-        ) : (
-          <ul class="rows">
-            {requests.map((r) => (
-              <li class="row">
-                <div>
-                  <p><a href={p(`/location/${r.location_id}`)}>{r.location_name}</a>{r.city && <span class="meta"> · {r.city}</span>}</p>
-                  <p class="meta">{r.requested_by_username ?? c.someone} · {longDate(r.created_at, locale)}{r.note ? ` — ${r.note}` : ''}</p>
-                  {r.decision_note && <p class="meta">{c.replyFromLocaStar} {r.decision_note}</p>}
+    <nav class="tabs bleed" aria-label={v.tabsLabel}>
+      {
+        TABS.map((to) => (
+          <a href={tabHref(to)} aria-current={to === tab ? 'page' : undefined}>
+            {v.tabs[to]}
+            {to === 'reviews' && unansweredReviews.length > 0 && <span class="count">{unansweredReviews.length}</span>}
+          </a>
+        ))
+      }
+    </nav>
+
+    {flash && <p class="flash ok" role="status">{flash}</p>}
+    {actionError && <p class="flash bad" role="alert">{actionError}</p>}
+    {!statsOpen && <p class="flash bad">{c.endedNote}</p>}
+
+    {
+      tab === 'overview' && (
+        <>
+          <div class="two">
+            {statsOpen && (
+              <section class="card">
+                <div class="chead">
+                  <h2>{v.last30}</h2>
+                  <span class="note">{v.totalsOnly}</span>
                 </div>
-                {r.status === 'pending' ? (
-                  <form method="POST" class="inline">
-                    <span class="mono tag warn">{c.requestStatuses.pending}</span>
-                    <input type="hidden" name="intent" value="withdraw-request" />
-                    <input type="hidden" name="requestId" value={r.id} />
-                    <button class="btn" type="submit">{c.withdrawRequest}</button>
-                  </form>
+                {stats === null ? (
+                  <p class="flash bad">{c.loadFailed}</p>
                 ) : (
-                  <span class:list={['mono tag', { ok: r.status === 'approved', bad: r.status === 'declined' }]}>
-                    {c.requestStatuses[r.status] ?? r.status}
-                  </span>
+                  <>
+                    <div class="four">
+                      <div><b>{n(totals.views)}</b><span>{v.views}</span></div>
+                      <div><b>{n(totals.directions)}</b><span>{v.directions}</span></div>
+                      <div><b>{n(totals.website)}</b><span>{v.website}</span></div>
+                      <div><b>{n(totals.phone)}</b><span>{v.phone}</span></div>
+                    </div>
+                    {weeks && (
+                      <div class="bars" role="img" aria-label={v.weeksLabel(weeks[0].views, weeks[3].views)}>
+                        {weeks.map((w) => (
+                          <span class="bar">
+                            <span class="val">{n(w.views)}</span>
+                            <span class="fill" style={`height:${Math.max(4, Math.round((w.views / weekMax) * 64))}px`} />
+                            <span class="wk">{v.week(w.week)}</span>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </>
                 )}
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-    )}
+              </section>
+            )}
+            <section class="card">
+              <h2>{v.waiting}</h2>
+              {unansweredReviews.length === 0 && closedPlaces.length === 0 && waitingInvites.length === 0 && (
+                <p class="note">{v.nothingWaiting}</p>
+              )}
+              {unansweredReviews.length > 0 && (
+                <a class="wait" href={tabHref('reviews')}>
+                  <span class="dot" aria-hidden="true">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H8l-4 4z" /></svg>
+                  </span>
+                  <span class="wt"><b>{v.unanswered(unansweredReviews.length)}</b></span>
+                </a>
+              )}
+              {closedPlaces.map((pl) => (
+                <a class="wait" href={p(`/location/${pl.id}/edit`)}>
+                  <span class="dot" aria-hidden="true">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" /></svg>
+                  </span>
+                  <span class="wt">
+                    <b>{v.isClosed(pl.name)}</b>
+                    {pl.closed_until && <span>{v.opensAgain(longDate(pl.closed_until, locale))}</span>}
+                  </span>
+                </a>
+              ))}
+              {waitingInvites.map((m) => (
+                <a class="wait" href={tabHref('staff')}>
+                  <span class="dot" aria-hidden="true">
+                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c.8-3.5 3.4-5.5 6.5-5.5s5.7 2 6.5 5.5M17 8v6M14 11h6" /></svg>
+                  </span>
+                  <span class="wt"><b>{v.notAnsweredInvite(m.username ?? '—')}</b></span>
+                </a>
+              ))}
+            </section>
+          </div>
 
-    <section class="block" id="reviews">
-      <h2>{c.reviewsTitle} {reviews && reviews.length > 0 && <span class="n">{reviews.length}</span>}</h2>
-      <p class="note-line">{c.reviewsNote}</p>
-      {reviews === null ? (
-        <p class="flash bad">{c.loadFailed}</p>
-      ) : reviews.length === 0 ? (
-        <p class="empty">{c.reviewsNone}</p>
-      ) : (
-        <OrgReviewReplies
-          reviews={reviews}
-          lang={lang === 'sv' ? 'sv' : 'en'}
-          orgName={membership.name}
-          canReply={isOrgAdmin || statsOpen}
-        />
-      )}
-    </section>
+          <section class="card">
+            <div class="chead">
+              <h2>{v.yourPlaces}</h2>
+              {placeRows.length > 2 && <a class="link" href={tabHref('places')}>{v.showAll}</a>}
+            </div>
+            {stats === null ? (
+              <p class="flash bad">{c.loadFailed}</p>
+            ) : placeRows.length === 0 ? (
+              <p class="note">{c.placesNone}</p>
+            ) : (
+              placeRows.slice(0, 2).map((s) => (
+                <div class="prow">
+                  <img src={s.image} alt="" loading="lazy" />
+                  <div class="pmain">
+                    <a href={p(`/location/${s.location_id}`)}>{s.name}<span aria-hidden="true" class="cover" /></a>
+                    {s.closed ? <span class="sub">{s.closed}</span> : (s.review_count > 0 && s.avg_rating != null ? (
+                      <span class="rate">
+                        <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="#E8A93B" stroke="#E8A93B" stroke-width="1.6"><path d="M12 2l3 6.7 7.2.8-5.4 4.9 1.5 7.2L12 18l-6.3 3.6 1.5-7.2L1.8 9.5 9 8.7z" /></svg>
+                        <b>{n(Number(s.avg_rating.toFixed(1)))}</b>
+                        <span>({n(s.review_count)})</span>
+                      </span>
+                    ) : (
+                      <span class="sub">{v.notRated}</span>
+                    ))}
+                  </div>
+                  {statsOpen && <span class="desk num">{v.nViews(n(s.views))}</span>}
+                  {statsOpen && <span class="desk num wide">{v.nDirections(n(s.directions))}</span>}
+                  <a class="btn gray" href={p(`/location/${s.location_id}/edit`)}>{v.edit}</a>
+                </div>
+              ))
+            )}
+          </section>
 
-    {isOrgAdmin && (
-      <section class="block" id="activity">
-        <h2>{c.activityTitle}</h2>
-        <p class="note-line">{c.activityNote}</p>
-        {activity === null ? (
-          <p class="flash bad">{c.loadFailed}</p>
-        ) : activity.length === 0 ? (
-          <p class="empty">{c.activityNone}</p>
-        ) : (
-          <ul class="rows">
-            {activity.map((a) => (
-              <li class="row">
-                <div>
-                  <p>
-                    <strong>{a.actor_username ?? c.someone}</strong>{' '}
+          {
+            !isOrgAdmin && (
+              <form method="POST" class="leave">
+                <input type="hidden" name="intent" value="leave" />
+                <button class="btn" type="submit" data-confirm={c.leaveConfirm}>{c.leave}</button>
+              </form>
+            )
+          }
+        </>
+      )
+    }
+
+    {
+      tab === 'places' && (
+        <>
+          <section class="card">
+            <h2>{v.placesN(placeRows.length)}</h2>
+            {stats === null ? (
+              <p class="flash bad">{c.loadFailed}</p>
+            ) : placeRows.length === 0 ? (
+              <p class="note">{c.placesNone}</p>
+            ) : (
+              placeRows.map((s) => (
+                <div class="prow">
+                  <img src={s.image} alt="" loading="lazy" />
+                  <div class="pmain">
+                    <a href={p(`/location/${s.location_id}`)}>{s.name}<span aria-hidden="true" class="cover" /></a>
+                    {s.closed ? <span class="sub">{s.closed}</span> : (s.review_count > 0 && s.avg_rating != null ? (
+                      <span class="rate">
+                        <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="#E8A93B" stroke="#E8A93B" stroke-width="1.6"><path d="M12 2l3 6.7 7.2.8-5.4 4.9 1.5 7.2L12 18l-6.3 3.6 1.5-7.2L1.8 9.5 9 8.7z" /></svg>
+                        <b>{n(Number(s.avg_rating.toFixed(1)))}</b>
+                        <span>({n(s.review_count)})</span>
+                      </span>
+                    ) : (
+                      <span class="sub">{v.notRated}</span>
+                    ))}
+                  </div>
+                  {statsOpen && <span class="desk num">{v.nViews(n(s.views))}</span>}
+                  {statsOpen && <span class="desk num wide">{v.nDirections(n(s.directions))}</span>}
+                  <a class="btn gray" href={p(`/location/${s.location_id}/edit`)}>{v.edit}</a>
+                </div>
+              ))
+            )}
+          </section>
+
+          {isOrgAdmin && (
+            <section class="card" id="request">
+              <h2>{v.missing}</h2>
+              <p class="para">{v.missingNote}</p>
+              {statsOpen && (
+                <form method="GET" action="#request" class="searchrow">
+                  <input type="hidden" name="org" value={orgId} />
+                  <input type="hidden" name="tab" value="places" />
+                  <label class="sbox">
+                    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></svg>
+                    <input type="search" name="q" value={searchQuery} minlength={2} maxlength={80} required placeholder={v.placeName} aria-label={v.placeName} />
+                  </label>
+                  {org?.kommun_code && (
+                    <label class="check"><input type="checkbox" name="only" value="1" checked={onlyKommun} /> {c.onlyKommun}</label>
+                  )}
+                  <button class="btn" type="submit">{v.search}</button>
+                </form>
+              )}
+              {statsOpen && searchQuery.length >= 2 && (
+                results === null ? (
+                  <p class="flash bad">{c.loadFailed}</p>
+                ) : results.length === 0 ? (
+                  <p class="note">{c.noMatches}</p>
+                ) : (
+                  <form method="POST" class="picks">
+                    <input type="hidden" name="intent" value="request" />
+                    {results.map((place) => {
+                      const ours = place.organisation_id === orgId;
+                      const asked = waitingIds.has(place.id);
+                      return (
+                        <label class="rqrow">
+                          <input type="checkbox" name="place" value={place.id} disabled={ours || asked} />
+                          <span class="rqname">{place.name}{place.city && ` · ${place.city}`}</span>
+                          {ours ? (
+                            <span class="sub">{c.alreadyYours}</span>
+                          ) : asked ? (
+                            <span class="sub">{v.waitingForLocastar}</span>
+                          ) : place.organisation_name ? (
+                            <span class="sub">{c.managedByOther(place.organisation_name)}</span>
+                          ) : null}
+                        </label>
+                      );
+                    })}
+                    <label class="field">
+                      <span>{c.requestNote}</span>
+                      <textarea name="note" maxlength={1000} />
+                    </label>
+                    <button class="btn primary self" type="submit">{c.sendRequest}</button>
+                  </form>
+                )
+              )}
+              {requests === null ? (
+                <p class="flash bad">{c.loadFailed}</p>
+              ) : (
+                requests.map((r) => (
+                  <div class="rqrow">
+                    <span class="rqname">
+                      <a href={p(`/location/${r.location_id}`)}>{r.location_name}</a>
+                      {r.city && ` · ${r.city}`}
+                      {r.decision_note && <span class="sub block">{c.replyFromLocaStar} {r.decision_note}</span>}
+                    </span>
+                    {r.status === 'pending' ? (
+                      <form method="POST" class="inline">
+                        <span class="sub">{v.waitingForLocastar}</span>
+                        <input type="hidden" name="intent" value="withdraw-request" />
+                        <input type="hidden" name="requestId" value={r.id} />
+                        <button class="btn small" type="submit">{c.withdrawRequest}</button>
+                      </form>
+                    ) : (
+                      <span class="sub">{c.requestStatuses[r.status] ?? r.status}</span>
+                    )}
+                  </div>
+                ))
+              )}
+            </section>
+          )}
+        </>
+      )
+    }
+
+    {
+      tab === 'reviews' && (
+        <div class="stack">
+          <p class="para">{v.reviewsIntro}</p>
+          {reviews === null ? (
+            <p class="flash bad">{c.loadFailed}</p>
+          ) : reviews.length === 0 ? (
+            <p class="note">{c.reviewsNone}</p>
+          ) : (
+            reviews.map((r) => {
+              const open = editing === r.review_id;
+              const canReply = isOrgAdmin || statsOpen;
+              return (
+                <section class="card review" id={`review-${r.review_id}`}>
+                  <div class="rhead">
+                    <span class="ava" style={`background:${avatarColour(r.reviewer_username)}`} aria-hidden="true">{initials(r.reviewer_username)}</span>
+                    <div class="rwho">
+                      <b>{r.reviewer_username ?? c.someone}</b>
+                      <span>{r.location_name} · {when(r.created_at)}</span>
+                    </div>
+                    <span class="stars" role="img" aria-label={v.stars(r.rating)}>
+                      {[1, 2, 3, 4, 5].map((i) => (
+                        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill={i <= r.rating ? '#E8A93B' : 'none'} stroke={i <= r.rating ? '#E8A93B' : 'currentColor'} stroke-width="1.6"><path d="M12 2l3 6.7 7.2.8-5.4 4.9 1.5 7.2L12 18l-6.3 3.6 1.5-7.2L1.8 9.5 9 8.7z" /></svg>
+                      ))}
+                    </span>
+                  </div>
+                  {r.title && <p class="rtitle">{r.title}</p>}
+                  {r.body && <p class="rbody">{r.body}</p>}
+                  {r.reply_body !== null && !open && (
+                    <div class="answer">
+                      <div>
+                        <span class="alabel">{v.yourAnswer}</span>
+                        <p>{r.reply_body}</p>
+                      </div>
+                      {canReply && <a class="btn ghost" href={`${tabHref('reviews')}&answer=${r.review_id}#review-${r.review_id}`}>{v.change}</a>}
+                    </div>
+                  )}
+                  {canReply && (r.reply_body === null || open) && (
+                    <details class="reply" open={open ? true : undefined}>
+                      {!open && <summary class="btn primary self">{v.answer}</summary>}
+                      <form method="POST" class="rform">
+                        <input type="hidden" name="intent" value="reply" />
+                        <input type="hidden" name="reviewId" value={r.review_id} />
+                        <label class="field">
+                          <span>{v.yourAnswer}</span>
+                          <textarea name="reply" maxlength={1000} required placeholder={c.replyPlaceholder}>{r.reply_body ?? ''}</textarea>
+                        </label>
+                        <div class="row2">
+                          <button class="btn primary" type="submit">{v.publish}</button>
+                          {open ? (
+                            <a class="btn gray" href={`${tabHref('reviews')}#review-${r.review_id}`}>{v.cancel}</a>
+                          ) : (
+                            <button class="btn gray" type="button" data-close-details>{v.cancel}</button>
+                          )}
+                        </div>
+                      </form>
+                      {open && r.reply_body !== null && (
+                        <form method="POST" class="rmform">
+                          <input type="hidden" name="intent" value="remove-reply" />
+                          <input type="hidden" name="reviewId" value={r.review_id} />
+                          <button class="linkbtn" type="submit">{v.removeAnswer}</button>
+                        </form>
+                      )}
+                    </details>
+                  )}
+                </section>
+              );
+            })
+          )}
+        </div>
+      )
+    }
+
+    {
+      tab === 'staff' && isOrgAdmin && (
+        <section class="card">
+          <div class="chead top2">
+            <div class="ctext">
+              <h2>{v.staff}</h2>
+              <p class="note">{v.staffNote}</p>
+            </div>
+            <button class="btn primary" type="button" data-open-dialog="dlg-invite">
+              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14" /></svg>
+              {v.invite}
+            </button>
+          </div>
+          {members === null ? (
+            <p class="flash bad">{c.loadFailed}</p>
+          ) : (
+            activeMembers.map((m) => (
+              <div class="mrow">
+                <span class="ava" style={m.avatar_url ? undefined : `background:${avatarColour(m.username)}`} aria-hidden="true">
+                  {m.avatar_url ? <img src={m.avatar_url} alt="" /> : initials(m.username)}
+                </span>
+                <div class="rwho">
+                  <b>{m.username ?? '—'}</b>
+                  <span>
+                    {m.accepted_at === null && m.role !== 'admin'
+                      ? v.invitedNoAnswer
+                      : (m.role === 'admin' ? v.adminSince : v.staffSince)(longDate(m.accepted_at ?? m.created_at, locale))}
+                  </span>
+                </div>
+                {m.role !== 'admin' && (
+                  <button class="btn ghost" type="button" data-open-dialog={`dlg-end-${m.user_id}`}>{v.remove}</button>
+                )}
+              </div>
+            ))
+          )}
+        </section>
+      )
+    }
+
+    {
+      tab === 'activity' && isOrgAdmin && (
+        <div class="two">
+          <section class="card">
+            <h2>{v.changes}</h2>
+            {activity === null ? (
+              <p class="flash bad">{c.loadFailed}</p>
+            ) : activity.length === 0 ? (
+              <p class="note">{c.activityNone}</p>
+            ) : (
+              activity.map((a) => (
+                <div class="arow">
+                  <span class="aline">
+                    <b>{a.actor_username ?? c.someone}</b>{' '}
                     {a.action === 'location_edited'
                       ? c.changed
                       : (a.detail as { to?: string } | null)?.to === 'removed'
                         ? c.photoRemoved
                         : c.photoRestored}{' '}
-                    <a href={p(`/location/${a.location_id}`)}>{a.location_name}</a>
-                  </p>
-                  {a.action === 'location_edited' && <p class="meta change">{describeChanges(a.detail)}</p>}
+                    <a href={p(`/location/${a.location_id}`)}><b>{a.location_name}</b></a>
+                  </span>
+                  {a.action === 'location_edited' && <span class="sub">{describeChanges(a.detail)}</span>}
+                  <span class="sub">{when(a.created_at)}</span>
                 </div>
-                <span class="meta">{longDate(a.created_at, locale)}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-    )}
-
-    {isOrgAdmin && (
-      <section class="block" id="reports">
-        <h2>{c.reportsTitle}</h2>
-        <p class="note-line">{c.reportsNote}</p>
-        {reports === null ? (
-          <p class="flash bad">{c.loadFailed}</p>
-        ) : reports.length === 0 ? (
-          <p class="empty">{c.reportsNone}</p>
-        ) : (
-          <ul class="rows">
-            {reports.map((r) => (
-              <li class="row">
-                <div>
-                  <p><strong>{r.reporter_username ?? c.someone}</strong> · <a href={p(`/location/${r.location_id}`)}>{r.location_name}</a></p>
-                  <p class="meta">{r.reason}{r.details ? ` — ${r.details}` : ''}</p>
+              ))
+            )}
+          </section>
+          <section class="card">
+            <h2>{v.reportedByStaff}</h2>
+            {reports === null ? (
+              <p class="flash bad">{c.loadFailed}</p>
+            ) : reports.length === 0 ? (
+              <p class="note">{c.reportsNone}</p>
+            ) : (
+              reports.map((r) => (
+                <div class="arow">
+                  <span class="aline">
+                    <b>{r.reporter_username ?? c.someone}</b> {r.kind === 'review' ? v.reportedReview : v.reportedPlace}{' '}
+                    <a href={p(`/location/${r.location_id}`)}><b>{r.location_name}</b></a>
+                  </span>
+                  <span class="sub">{r.reason}{r.details ? ` — ${r.details}` : ''}</span>
+                  <span class="sub">{v.reportStatus[r.status] ?? r.status} · {when(r.created_at)}</span>
                 </div>
-                <span class:list={['mono tag', { warn: r.status === 'open', ok: r.status === 'actioned' }]}>
-                  {c.statuses[r.status] ?? r.status}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-    )}
+              ))
+            )}
+          </section>
+        </div>
+      )
+    }
 
-    {isOrgAdmin && (
-      <section class="block" id="people">
-        <h2>{c.membersTitle}</h2>
-        <p class="note-line">{c.membersNote}</p>
-        {members === null ? (
-          <p class="flash bad">{c.loadFailed}</p>
-        ) : (
-          <ul class="rows">
-            {members.map((m) => (
-              <li class="row">
-                <div>
-                  <strong>{m.username ?? '—'}</strong>
-                  <p class="meta">{m.role === 'admin' ? c.roleAdmin : c.roleStaff}</p>
-                </div>
-                {m.removed_at ? (
-                  <span class="mono tag bad">{c.ended}</span>
-                ) : m.role === 'admin' ? null : (
-                  <form method="POST" class="inline">
-                    {!m.accepted_at && <span class="mono tag warn">{c.invited}</span>}
-                    <input type="hidden" name="intent" value="end" />
-                    <input type="hidden" name="userId" value={m.user_id} />
-                    <button class="btn danger" type="submit" data-confirm={c.removeConfirm}>
-                      {m.accepted_at ? c.remove : c.withdraw}
-                    </button>
-                  </form>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-        <form method="POST" class="inline">
-          <input type="hidden" name="intent" value="invite" />
-          <input type="text" name="username" required placeholder={c.username} aria-label={c.username} />
-          <button class="btn accent" type="submit">{c.invite}</button>
-        </form>
-      </section>
-    )}
-
-    {isOrgAdmin && (
-      <section class="block" id="settings">
-        <h2>{c.settingsTitle}</h2>
-        <p class="note-line">{c.settingsNote}</p>
-        <form method="POST" class="card">
-          <input type="hidden" name="intent" value="profile" />
-          <label class="field">{c.description}<textarea name="description" maxlength={2000}>{org?.description ?? ''}</textarea></label>
-          <label class="field">{c.websiteField}<input type="text" name="website" maxlength={300} value={org?.website ?? ''} /></label>
-          <button class="btn accent" type="submit">{c.save}</button>
-        </form>
-      </section>
-    )}
-
-    {!isOrgAdmin && (
-      <form method="POST">
-        <input type="hidden" name="intent" value="leave" />
-        <button class="btn danger" type="submit" data-confirm={c.leaveConfirm}>{c.leave}</button>
-      </form>
-    )}
+    {
+      tab === 'about' && isOrgAdmin && (
+        <section class="card narrow">
+          <h2>{v.aboutTitle}</h2>
+          <p class="note">{v.aboutNote}</p>
+          <form method="POST" class="rform">
+            <input type="hidden" name="intent" value="profile" />
+            <label class="field">
+              <span>{c.description}</span>
+              <textarea name="description" maxlength={2000} rows="4">{org?.description ?? ''}</textarea>
+            </label>
+            <label class="field">
+              <span>{c.websiteField}</span>
+              <input type="text" name="website" maxlength={300} value={org?.website ?? ''} />
+            </label>
+            <button class="btn primary save" type="submit">{c.save}</button>
+          </form>
+        </section>
+      )
+    }
   </main>
 
+  {
+    isOrgAdmin && tab === 'staff' && (
+      <>
+        <dialog class="dlg" id="dlg-invite" aria-labelledby="dlg-invite-h" data-auto-open={actionError === c.errNoAccount ? '1' : undefined}>
+          <div class="dhead">
+            <h2 id="dlg-invite-h">{v.inviteTitle}</h2>
+            <button class="x" type="button" data-close-dialog aria-label={v.close}>
+              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
+            </button>
+          </div>
+          <form method="POST">
+            <input type="hidden" name="intent" value="invite" />
+            {actionError === c.errNoAccount && <p role="alert" style="color:var(--v-danger)">{actionError}</p>}
+            <label class="label" for="invite-username">{v.inviteField}</label>
+            <input class="field" id="invite-username" type="text" name="username" required autocomplete="off" />
+            <p>{v.inviteNote}</p>
+            <button class="vbtn primary" type="submit">{v.sendInvitation}</button>
+          </form>
+        </dialog>
+        {activeMembers
+          .filter((m) => m.role !== 'admin')
+          .map((m) => (
+            <dialog class="dlg" id={`dlg-end-${m.user_id}`} aria-labelledby={`dlg-end-${m.user_id}-h`}>
+              <div class="dhead">
+                <h2 id={`dlg-end-${m.user_id}-h`}>{m.accepted_at ? v.removeQ(m.username ?? '—') : v.withdrawQ(m.username ?? '—')}</h2>
+                <button class="x" type="button" data-close-dialog aria-label={v.close}>
+                  <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
+                </button>
+              </div>
+              <p>{m.accepted_at ? v.removeBody : v.withdrawBody}</p>
+              <form method="POST" class="row2">
+                <input type="hidden" name="intent" value="end" />
+                <input type="hidden" name="userId" value={m.user_id} />
+                <button class="vbtn" type="button" data-close-dialog>{v.cancel}</button>
+                <button class="vbtn danger" type="submit">{m.accepted_at ? v.remove : v.withdraw}</button>
+              </form>
+            </dialog>
+          ))}
+      </>
+    )
+  }
+
   <SiteFooter />
+  <DialogScript />
 </Base>
 
 <script is:inline>
   document.addEventListener('click', function (event) {
     var el = event.target.closest('[data-confirm]');
     if (el && !window.confirm(el.getAttribute('data-confirm'))) event.preventDefault();
+    var shut = event.target.closest('[data-close-details]');
+    if (shut) shut.closest('details').open = false;
   });
 </script>
 
 <style>
-  .totals {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 16px;
+  .om {
+    width: 100%;
+    max-width: 1440px;
+    margin: 0 auto;
+    box-sizing: border-box;
+    padding: 32px 64px 72px;
+    display: flex;
+    flex-direction: column;
+    gap: 22px;
   }
-  .totals div {
+  .crumbs {
+    font-size: 14px;
+    line-height: 20px;
+    color: var(--v-muted);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .crumbs a {
+    text-decoration: none;
+  }
+  .here {
+    color: var(--v-text);
+  }
+  .top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+  }
+  .who {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    min-width: 0;
+  }
+  .logo {
+    flex: none;
+    width: 64px;
+    height: 64px;
+    border-radius: 16px;
+    background: #1e2947;
+    color: #ffffff;
+    font-size: 24px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .names {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+  }
+  h1 {
+    margin: 0;
+    font-size: 32px;
+    line-height: 39px;
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    overflow-wrap: anywhere;
+  }
+  .pills {
+    display: flex;
+    gap: 6px;
+  }
+  .pill {
+    padding: 3px 10px;
+    border-radius: 8px;
+    background: var(--v-teal-bg);
+    color: var(--v-teal2);
+    font-size: 13px;
+    line-height: 18px;
+    font-weight: 600;
+  }
+  .pill.bad {
+    background: var(--v-chip);
+    color: var(--v-danger);
+  }
+  .acts {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+  }
+  .pick select {
+    height: 48px;
+    border-radius: 12px;
+    border: 1px solid var(--v-line2);
+    background: var(--v-field);
+    color: var(--v-text);
+    padding: 0 12px;
+    font: inherit;
+  }
+  .v .btn {
+    box-sizing: border-box;
+    height: 48px;
+    padding: 0 18px;
+    border: 1px solid var(--v-line2);
+    border-radius: 12px;
+    background: transparent;
+    color: var(--v-text);
+    text-decoration: none;
+    font: inherit;
+    font-size: 15px;
+    font-weight: 600;
+    white-space: nowrap;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    cursor: pointer;
+  }
+  .v .btn.primary {
+    border-color: transparent;
+    background: #14747a;
+    color: #ffffff;
+  }
+  .v .btn.gray {
+    height: 40px;
+    border-color: transparent;
+    background: var(--v-line3);
+  }
+  .v .btn.ghost {
+    height: 40px;
+  }
+  .v .btn.small {
+    height: 36px;
+    padding: 0 12px;
+    font-size: 14px;
+  }
+  .self {
+    align-self: flex-start;
+  }
+  .tabs {
+    display: flex;
+    gap: 4px;
+    border-bottom: 1px solid var(--v-hair);
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .v .tabs a {
+    flex: none;
+    height: 48px;
+    padding: 0 14px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 16px;
+    font-weight: 500;
+    color: var(--v-muted);
+    text-decoration: none;
+    border-bottom: 2px solid transparent;
+    margin-bottom: -1px;
+  }
+  .v .tabs a[aria-current='page'] {
+    color: var(--v-text);
+    font-weight: 600;
+    border-bottom-color: var(--v-teal);
+  }
+  .count {
+    min-width: 20px;
+    height: 20px;
+    padding: 0 6px;
+    box-sizing: border-box;
+    border-radius: 10px;
+    background: #14747a;
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .flash {
+    margin: 0;
+    padding: 12px 16px;
+    border-radius: 12px;
+    background: var(--v-chip);
+    font-size: 15px;
+  }
+  .flash.ok {
+    color: var(--v-teal2);
+  }
+  .flash.bad {
+    color: var(--v-danger);
+  }
+  .two {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+    align-items: start;
+  }
+  .card {
+    box-sizing: border-box;
+    padding: 20px;
+    border: 1px solid var(--v-hair);
+    border-radius: 16px;
+    background: var(--v-field);
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-width: 0;
+  }
+  .card.narrow {
+    max-width: 720px;
+  }
+  .card h2 {
+    margin: 0;
+    font-size: 17px;
+    line-height: 23px;
+    font-weight: 700;
+  }
+  .chead {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .chead.top2 {
+    align-items: flex-start;
+    flex-wrap: nowrap;
+  }
+  .ctext {
     display: flex;
     flex-direction: column;
     gap: 4px;
+    max-width: 520px;
   }
-  .totals strong {
-    font-size: 26px;
+  .note {
+    margin: 0;
+    font-size: 13px;
+    line-height: 18px;
+    color: var(--v-muted);
+  }
+  .ctext .note {
+    font-size: 14px;
+    line-height: 20px;
+  }
+  .para {
+    margin: 0;
+    font-size: 15px;
+    line-height: 22px;
+    color: var(--v-soft);
+    max-width: 760px;
+  }
+  .four {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .four div {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .four b {
+    font-size: 28px;
+    line-height: 34px;
+    font-weight: 700;
     font-variant-numeric: tabular-nums;
   }
-  .table-wrap {
-    overflow-x: auto;
-    border: 1px solid var(--hairline);
-    border-radius: 11px;
+  .four span {
+    font-size: 14px;
+    color: var(--v-muted);
   }
-  table.places {
+  .bars {
+    display: flex;
+    align-items: flex-end;
+    gap: 14px;
+    height: 112px;
+  }
+  .bar {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 4px;
+    font-size: 12px;
+    color: var(--v-muted);
+  }
+  .bar .fill {
     width: 100%;
-    border-collapse: collapse;
+    max-width: 56px;
+    border-radius: 6px 6px 2px 2px;
+    background: #14747a;
+  }
+  .bar .val {
+    color: var(--v-text);
+    font-weight: 600;
+  }
+  .v .wait {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+    margin: 0 -12px;
+    border-radius: 12px;
+    color: var(--v-text);
+    text-decoration: none;
+  }
+  .v .wait:hover {
+    background: var(--v-chip);
+  }
+  .dot {
+    flex: none;
+    width: 36px;
+    height: 36px;
+    border-radius: 18px;
+    background: var(--v-teal-bg);
+    color: var(--v-teal2);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .wt {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .wt b {
+    font-size: 16px;
+    line-height: 22px;
+    font-weight: 600;
+  }
+  .wt span {
+    font-size: 14px;
+    color: var(--v-muted);
+  }
+  .v .link {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--v-teal);
+    text-decoration: none;
+  }
+  .prow {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--v-hair);
+  }
+  .prow img {
+    flex: none;
+    width: 56px;
+    height: 56px;
+    border-radius: 10px;
+    object-fit: cover;
+    background: var(--v-chip);
+  }
+  .pmain {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .v .pmain > a {
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--v-text);
+    text-decoration: none;
+    overflow-wrap: anywhere;
+  }
+  .cover {
+    position: absolute;
+    inset: 0;
+  }
+  .prow .btn {
+    position: relative;
+  }
+  .rate {
+    display: flex;
+    align-items: center;
+    gap: 5px;
     font-size: 14px;
   }
-  .places th,
-  .places td {
-    padding: 10px 14px;
-    border-bottom: 1px solid var(--hairline);
-    text-align: left;
+  .rate span {
+    color: var(--v-muted);
   }
-  .places tr:last-child td {
-    border-bottom: 0;
+  .sub {
+    font-size: 14px;
+    line-height: 19px;
+    color: var(--v-muted);
   }
-  .places th {
-    font-size: 12px;
-    color: var(--text-55);
-    font-weight: 500;
+  .sub.block {
+    display: block;
   }
-  .places .num {
-    text-align: right;
+  .num {
+    width: 110px;
+    font-size: 14px;
+    color: var(--v-muted);
     font-variant-numeric: tabular-nums;
-    white-space: nowrap;
   }
-  .review .body {
-    margin: 6px 0 0;
-    color: var(--text-70);
-    font-size: 14.5px;
-    white-space: pre-line;
+  .num.wide {
+    width: 130px;
   }
-  .stars {
-    color: var(--accent);
-  }
-  .picks .check {
+  .searchrow {
     display: flex;
+    align-items: center;
     gap: 10px;
-    align-items: baseline;
+    flex-wrap: wrap;
+  }
+  .sbox {
+    flex: 1;
+    min-width: 220px;
+    height: 48px;
+    box-sizing: border-box;
+    padding: 0 14px;
+    border-radius: 12px;
+    background: var(--v-panel);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--v-muted);
+  }
+  .sbox input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    background: transparent;
+    color: var(--v-text);
+    font: inherit;
+    font-size: 16px;
+    outline: none;
   }
   .check {
     display: inline-flex;
-    gap: 6px;
     align-items: center;
+    gap: 6px;
     font-size: 14px;
   }
-  h3 {
-    margin: 18px 0 8px;
+  .picks {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .rqrow {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 0;
+    border-top: 1px solid var(--v-hair);
+  }
+  .rqname {
+    flex: 1;
+    min-width: 0;
+    font-size: 15px;
+  }
+  .inline {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 14px;
+  }
+  .field textarea,
+  .field input {
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 48px;
+    padding: 12px 14px;
+    border: 0;
+    border-radius: 12px;
+    background: var(--v-panel);
+    color: var(--v-text);
+    font: inherit;
     font-size: 16px;
   }
-  .change {
-    margin-top: 4px;
-    overflow-wrap: anywhere;
+  .field textarea {
+    min-height: 104px;
+    resize: vertical;
   }
-  @media (max-width: 640px) {
-    .totals {
-      grid-template-columns: repeat(2, 1fr);
+  .stack {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .rhead,
+  .mrow {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .mrow {
+    padding-top: 12px;
+    border-top: 1px solid var(--v-hair);
+  }
+  .ava {
+    flex: none;
+    width: 44px;
+    height: 44px;
+    border-radius: 22px;
+    color: #ffffff;
+    font-size: 18px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+  .ava img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .rwho {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .rwho b {
+    font-size: 16px;
+    font-weight: 600;
+  }
+  .rwho span {
+    font-size: 14px;
+    color: var(--v-muted);
+  }
+  .stars {
+    display: flex;
+    gap: 2px;
+    color: var(--v-faint);
+  }
+  .rtitle {
+    margin: 0;
+    font-weight: 600;
+  }
+  .rbody {
+    margin: 0;
+    font-size: 15px;
+    line-height: 22px;
+    white-space: pre-line;
+  }
+  .answer {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 14px 16px;
+    border-radius: 12px;
+    background: var(--v-line4);
+  }
+  .alabel {
+    font-size: 14px;
+    color: var(--v-muted);
+  }
+  .answer p {
+    margin: 4px 0 0;
+    font-size: 15px;
+    line-height: 22px;
+    white-space: pre-line;
+  }
+  .reply summary {
+    list-style: none;
+  }
+  .reply summary::-webkit-details-marker {
+    display: none;
+  }
+  .reply[open] summary {
+    display: none;
+  }
+  .rform {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .row2 {
+    display: flex;
+    gap: 10px;
+  }
+  .rmform {
+    margin-top: 10px;
+  }
+  .linkbtn {
+    border: 0;
+    padding: 0;
+    background: none;
+    color: var(--v-danger);
+    font: inherit;
+    font-size: 14px;
+    cursor: pointer;
+  }
+  .arow {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding-top: 12px;
+    border-top: 1px solid var(--v-hair);
+  }
+  .aline {
+    font-size: 16px;
+    line-height: 22px;
+  }
+  .v .aline a {
+    color: var(--v-text);
+    text-decoration: none;
+  }
+  .save {
+    width: 140px;
+  }
+  .leave {
+    align-self: flex-start;
+  }
+  @media (max-width: 760px) {
+    .om {
+      padding-top: 18px;
+      padding-bottom: 44px;
+      gap: 18px;
+    }
+    .top {
+      flex-direction: column;
+      align-items: stretch;
+    }
+    .acts > * {
+      flex: 1;
+    }
+    h1 {
+      font-size: 26px;
+      line-height: 32px;
+    }
+    .two {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .four {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .chead.top2 {
+      flex-direction: column;
     }
   }
 </style>

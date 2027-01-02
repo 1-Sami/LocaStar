@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { coverPhotoPath } from "./saves";
 
 /*
  * Organisation accounts (migration 0182).
@@ -58,6 +59,7 @@ export type AdminOrganisation = {
 export type OrganisationMember = {
   user_id: string;
   username: string | null;
+  avatar_url?: string | null;
   role: OrganisationRole;
   created_at: string;
   removed_at: string | null;
@@ -78,19 +80,43 @@ export type OrganisationPlace = {
   starts_at: string | null;
   category_slug: string | null;
   category_name: string | null;
+  /** The rest only from fetchOrganisationPlaces, for the cards on the public page. */
+  address?: string | null;
+  lat?: number | null;
+  lng?: number | null;
+  expires_at?: string | null;
+  temporarily_closed?: boolean;
+  closed_until?: string | null;
+  cover_photo_path?: string | null;
 };
 
 const PLACE_COLUMNS =
   "id, name, kind, city, status, avg_rating, review_count, organisation_id, starts_at, location_categories(categories(slug, name))";
 
-type PlaceRow = Omit<OrganisationPlace, "category_slug" | "category_name"> & {
+/*
+ * The public page draws cards with a photo, so it asks for more than the admin
+ * tick list, which can run to thousands of rows. location_photos comes with its
+ * hidden and removed stamps and is filtered in the query: RLS only asks whether
+ * the place is visible, so a reported photo would otherwise be the thumbnail.
+ */
+const CARD_COLUMNS =
+  PLACE_COLUMNS +
+  ", address, lat, lng, expires_at, temporarily_closed, closed_until, location_photos(storage_path, created_at, hidden_at, removed_at)";
+
+type PlaceRow = Omit<OrganisationPlace, "category_slug" | "category_name" | "cover_photo_path"> & {
   location_categories: { categories: { slug: string; name: string } | null }[] | null;
+  location_photos?: { storage_path: string; created_at: string }[] | null;
 };
 
 function toPlace(row: PlaceRow): OrganisationPlace {
-  const { location_categories, ...rest } = row;
+  const { location_categories, location_photos, ...rest } = row;
   const first = location_categories?.[0]?.categories ?? null;
-  return { ...rest, category_slug: first?.slug ?? null, category_name: first?.name ?? null };
+  return {
+    ...rest,
+    category_slug: first?.slug ?? null,
+    category_name: first?.name ?? null,
+    ...(location_photos !== undefined ? { cover_photo_path: coverPhotoPath(location_photos) } : {}),
+  };
 }
 
 /**
@@ -140,14 +166,16 @@ export async function fetchOrganisationById(
 /** The public places an organisation manages, upcoming and current first. */
 export async function fetchOrganisationPlaces(
   client: SupabaseClient,
-  organisationId: string
+  organisationId: string,
+  /** false for the organisation's own dashboard: RLS alone decides, so private ones it may see come too. */
+  publicOnly = true
 ): Promise<OrganisationPlace[]> {
-  const { data, error } = await client
-    .from("locations")
-    .select(PLACE_COLUMNS)
-    .eq("organisation_id", organisationId)
-    .eq("visibility", "public")
+  let query = client.from("locations").select(CARD_COLUMNS).eq("organisation_id", organisationId);
+  if (publicOnly) query = query.eq("visibility", "public");
+  const { data, error } = await query
     .is("removed_at", null)
+    .is("location_photos.hidden_at", null)
+    .is("location_photos.removed_at", null)
     .order("name", { ascending: true })
     .limit(5000);
   if (error) throw error;
@@ -167,7 +195,7 @@ export async function fetchOrganisationMembers(
 ): Promise<OrganisationMember[]> {
   const { data, error } = await client
     .from("organisation_members")
-    .select("user_id, role, created_at, removed_at, accepted_at, profile:profiles!organisation_members_user_id_fkey(username)")
+    .select("user_id, role, created_at, removed_at, accepted_at, profile:profiles!organisation_members_user_id_fkey(username, avatar_url)")
     .eq("organisation_id", organisationId)
     .order("created_at", { ascending: true });
   if (error) throw error;
@@ -177,10 +205,11 @@ export async function fetchOrganisationMembers(
     created_at: string;
     removed_at: string | null;
     accepted_at: string | null;
-    profile: { username: string | null } | null;
+    profile: { username: string | null; avatar_url: string | null } | null;
   }[]).map((m) => ({
     user_id: m.user_id,
     username: m.profile?.username ?? null,
+    avatar_url: m.profile?.avatar_url ?? null,
     role: m.role,
     created_at: m.created_at,
     removed_at: m.removed_at,

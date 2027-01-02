@@ -4,66 +4,76 @@ import {
   categoryName,
   fetchOrganisationBySlug,
   fetchOrganisationPlaces,
+  mediaUrl,
+  placeholderImageUrl,
+  thumbnailUrl,
   type OrganisationPlace,
 } from '@locastar/shared';
-import PlaceRow from '../../components/PlaceRow.astro';
+import EventCard from '../../components/v2/EventCard.astro';
+import ResultCard, { type ResultItem } from '../../components/v2/ResultCard.astro';
 import SiteFooter from '../../components/SiteFooter.astro';
 import SiteHeader from '../../components/SiteHeader.astro';
 import Base from '../../layouts/Base.astro';
-import { localePath } from '../../i18n/ui';
+import { localePath, useTranslations } from '../../i18n/ui';
 import { sessionClient } from '../../lib/auth';
-import { longDate } from '../../lib/format';
+import { readNear, type EventCard as EventCardData } from '../../lib/home';
+import { viewerMarks } from '../../lib/marks';
+import { sharedKommunSummaries } from '../../lib/sharedData';
 import { anonClient } from '../../lib/supabase';
 
 /*
- * An organisation's public page (owner, 2026-12-17/18): verified badge, name,
- * a short description, and only the places and events it manages. Tapping
- * "Verified owner" on any of its places lands here.
+ * An organisation's public page (owner, 2026-12-17/18; 2027 design, website
+ * mockup OrgPage): logo or initials, name, "Verified organisation · <kommun>",
+ * its website, a short description, its upcoming events and its places.
+ * Tapping "Verified owner" on any of its places lands here.
  *
  * Deliberately not the kommun page. /sv/kommun/huddinge is the AREA — every
  * place in it, whoever added it, built automatically and editable by nobody.
  * This is the ORGANISATION — what Huddinge kommun itself looks after. The two
  * link to each other and their titles keep them apart.
  *
- * Read with the anonymous client like every public page, so the five-minute
- * page cache can share it. The one signed-in extra — a "Manage" link for the
- * organisation's own members — is asked only when a session cookie exists,
- * which already takes the page out of the shared cache.
+ * Strangers get the page read with the anonymous client, so the five-minute
+ * page cache can share it. A signed-in visitor (already outside the shared
+ * cache) is read with their own session instead, so RLS decides: a place the
+ * organisation is still preparing (publish date ahead) shows to the person who
+ * added it and to Locastar admins, as on its own page, and to nobody else.
+ * Members also get the Manage button.
  */
 export const prerender = false;
 
 const lang = Astro.locals.lang ?? 'en';
+const sv = lang === 'sv';
+const t = useTranslations(lang);
 const p = (href: string) => localePath(href, lang);
 const slug = (Astro.params.slug ?? '').toLowerCase();
 
 const COPY = {
   en: {
+    forOrgs: 'For organisations',
     verified: 'Verified organisation',
-    kinds: { kommun: 'Kommun', association: 'Club or association', company: 'Company', other: 'Organisation' },
-    events: 'Upcoming events',
-    places: 'Places',
+    manage: 'Manage',
+    events: 'Events',
+    places: (n: number) => `Places (${n})`,
     none: 'No places listed yet.',
-    website: 'Website',
-    manage: 'You manage this organisation',
-    about: 'Organisations on Locastar',
     metaPlaces: (n: number) => `${n} ${n === 1 ? 'place' : 'places'} on Locastar, managed by the organisation itself.`,
   },
   sv: {
+    forOrgs: 'För organisationer',
     verified: 'Verifierad organisation',
-    kinds: { kommun: 'Kommun', association: 'Förening', company: 'Företag', other: 'Organisation' },
-    events: 'Kommande evenemang',
-    places: 'Platser',
+    manage: 'Förvalta',
+    events: 'Evenemang',
+    places: (n: number) => `Platser (${n})`,
     none: 'Inga platser än.',
-    website: 'Webbplats',
-    manage: 'Du förvaltar den här organisationen',
-    about: 'Organisationer på Locastar',
     metaPlaces: (n: number) => `${n} ${n === 1 ? 'plats' : 'platser'} på Locastar, förvaltade av organisationen själv.`,
   },
 } as const;
-const c = COPY[lang === 'sv' ? 'sv' : 'en'];
+const c = COPY[sv ? 'sv' : 'en'];
 
-const db = anonClient();
-const org = await fetchOrganisationBySlug(db, slug).catch(() => undefined);
+const signedIn = (Astro.request.headers.get('cookie') ?? '').includes('sb-');
+const db = signedIn ? sessionClient(Astro.cookies, Astro.request.headers) : anonClient();
+const anon = anonClient();
+
+const org = await fetchOrganisationBySlug(anon, slug).catch(() => undefined);
 // undefined = the lookup failed; null = there is no such organisation. A
 // failure must not read as "does not exist" (empty_is_not_a_failure_state).
 if (org === undefined) return new Response('Something went wrong. Please try again.', { status: 503 });
@@ -72,29 +82,75 @@ if (org === null) return new Response(null, { status: 404 });
 const places: OrganisationPlace[] | null = await fetchOrganisationPlaces(db, org.id).catch(() => null);
 if (places === null) return new Response('Something went wrong. Please try again.', { status: 503 });
 
+const manages = signedIn ? await canManageOrganisation(db, org.id).catch(() => false) : false;
+const kommunName = org.kommun_code
+  ? ((await sharedKommunSummaries(anon).catch(() => [])).find((k) => k.code === org.kommun_code)?.name ?? null)
+  : null;
+
 const now = Date.now();
 const events = places
-  .filter((pl) => pl.kind === 'activity' && pl.status === 'active')
+  .filter((pl) => pl.kind === 'activity' && pl.status === 'active' && (!pl.expires_at || Date.parse(pl.expires_at) > now))
   .sort((a, b) => (a.starts_at ?? '').localeCompare(b.starts_at ?? ''));
 const fixed = places.filter((pl) => pl.kind !== 'activity' && pl.status === 'active');
 
-const signedIn = (Astro.request.headers.get('cookie') ?? '').includes('sb-');
-const manages = signedIn
-  ? await canManageOrganisation(sessionClient(Astro.cookies, Astro.request.headers), org.id).catch(() => false)
-  : false;
+const small = (path: string | null | undefined, categorySlug: string | null) => {
+  const u = path ? mediaUrl(anon, path) : null;
+  return u ? (thumbnailUrl(u) ?? u) : placeholderImageUrl(categorySlug);
+};
+const catLabel = (pl: OrganisationPlace) =>
+  (pl.category_slug ? categoryName(pl.category_slug, sv ? 'sv' : 'en') : null) ?? pl.category_name ?? '';
 
-const websiteHref = org.website
-  ? /^https?:\/\//i.test(org.website)
-    ? org.website
-    : `https://${org.website}`
-  : null;
+// Distance only for a visitor who shared where they are (the same cookie Home uses).
+const near = readNear(Astro.cookies);
+const metres = (lat: number | null | undefined, lng: number | null | undefined) => {
+  if (!near || lat == null || lng == null) return null;
+  const r = Math.PI / 180;
+  const a =
+    Math.sin(((lat - near.lat) * r) / 2) ** 2 +
+    Math.cos(near.lat * r) * Math.cos(lat * r) * Math.sin(((lng - near.lng) * r) / 2) ** 2;
+  return Math.round(12_742_000 * Math.asin(Math.sqrt(a)));
+};
+
+const items: ResultItem[] = fixed.map((pl) => ({
+  id: pl.id,
+  name: pl.name,
+  categorySlug: pl.category_slug,
+  categoryLabel: catLabel(pl),
+  image: small(pl.cover_photo_path, pl.category_slug),
+  rating: pl.avg_rating ?? 0,
+  reviews: pl.review_count,
+  address: pl.address ?? null,
+  city: pl.city,
+  distanceM: metres(pl.lat, pl.lng),
+  lat: pl.lat ?? null,
+  lng: pl.lng ?? null,
+  note: pl.temporarily_closed ? t('loc.closedNow') : null,
+}));
+const eventCards: EventCardData[] = events.map((pl) => ({
+  id: pl.id,
+  name: pl.name,
+  categorySlug: pl.category_slug,
+  image: small(pl.cover_photo_path, pl.category_slug),
+  startsAt: pl.starts_at,
+  expiresAt: pl.expires_at ?? null,
+}));
+const marks = await viewerMarks(Astro.cookies, Astro.request.headers, items.map((i) => i.id));
+
+const websiteHref = org.website ? (/^https?:\/\//i.test(org.website) ? org.website : `https://${org.website}`) : null;
+const websiteLabel = websiteHref ? websiteHref.replace(/^https?:\/\/(www\.)?/i, '').replace(/\/$/, '') : null;
+const logoUrl = org.logo_path ? mediaUrl(anon, org.logo_path) : null;
+const initials =
+  org.name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0])
+    .join('')
+    .toUpperCase() || '?';
 
 const origin = Astro.site?.origin ?? Astro.url.origin;
 const title = `${org.name} | Locastar`;
 const description = org.description?.slice(0, 155) ?? c.metaPlaces(fixed.length + events.length);
-const locale = lang === 'sv' ? 'sv-SE' : 'en-GB';
-const catLabel = (pl: OrganisationPlace) =>
-  pl.category_slug ? (categoryName(pl.category_slug, lang === 'sv' ? 'sv' : 'en') ?? pl.category_name) : pl.category_name;
 
 const jsonLd = [
   {
@@ -111,157 +167,244 @@ const jsonLd = [
   title={title}
   description={description}
   canonical={`${origin}/org/${org.slug}`}
-  noindex={places.length === 0}
+  noindex={fixed.length + events.length === 0}
   jsonLd={jsonLd}
 >
   <SiteHeader />
 
-  <main id="main" class="wrap">
-    <header class="head">
-      <span class="mono kicker">{c.kinds[org.kind]}</span>
-      <h1>{org.name}</h1>
-      <span class="badge">✓ {c.verified}</span>
-      {org.description && <p class="lead">{org.description}</p>}
-      <div class="links">
-        {websiteHref && (
-          <a href={websiteHref} rel="noopener" target="_blank">{c.website} ↗</a>
-        )}
-      </div>
-      {manages && <p class="manage">{c.manage}</p>}
-    </header>
+  <main id="main" class="wrap orgp">
+    <nav class="crumbs" aria-label={t('v.crumbs.label')}>
+      <a href={p('/for-organisations')}>{c.forOrgs}</a>
+      <span aria-hidden="true">/</span>
+      <span class="here">{org.name}</span>
+    </nav>
 
-    {events.length > 0 && (
-      <section class="block">
-        <h2>{c.events} <span class="mono n">{events.length}</span></h2>
-        <div class="rows">
-          {events.map((pl) => (
-            <PlaceRow
-              href={p(`/location/${pl.id}`)}
-              name={pl.name}
-              categorySlug={pl.category_slug}
-              categoryName={catLabel(pl)}
-              avgRating={pl.avg_rating ?? 0}
-              reviewCount={pl.review_count}
-              where={pl.city}
-              aside={pl.starts_at && Date.parse(pl.starts_at) > now ? longDate(pl.starts_at, locale) : null}
-            />
-          ))}
+    <div class="top">
+      <div class="who">
+        {logoUrl ? <img class="logo" src={logoUrl} alt="" /> : <span class="logo" aria-hidden="true">{initials}</span>}
+        <div class="names">
+          <h1>{org.name}</h1>
+          <div class="verified">
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24"><path d="M12 1.5l2.9 2.2 3.6-.1 1 3.5 3 2-1.2 3.4 1.2 3.4-3 2-1 3.5-3.6-.1L12 23.5l-2.9-2.2-3.6.1-1-3.5-3-2 1.2-3.4-1.2-3.4 3-2 1-3.5 3.6.1z" fill="#14747A" /><path d="M7.5 12.5l3 3 6-6.5" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+            <span>{kommunName ? `${c.verified} · ${kommunName}` : c.verified}</span>
+          </div>
+          {websiteHref && <a class="site" href={websiteHref} rel="noopener" target="_blank">{websiteLabel}</a>}
         </div>
-      </section>
-    )}
+      </div>
+      {
+        manages && (
+          <a class="manage" href={`${p('/account/organisation')}?org=${org.id}`}>
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2" /><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1" /></svg>
+            {c.manage}
+          </a>
+        )
+      }
+    </div>
+
+    {org.description && <p class="lead">{org.description}</p>}
+
+    {
+      eventCards.length > 0 && (
+        <section class="block">
+          <h2>{c.events}</h2>
+          <div class="evs">{eventCards.map((e) => <EventCard event={e} />)}</div>
+        </section>
+      )
+    }
 
     <section class="block">
-      <h2>{c.places} <span class="mono n">{fixed.length}</span></h2>
-      {fixed.length === 0 ? (
-        <p class="empty">{c.none}</p>
-      ) : (
-        <div class="rows">
-          {fixed.map((pl) => (
-            <PlaceRow
-              href={p(`/location/${pl.id}`)}
-              name={pl.name}
-              categorySlug={pl.category_slug}
-              categoryName={catLabel(pl)}
-              avgRating={pl.avg_rating ?? 0}
-              reviewCount={pl.review_count}
-              where={pl.city}
-            />
-          ))}
-        </div>
-      )}
+      <h2>{c.places(items.length)}</h2>
+      {
+        items.length === 0 ? (
+          <p class="empty">{c.none}</p>
+        ) : (
+          <div class="res">
+            {items.map((item, index) => <ResultCard item={item} liked={marks.liked.has(item.id)} saved={marks.saved.has(item.id)} eager={index < 4} />)}
+          </div>
+        )
+      }
     </section>
-
-    <p class="foot"><a href={p('/for-organisations')}>{c.about} →</a></p>
   </main>
 
   <SiteFooter />
 </Base>
 
 <style>
-  main {
-    padding-block: 48px 72px;
+  .orgp {
+    width: 100%;
+    max-width: 1440px;
+    margin: 0 auto;
+    box-sizing: border-box;
+    padding: 32px 64px 72px;
     display: flex;
     flex-direction: column;
-    gap: 40px;
+    gap: 28px;
   }
-
-  .head {
+  .crumbs {
+    font-size: 14px;
+    line-height: 20px;
+    color: var(--v-muted);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .crumbs a {
+    text-decoration: none;
+  }
+  .here {
+    color: var(--v-text);
+  }
+  .top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+  }
+  .who {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    min-width: 0;
+  }
+  .logo {
+    flex: none;
+    width: 84px;
+    height: 84px;
+    border-radius: 20px;
+    background: #1e2947;
+    color: #ffffff;
+    font-size: 32px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    object-fit: cover;
+  }
+  .names {
     display: flex;
     flex-direction: column;
-    align-items: flex-start;
-    gap: 12px;
+    gap: 5px;
+    min-width: 0;
   }
-
-  .kicker {
-    font-size: 12px;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--accent);
-  }
-
   h1 {
-    font-size: clamp(32px, 5vw, 50px);
-    line-height: 1.05;
-    letter-spacing: -0.035em;
+    margin: 0;
+    font-size: 32px;
+    line-height: 39px;
+    font-weight: 700;
+    letter-spacing: -0.025em;
+    overflow-wrap: anywhere;
   }
-
-  .badge {
-    font-size: 13px;
+  .verified {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 15px;
+    line-height: 21px;
+    color: var(--v-muted);
+  }
+  .verified svg {
+    flex: none;
+    display: block;
+  }
+  .v .site {
+    align-self: flex-start;
+    font-size: 15px;
+    line-height: 44px;
+    margin: -8px 0;
+    color: var(--v-teal);
+    text-decoration: none;
     font-weight: 600;
-    padding: 4px 12px;
-    border-radius: 999px;
-    background: rgba(76, 211, 122, 0.14);
-    color: var(--ok);
   }
-
+  .v .manage {
+    flex: none;
+    box-sizing: border-box;
+    height: 48px;
+    padding: 0 20px;
+    border: 1px solid var(--v-line2);
+    border-radius: 12px;
+    color: var(--v-text);
+    text-decoration: none;
+    font-size: 15px;
+    font-weight: 600;
+    white-space: nowrap;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+  }
   .lead {
     margin: 0;
     font-size: 17px;
-    line-height: 1.6;
-    color: var(--text-70);
-    max-width: 62ch;
+    line-height: 26px;
+    color: var(--v-soft2);
+    max-width: 760px;
     white-space: pre-line;
   }
-
-  .links {
-    display: flex;
-    gap: 18px;
-    font-size: 15px;
-  }
-
-  .manage {
-    margin: 0;
-    font-size: 13.5px;
-    color: var(--text-55);
-  }
-
   .block {
     display: flex;
     flex-direction: column;
-    gap: 14px;
-  }
-
-  h2 {
-    font-size: 21px;
-    display: flex;
-    align-items: baseline;
     gap: 8px;
   }
-
-  .n {
-    font-size: 12px;
-    color: var(--text-42);
-  }
-
-  .rows {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-
-  .empty,
-  .foot {
+  h2 {
     margin: 0;
-    color: var(--text-55);
+    min-height: 40px;
+    display: flex;
+    align-items: center;
+    font-size: 22px;
+    line-height: 28px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+  .evs {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+  }
+  .evs :global(.ev) {
+    width: auto;
+    min-width: 0;
+  }
+  .res {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+  }
+  .empty {
+    margin: 0;
+    color: var(--v-muted);
+  }
+  @media (max-width: 760px) {
+    .orgp {
+      padding-top: 18px;
+      padding-bottom: 44px;
+      gap: 22px;
+    }
+    .top {
+      flex-direction: column;
+      align-items: stretch;
+    }
+    .logo {
+      width: 64px;
+      height: 64px;
+      border-radius: 16px;
+      font-size: 24px;
+    }
+    h1 {
+      font-size: 26px;
+      line-height: 32px;
+    }
+    .evs {
+      display: flex;
+      overflow-x: auto;
+      margin: 0 -16px;
+      padding: 0 16px;
+    }
+    .evs > :global(*) {
+      flex: none;
+      width: 250px;
+    }
+    .res {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
 </style>
