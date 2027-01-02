@@ -600,7 +600,7 @@ const editing = Astro.url.searchParams.get('answer');
             ) : (
               placeRows.slice(0, 2).map((s) => (
                 <div class="prow">
-                  <img src={s.image} alt="" loading="lazy" />
+                  {s.image ? <img src={s.image} alt="" loading="lazy" /> : <span class="noimg" aria-hidden="true" />}
                   <div class="pmain">
                     <a href={p(`/location/${s.location_id}`)}>{s.name}<span aria-hidden="true" class="cover" /></a>
                     {s.closed ? <span class="sub">{s.closed}</span> : (s.review_count > 0 && s.avg_rating != null ? (
@@ -645,7 +645,7 @@ const editing = Astro.url.searchParams.get('answer');
             ) : (
               placeRows.map((s) => (
                 <div class="prow">
-                  <img src={s.image} alt="" loading="lazy" />
+                  {s.image ? <img src={s.image} alt="" loading="lazy" /> : <span class="noimg" aria-hidden="true" />}
                   <div class="pmain">
                     <a href={p(`/location/${s.location_id}`)}>{s.name}<span aria-hidden="true" class="cover" /></a>
                     {s.closed ? <span class="sub">{s.closed}</span> : (s.review_count > 0 && s.avg_rating != null ? (
@@ -1236,8 +1236,8 @@ const editing = Astro.url.searchParams.get('answer');
   }
   .four {
     display: grid;
-    /* Four across when there is room; "Vägbeskrivningar" needs about 120 px. */
-    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    /* Four across in a wide card (mockup), two by two in a narrow one: "Vägbeskrivningar" needs about 130 px, and three plus one looked broken. */
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
     gap: 12px;
   }
   .four div {
@@ -1333,7 +1333,8 @@ const editing = Astro.url.searchParams.get('answer');
     padding-top: 12px;
     border-top: 1px solid var(--v-hair);
   }
-  .prow img {
+  .prow img,
+  .noimg {
     flex: none;
     width: 56px;
     height: 56px;
@@ -1353,7 +1354,8 @@ const editing = Astro.url.searchParams.get('answer');
     font-weight: 600;
     color: var(--v-text) !important;
     text-decoration: none;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
+    hyphens: auto;
   }
   .cover {
     position: absolute;

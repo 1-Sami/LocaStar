@@ -75,6 +75,9 @@
 }
 .dlg .row2 {
   display: flex;
+  /* A form with this class is also a ".dlg form", which is a column: without
+     this the two buttons stacked and flex: 1 squeezed them to 19 px. */
+  flex-direction: row;
   gap: 10px;
 }
 .dlg .row2 > * {
