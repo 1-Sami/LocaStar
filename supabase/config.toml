@@ -465,6 +465,13 @@ verify_jwt = false
 [functions.backup-reminder]
 verify_jwt = false
 
+# Emails support@ the notices database jobs leave (0247), first the hourly
+# spatial_ref_sys safety net. pg_net calls it with no key. An outsider calling
+# it gets nothing: the notices are read and marked sent with the service role,
+# and the recipient is a constant.
+[functions.job-notices]
+verify_jwt = false
+
 [experimental]
 # Configures Postgres storage engine to use OrioleDB (S3)
 orioledb_version = ""
