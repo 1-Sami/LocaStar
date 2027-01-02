@@ -111,6 +111,7 @@ type ResultRow = {
   /** For the Directions link, which is a plain maps URL and always has been. */
   lat: number;
   lng: number;
+  kind: 'place' | 'activity';
 };
 
 let rows: ResultRow[] = [];
@@ -180,6 +181,7 @@ try {
       distanceM: place.distance_m,
       lat: place.result_lat,
       lng: place.result_lng,
+      kind: place.kind,
     }));
     pageCount = page + (hasNextPage ? 1 : 0);
     if (rows.length === 0 && page > 1) return new Response(null, { status: 404 });
@@ -208,6 +210,7 @@ try {
       distanceM: null,
       lat: place.lat,
       lng: place.lng,
+      kind: place.kind,
     }));
     total = response.total;
     pageCount = response.pageCount;
@@ -361,6 +364,7 @@ const items: ResultItem[] = rows.map((r) => {
     distanceM: near || centre ? r.distanceM : null,
     lat: r.lat,
     lng: r.lng,
+    event: r.kind === 'activity',
   };
 });
 const shownTotal = total ?? nearTotal ?? rows.length;

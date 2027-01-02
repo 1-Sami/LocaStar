@@ -125,6 +125,7 @@ const items: ResultItem[] = fixed.map((pl) => ({
   lat: pl.lat ?? null,
   lng: pl.lng ?? null,
   note: pl.temporarily_closed ? t('loc.closedNow') : null,
+  noteWarn: pl.temporarily_closed === true,
 }));
 const eventCards: EventCardData[] = events.map((pl) => ({
   id: pl.id,

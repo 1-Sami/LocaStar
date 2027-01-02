@@ -2,6 +2,7 @@
 import { localePath, useTranslations } from '../../i18n/ui';
 import { categoryColor, formatKm, formatNumber } from '../../lib/format';
 import { streetAndTown } from '../../lib/address';
+import { eventPictureStyle } from '../../lib/eventPicture';
 
 /*
  * A place or event in a list of results (website mockup: Search, One
@@ -27,6 +28,10 @@ export type ResultItem = {
   lng: number | null;
   /** Shown as the last line, for a place that is free ("Free"). */
   note?: string | null;
+  /** An event: with no photo it gets the calendar picture (lib/eventPicture.ts). */
+  event?: boolean;
+  /** The note warns (e.g. "Temporarily closed"): drawn in gold, so it is seen before the trip. */
+  noteWarn?: boolean;
 };
 interface Props {
   item: ResultItem;
@@ -50,7 +55,7 @@ const directions = item.lat !== null && item.lng !== null ? `https://www.google.
 
 <article class="res" style={`border-color:${color}`}>
   <a class="thumb" href={href} tabindex="-1" aria-hidden="true">
-    {item.image ? <img src={item.image} alt="" loading={eager ? 'eager' : 'lazy'} decoding="async" /> : <span class="blank" style={`background:${color}`} />}
+    {item.image ? <img src={item.image} alt="" loading={eager ? 'eager' : 'lazy'} decoding="async" /> : <span class="blank" style={item.event ? eventPictureStyle(item.categorySlug, 48) : `background:${color}`} />}
     <span class="tag" style={`background:${color}`}>{item.categoryLabel}</span>
     {number !== undefined && <span class="num" aria-label={t('v.list.number1', { n: number })}>{number}</span>}
   </a>
@@ -74,7 +79,7 @@ const directions = item.lat !== null && item.lng !== null ? `https://www.google.
     </div>
     {street && <span class="addr">{street}</span>}
     {town && <span class="dim small">{town}</span>}
-    {item.note && <span class="dim small">{item.note}</span>}
+    {item.note && <span class:list={['small', item.noteWarn ? 'warn' : 'dim']}>{item.note}</span>}
     <div class="foot">
       <span class="km">{km}</span>
       {
@@ -224,6 +229,10 @@ const directions = item.lat !== null && item.lng !== null ? `https://www.google.
   .small {
     font-size: 13px;
     line-height: 18px;
+  }
+  .warn {
+    color: var(--v-gold);
+    font-weight: 600;
   }
   .foot {
     margin-top: auto;

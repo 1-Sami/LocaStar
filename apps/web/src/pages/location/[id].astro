@@ -1,4 +1,5 @@
 ---
+import { eventPictureStyle } from '../../lib/eventPicture';
 import {
   mediaUrl,
   canManageOrganisation,
@@ -1122,7 +1123,7 @@ const photoCountLabel = photos.length === 1 ? t('v.loc.onePhoto') : t('v.loc.pho
           <span class="illustration-tag">{t('loc.illustration')}</span>
         </div>
       ) : (
-        <div class="no-photo" style={`background:${colour}`}>
+        <div class="no-photo" style={location.kind === 'activity' ? eventPictureStyle(location.category_slug, 96) : `background:${colour}`}>
           <span>{category ?? 'Locastar'}</span>
         </div>
       )

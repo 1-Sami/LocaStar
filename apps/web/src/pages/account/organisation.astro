@@ -39,6 +39,7 @@ import { ORG_DASH_COPY } from '../../i18n/orgDashboard';
 import { currentUser } from '../../lib/auth';
 import { formatNumber, relativeDate } from '../../lib/format';
 import '../../styles/dialog-v2.css';
+import { eventPictureStyle } from '../../lib/eventPicture';
 
 /*
  * The organisation's own page (2027 design, website mockups OrgManage,
@@ -96,6 +97,7 @@ const V = {
     nDirections: (n: string) => `${n} directions`,
     edit: 'Edit',
     placesN: (n: number) => `Places (${n})`,
+    placesEventsN: (n: number) => `Places and events (${n})`,
     event: 'Event',
     closedOpens: (d: string) => `Temporarily closed · opens ${d}`,
     closed: 'Temporarily closed',
@@ -164,6 +166,7 @@ const V = {
     nDirections: (n: string) => `${n} vägbeskrivningar`,
     edit: 'Redigera',
     placesN: (n: number) => `Platser (${n})`,
+    placesEventsN: (n: number) => `Platser och evenemang (${n})`,
     event: 'Evenemang',
     closedOpens: (d: string) => `Tillfälligt stängt · öppnar ${d}`,
     closed: 'Tillfälligt stängt',
@@ -393,7 +396,18 @@ const closedLine = (id: string) => {
 
 // Places first, as in the mockup; the organisation's events after them, with their date.
 const placeRows = (stats ?? [])
-  .map((s) => ({ ...s, image: small(s.location_id), closed: closedLine(s.location_id) ?? eventLine(s.location_id) }))
+  .map((s) => {
+    const closed = closedLine(s.location_id);
+    return {
+      ...s,
+      image: small(s.location_id),
+      // A closed place's line is gold (owner, 2027-01-02): seen before the trip, not after.
+      closed: closed ?? eventLine(s.location_id),
+      warn: closed !== null,
+      isEvent: s.kind === 'activity',
+      cat: cardById.get(s.location_id)?.category_slug ?? null,
+    };
+  })
   .sort((a, b) => Number(a.kind === 'activity') - Number(b.kind === 'activity'));
 const unansweredReviews = (reviews ?? []).filter((r) => r.reply_body === null);
 const closedPlaces = cards.filter((pl) => pl.temporarily_closed);
@@ -600,10 +614,10 @@ const editing = Astro.url.searchParams.get('answer');
             ) : (
               placeRows.slice(0, 2).map((s) => (
                 <div class="prow">
-                  {s.image ? <img src={s.image} alt="" loading="lazy" /> : <span class="noimg" aria-hidden="true" />}
+                  {s.image ? <img src={s.image} alt="" loading="lazy" /> : <span class="noimg" aria-hidden="true" style={s.isEvent ? eventPictureStyle(s.cat, 30) : undefined} />}
                   <div class="pmain">
                     <a href={p(`/location/${s.location_id}`)}>{s.name}<span aria-hidden="true" class="cover" /></a>
-                    {s.closed ? <span class="sub">{s.closed}</span> : (s.review_count > 0 && s.avg_rating != null ? (
+                    {s.closed ? <span class:list={['sub', { warn: s.warn }]}>{s.closed}</span> : (s.review_count > 0 && s.avg_rating != null ? (
                       <span class="rate">
                         <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="#E8A93B" stroke="#E8A93B" stroke-width="1.6"><path d="M12 2l3 6.7 7.2.8-5.4 4.9 1.5 7.2L12 18l-6.3 3.6 1.5-7.2L1.8 9.5 9 8.7z" /></svg>
                         <b>{formatNumber(s.avg_rating, lang, 1)}</b>
@@ -637,7 +651,7 @@ const editing = Astro.url.searchParams.get('answer');
       tab === 'places' && (
         <>
           <section class="card">
-            <h2>{v.placesN(placeRows.length)}</h2>
+            <h2>{placeRows.some((r) => r.isEvent) ? v.placesEventsN(placeRows.length) : v.placesN(placeRows.length)}</h2>
             {stats === null ? (
               <p class="flash bad">{c.loadFailed}</p>
             ) : placeRows.length === 0 ? (
@@ -645,10 +659,10 @@ const editing = Astro.url.searchParams.get('answer');
             ) : (
               placeRows.map((s) => (
                 <div class="prow">
-                  {s.image ? <img src={s.image} alt="" loading="lazy" /> : <span class="noimg" aria-hidden="true" />}
+                  {s.image ? <img src={s.image} alt="" loading="lazy" /> : <span class="noimg" aria-hidden="true" style={s.isEvent ? eventPictureStyle(s.cat, 30) : undefined} />}
                   <div class="pmain">
                     <a href={p(`/location/${s.location_id}`)}>{s.name}<span aria-hidden="true" class="cover" /></a>
-                    {s.closed ? <span class="sub">{s.closed}</span> : (s.review_count > 0 && s.avg_rating != null ? (
+                    {s.closed ? <span class:list={['sub', { warn: s.warn }]}>{s.closed}</span> : (s.review_count > 0 && s.avg_rating != null ? (
                       <span class="rate">
                         <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="#E8A93B" stroke="#E8A93B" stroke-width="1.6"><path d="M12 2l3 6.7 7.2.8-5.4 4.9 1.5 7.2L12 18l-6.3 3.6 1.5-7.2L1.8 9.5 9 8.7z" /></svg>
                         <b>{formatNumber(s.avg_rating, lang, 1)}</b>
@@ -944,7 +958,7 @@ const editing = Astro.url.searchParams.get('answer');
             <input type="hidden" name="intent" value="invite" />
             {actionError === c.errNoAccount && <p role="alert" style="color:var(--v-danger)">{actionError}</p>}
             <label class="label" for="invite-username">{v.inviteField}</label>
-            <input class="field" id="invite-username" type="text" name="username" required autocomplete="off" />
+            <input class="field" id="invite-username" type="text" name="username" required autocomplete="off" autofocus />
             <p>{v.inviteNote}</p>
             <button class="vbtn primary" type="submit">{v.sendInvitation}</button>
           </form>
@@ -983,6 +997,14 @@ const editing = Astro.url.searchParams.get('answer');
     var shut = event.target.closest('[data-close-details]');
     if (shut) shut.closest('details').open = false;
   });
+  // On a phone the tab row scrolls sideways; bring the open tab into view
+  // (owner, 2027-01-02: on Personal and Aktivitet you could not see it).
+  (function () {
+    var open = document.querySelector('.tabs a[aria-current]');
+    if (!open) return;
+    var row = open.parentElement;
+    row.scrollLeft = open.offsetLeft - (row.clientWidth - open.offsetWidth) / 2;
+  })();
 </script>
 
 <style>
@@ -1122,6 +1144,8 @@ const editing = Astro.url.searchParams.get('answer');
     align-self: flex-start;
   }
   .tabs {
+    /* The offsets the open-tab script reads are measured from here. */
+    position: relative;
     display: flex;
     gap: 4px;
     border-bottom: 1px solid var(--v-hair);
@@ -1378,17 +1402,23 @@ const editing = Astro.url.searchParams.get('answer');
     line-height: 19px;
     color: var(--v-muted);
   }
+  .sub.warn {
+    color: var(--v-gold);
+    font-weight: 600;
+  }
   .sub.block {
     display: block;
   }
   .num {
-    width: 110px;
+    flex: none;
     font-size: 14px;
     color: var(--v-muted);
     font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    min-width: 110px;
   }
   .num.wide {
-    width: 130px;
+    min-width: 160px;
   }
   .searchrow {
     display: flex;

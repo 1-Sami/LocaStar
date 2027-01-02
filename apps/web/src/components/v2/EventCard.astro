@@ -1,6 +1,7 @@
 ---
 import { localePath, useTranslations } from '../../i18n/ui';
 import { categoryColor } from '../../lib/format';
+import { eventPictureStyle } from '../../lib/eventPicture';
 import { eventWhen } from '../../lib/when';
 import type { EventCard } from '../../lib/home';
 
@@ -18,7 +19,7 @@ const t = useTranslations(lang);
 ---
 
 <a class="ev" href={localePath(`/location/${event.id}`, lang)} style={`border-color:${categoryColor(event.categorySlug)}`}>
-  {event.image ? <img class="evpic" src={event.image} alt="" loading="lazy" decoding="async" /> : <span class="evpic none" />}
+  {event.image ? <img class="evpic" src={event.image} alt="" loading="lazy" decoding="async" /> : <span class="evpic none" style={eventPictureStyle(event.categorySlug)} />}
   <span class="text">
     <span class="label">{t('v.home.eventLabel')}</span>
     <span class="name">{event.name}</span>
