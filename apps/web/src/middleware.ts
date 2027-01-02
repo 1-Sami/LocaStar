@@ -1,6 +1,6 @@
 import { defineMiddleware } from 'astro:middleware';
 
-import { CHANGE_OVERLAP_MS, placeChangedAt, siteChangedAtIfKnown } from './lib/placeChanges';
+import { CHANGE_OVERLAP_MS, placeChangedAt, siteChangedAt, siteChangedAtIfKnown } from './lib/placeChanges';
 import { signPrivatePhotos } from './lib/privateMedia';
 import { PRIVATE_PATHS } from './lib/site';
 
@@ -180,6 +180,13 @@ function pageKey(url: URL): Request {
 }
 
 const SAVED_COPY_SECONDS = 7 * 24 * 3600;
+/*
+ * A change is stamped when its transaction starts and committed a moment
+ * later. Twenty seconds covers that for the everyday writes; the two minutes
+ * of CHANGE_OVERLAP_MS, used for place pages and outages, would stop every
+ * other page being kept for two minutes after each change.
+ */
+const SITE_OVERLAP_MS = 20_000;
 
 /* Within its five minutes, or twelve hours for a place page. */
 function isFresh(hit: Response, placeId: string | null): boolean {
@@ -290,16 +297,31 @@ function pageVersion(path: string): string {
 }
 
 /*
- * Whether a kept page may still be served. Anything but a place page lives
- * five minutes and is served as kept. A place page is served only if its place
- * has not changed since it was drawn, and if that cannot be found out it is
- * drawn again: a stale copy of a page someone just made private is the one
+ * Whether a kept page may still be served. A place page is served only if its
+ * place has not changed since it was drawn, and if that cannot be found out it
+ * is drawn again: a stale copy of a page someone just made private is the one
  * thing this must never serve.
+ *
+ * Any other page (category, municipality, search, Home, lists, organisations)
+ * lives five minutes, and since 2027-01-02 only while nothing on the site has
+ * changed since it was drawn (owner: a reported photo must be hidden
+ * everywhere at once, saved copies included). Which of those pages one change
+ * touches is not worked out, for the reason given at safeWhileDown. Changes
+ * are a few dozen a day, so the copies still do their work. The time comes
+ * from KV (lib/placeChanges.ts): no request to the database.
  */
 async function stillCurrent(hit: Response, placeId: string | null): Promise<boolean> {
-  if (!placeId) return true;
   const keptAt = Number(hit.headers.get(KEPT_AT));
   if (!keptAt) return false;
+  if (!placeId) {
+    try {
+      const changedAt = await siteChangedAt();
+      return changedAt === null || changedAt + SITE_OVERLAP_MS < keptAt;
+    } catch (error) {
+      console.error('Could not check the site for changes', error);
+      return false;
+    }
+  }
   try {
     const changedAt = await placeChangedAt(placeId);
     return changedAt === null || changedAt + CHANGE_OVERLAP_MS < keptAt;

@@ -132,6 +132,15 @@ export async function placeChangedAt(placeId: string): Promise<number | null> {
 }
 
 /**
+ * When anything a stranger can see last changed, asking the database only if
+ * nothing current has been sent, like placeChangedAt. Throws if it cannot be
+ * had; the caller then draws the page afresh.
+ */
+export async function siteChangedAt(): Promise<number | null> {
+  return (await current()).site;
+}
+
+/**
  * When anything a stranger can see last changed, from the last state sent,
  * without asking the database: for serving an old copy while the database is
  * down (middleware.ts). undefined when nothing is known.
